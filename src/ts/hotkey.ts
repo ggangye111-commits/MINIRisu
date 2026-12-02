@@ -1,5 +1,5 @@
 import { get } from "svelte/store"
-import { alertMd, alertSelect, alertToast, alertWait, doingAlert, alertRequestLogs } from "./alert"
+import { alertMd, alertSelect, alertToast, alertWait, doingAlert, alertRequestLogs, dismissAlert } from "./alert"
 import { changeToPreset as changeToPreset2, getDatabase  } from "./storage/database.svelte"
 import { alertStore, DBState, loadoutModalStore, MobileGUIStack, MobileSideBar, openPersonaList, openPresetList, OpenRealmStore, PlaygroundStore, QuickSettings, SafeModeStore, selectedCharID, settingsOpen } from "./stores.svelte"
 import { language } from "src/lang"
@@ -238,9 +238,7 @@ export function initHotkey(){
             }
         }
         if(ev.key === 'Escape'){
-            if(doingAlert()){
-                alertToast('Alert Closed')
-            }
+            dismissAlert()
             if(get(settingsOpen)){
                 settingsOpen.set(false)
             }

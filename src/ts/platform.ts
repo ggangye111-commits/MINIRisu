@@ -21,6 +21,16 @@ export const isNodeServer: boolean = !!(globalThis as typeof globalThis & { __NO
 export const isWeb: boolean = !isTauri && !isNodeServer && location.hostname === 'risuai.xyz'
 export const isMobile: boolean = /Android|iPhone|iPad|iPod|webOS/i.test(browserNavigator.userAgent);
 
+/**
+ * The OS the Tauri app was compiled for. Read from the os plugin (not the user agent),
+ * so it is exact. Null outside Tauri.
+ */
+const tauriPlatform: string | null = isTauri ? tauriOs.platform() : null
+/** Tauri app running on Android/iOS (the MINIRisu APK). */
+export const isTauriMobile: boolean = tauriPlatform === 'android' || tauriPlatform === 'ios'
+/** Tauri app running on Windows/macOS/Linux. Desktop-only plugins (updater, deep-link, single-instance) exist only here. */
+export const isTauriDesktop: boolean = isTauri && !isTauriMobile
+
 export const isFirefox: boolean = browserNavigator.userAgent.includes("Firefox")
 
 function normalizeOSVersion(version?: string | null): string | null {

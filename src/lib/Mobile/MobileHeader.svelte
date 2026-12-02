@@ -3,11 +3,13 @@
     import { language } from "src/lang";
     
     import { DBState } from 'src/ts/stores.svelte';
+    import BackLayer from "src/lib/UI/BackLayer.svelte";
     import { MobileGUIStack, MobileSearch, selectedCharID, SettingsMenuIndex, MobileSideBar } from "src/ts/stores.svelte";
 
 </script>
 <div class="w-full px-4 h-16 border-b border-b-darkborderc bg-darkbg flex justify-start items-center gap-2">
     {#if $selectedCharID !== -1 && $MobileSideBar > 0}
+        <BackLayer onback={() => MobileSideBar.set(0)} />
         <button onclick={() => {
             MobileSideBar.set(0)
         }}>
@@ -15,6 +17,7 @@
         </button>
         <span class="font-bold text-lg w-2/3 truncate">{language.menu}</span>
     {:else if $selectedCharID !== -1}
+        <BackLayer onback={() => selectedCharID.set(-1)} />
         <button onclick={() => {
             selectedCharID.set(-1)
         }}>
@@ -29,6 +32,7 @@
             </button>
         </div>
     {:else if $MobileGUIStack === 2 && $SettingsMenuIndex > -1}
+        <BackLayer onback={() => SettingsMenuIndex.set(-1)} />
         <button onclick={() => {
             SettingsMenuIndex.set(-1)
         }}>

@@ -12,7 +12,8 @@
     import { showRealmInfoStore, importCharacterProcess } from './ts/characterCards';
     import { importPreset, getDatabase, setDatabase } from './ts/storage/database.svelte';
     import { readModule } from './ts/process/modules';
-    import { alertNormal } from './ts/alert';
+    import { alertNormal, dismissAlert } from './ts/alert';
+    import BackLayer from './lib/UI/BackLayer.svelte';
     import { language } from './lang';
     import RealmFrame from './lib/UI/Realm/RealmFrame.svelte';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
@@ -236,6 +237,7 @@
         </div>
     {:else if $CustomGUISettingMenuStore}
         <CustomGUISettingMenu />
+        <BackLayer onback={() => {$CustomGUISettingMenuStore = false}} />
     {:else if !didFirstSetup}
         <WelcomeRisu />
     {:else if $settingsOpen}
@@ -249,10 +251,15 @@
     {:else}
         {#if gridOpen}
             <GridChars endGrid={() => {gridOpen = false}} />
+            <BackLayer onback={() => {gridOpen = false}} />
         {:else}
             {#if (!$DynamicGUI)}
                 <Sidebar openGrid={() => {gridOpen = true}} hidden={!$sideBarStore} />
             {:else}
+                {#if $sideBarStore}
+                    <!-- the sidebar covers the chat as an overlay here, so back closes it -->
+                    <BackLayer onback={() => {$sideBarStore = false}} />
+                {/if}
                 <div class="top-0 w-full h-full left-0 z-30 flex flex-row items-center risu-sidebar-overlay" class:fixed={$sideBarStore} class:hidden={!$sideBarStore} >
                     <!-- svelte-ignore a11y_click_events_have_key_events -->
                     <Sidebar openGrid={() => {gridOpen = true}}  hidden={false} />
@@ -266,24 +273,34 @@
     {/if}
     {#if $alertStore.type !== 'none'}
         <AlertComp />
+        {#if $alertStore.type !== 'toast'}
+            <!-- 'wait' alerts swallow back (dismissAlert ignores them) so the app is not left mid-task -->
+            <BackLayer onback={dismissAlert} />
+        {/if}
     {/if}
     {#if $showRealmInfoStore}
         <RealmPopUp bind:openedData={$showRealmInfoStore} />
+        <BackLayer onback={() => {$showRealmInfoStore = null}} />
     {/if}
     {#if $ShowRealmFrameStore}
         <RealmFrame />
+        <BackLayer onback={() => {$ShowRealmFrameStore = ''}} />
     {/if}
     {#if $openPresetList}
         <Botpreset close={() => {$openPresetList = false}} />
+        <BackLayer onback={() => {$openPresetList = false}} />
     {/if}
     {#if $openPersonaList}
         <ListedPersona close={() => {$openPersonaList = false}} />
+        <BackLayer onback={() => {$openPersonaList = false}} />
     {/if}
     {#if $bookmarkListOpen}
         <BookmarkList />
+        <BackLayer onback={() => {$bookmarkListOpen = false}} />
     {/if}
     {#if $hypaV3ModalOpen}
         <HypaV3Modal />
+        <BackLayer onback={() => {$hypaV3ModalOpen = false}} />
     {/if}
     <SavePopupIconComp />
     {#if $hypaV3ProgressStore.open}
@@ -292,12 +309,14 @@
     <PluginAlertModal />
     {#if popupStore.children}
         <PopupList />
+        <BackLayer onback={() => {popupStore.children = null}} />
     {/if}
     {#if easyPanelStore.open}
         <EasyPanel />
     {/if}
     {#if popUpEditorStore.open}
         <PopupEditor />
+        <BackLayer onback={() => {popUpEditorStore.open = false}} />
     {/if}
     {#if loadoutModalStore.open}
         <LoadoutModal />
@@ -310,5 +329,6 @@
     {/if}
     {#if customSideBarConfigDialogStore.open}
         <CustomSidebarConfig />
+        <BackLayer onback={() => {customSideBarConfigDialogStore.open = false}} />
     {/if}
 </main>

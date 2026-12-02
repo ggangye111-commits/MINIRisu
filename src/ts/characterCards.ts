@@ -6,7 +6,7 @@ import { language } from "src/lang"
 import { v4 as uuidv4, v4 } from 'uuid';
 import { changeChar, characterFormatUpdate } from "./characters"
 import { AppendableBuffer, BlankWriter, checkCharOrder, downloadFile, forageStorage, loadAsset, LocalWriter, openURL, readImage, saveAsset, VirtualWriter } from "./globalApi.svelte"
-import { isTauri, isNodeServer } from "src/ts/platform"
+import { isTauri, isTauriDesktop, isNodeServer } from "src/ts/platform"
 import { compressImage, getImageType } from "./media"
 import { DBState, SettingsMenuIndex, ShowRealmFrameStore, selectedCharID, settingsOpen } from "./stores.svelte"
 import { hasher } from "./parser/parser.svelte"
@@ -584,7 +584,8 @@ export async function characterURLImport() {
         }
     }
     
-    if(isTauri){
+    if(isTauriDesktop){
+        // deep-link plugin is registered on desktop builds only
         await onOpenUrl((urls) => {
             for(const url of urls){
                 const splited = url.split('/')

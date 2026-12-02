@@ -1042,6 +1042,7 @@ export const languageKorean = {
     "updateRealmDesc": "당신은 이 캐릭터를 RisuRealm에 업데이트 하려고 합니다. 이 작업은 취소할 수 없습니다.",
     "antiClaudeOverload": "Claude 오버로드 방지",
     "activeTabChange": "현재 탭이 비활성화되었습니다. OK를 누르면 탭이 다시 활성화됩니다.",
+    "exitAppConfirm": "앱을 종료할까요?",
     "maxSupaChunkSize": "최대 수파메모리 청크 크기",
     "addCharacter": "캐릭터 추가",
     "importFromRealm": "RisuRealm에서 고르기",

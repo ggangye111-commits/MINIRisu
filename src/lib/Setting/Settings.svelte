@@ -24,12 +24,30 @@
     import HotkeySettings from "./Pages/HotkeySettings.svelte";
     import PluginDefinedIcon from "../Others/PluginDefinedIcon.svelte";
 
+    import BackLayer from "src/lib/UI/BackLayer.svelte";
+
     let openLoreList = $state(false)
+
+    // Same steps as the close buttons below: on a narrow screen a page goes back
+    // to the menu list first; otherwise settings close.
+    function settingsBack(){
+        if(window.innerWidth < 700 && $SettingsMenuIndex !== -1){
+            $SettingsMenuIndex = -1
+        }
+        else{
+            settingsOpen.set(false)
+        }
+    }
+
     if(window.innerWidth >= 900 && $SettingsMenuIndex === -1 && !$MobileGUI){
         $SettingsMenuIndex = 1
     }
 
 </script>
+{#if !$MobileGUI}
+    <!-- in MobileGUI, settings live in a tab and the mobile header handles back -->
+    <BackLayer onback={settingsBack} />
+{/if}
 <div class="h-full w-full flex justify-center rs-setting-cont" class:bg-bgcolor={$MobileGUI} class:setting-bg={!$MobileGUI}>
     <div class="h-full max-w-(--breakpoint-lg) w-full flex relative rs-setting-cont-2">
         {#if (window.innerWidth >= 700 && !$MobileGUI) || $SettingsMenuIndex === -1}
@@ -251,6 +269,7 @@
 </div>
 {#if openLoreList}
     <Lorepreset close={() => {openLoreList = false}} />
+    <BackLayer onback={() => {openLoreList = false}} />
 {/if}
 <style>
     .setting-bg{

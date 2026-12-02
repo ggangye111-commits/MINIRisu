@@ -1,4 +1,5 @@
 <script lang="ts">
+    import BackLayer from "src/lib/UI/BackLayer.svelte";
     import {
         XIcon,
         StarIcon,
@@ -91,6 +92,7 @@
         }
     }
 </script>
+<BackLayer onback={close} />
 
 {#snippet loadoutCard(loadout: Loadout)}
     <div

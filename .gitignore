@@ -28,7 +28,10 @@ src-others/
 *.sln
 *.sw?
 /src-tauri/target/
-/src-tauri/gen/
+/src-tauri/gen/*
+# The Android project is kept: MainActivity.kt and the signing setup are hand-written.
+# Its own .gitignore files leave out build output, generated code and key.properties.
+!/src-tauri/gen/android/
 /build/
 pycache/
 test.ts
@@ -50,3 +53,7 @@ dist.zip
 
 # Due to Cargo.lock makes the project build fail, we ignore it
 Cargo.lock
+# app signing keys must never be committed
+*.jks
+*.keystore
+key.properties

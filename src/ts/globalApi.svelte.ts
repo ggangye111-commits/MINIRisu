@@ -291,8 +291,30 @@ export let saving = $state({
 export let requiresFullEncoderReload = $state({
     state: false
 })
+/**
+ * Save loop flags, kept at module level so flushPendingSave() can reach them.
+ * changed: a change is ready to be written by the save loop.
+ * saveTimeout: a change happened and is waiting out the debounce before becoming `changed`.
+ */
+let changed = false
+let saveTimeout: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Writes any change that is still waiting in the save debounce, and resolves once
+ * nothing is left to save. Used before the app closes so the last edit is not lost.
+ */
+export async function flushPendingSave() {
+    if (saveTimeout) {
+        clearTimeout(saveTimeout)
+        saveTimeout = null
+        changed = true
+    }
+    while (changed || saving.state || saveKV.hasDirty()) {
+        await sleep(50)
+    }
+}
+
 export async function saveDb() {
-    let changed = false
     syncDrive()
     let gotChannel = false
     const sessionID = v4()
@@ -335,8 +357,6 @@ export async function saveDb() {
         let selIdState = $state(0)
 
         const debounceTime = 500; // 500 milliseconds
-        let saveTimeout: ReturnType<typeof setTimeout> | null = null;
-
         selectedCharID.subscribe((v) => {
             selIdState = v
         })
@@ -346,6 +366,7 @@ export async function saveDb() {
                 clearTimeout(saveTimeout);
             }
             saveTimeout = setTimeout(() => {
+                saveTimeout = null;
                 changed = true;
             }, debounceTime);
         }

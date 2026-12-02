@@ -1,4 +1,5 @@
 <script lang="ts">
+    import BackLayer from "src/lib/UI/BackLayer.svelte";
     import { fade, fly } from "svelte/transition";
     import { onMount } from "svelte";
     import IrisImage from "../../etc/Airisu.webp";
@@ -284,6 +285,7 @@
         startTyping(dialogue[0].text);
     }
 </script>
+<BackLayer onback={hide} />
 
 <svelte:window onkeydown={handleKey} />
 

@@ -158,6 +158,16 @@ export function doingAlert(){
     return get(alertStoreImported).type !== 'none' && get(alertStoreImported).type !== 'toast' && get(alertStoreImported).type !== 'wait'
 }
 
+/**
+ * Closes the alert the user is looking at, the same way pressing Escape does.
+ * Waiting alerts ('wait') and toasts are not user-dismissable and are left alone.
+ */
+export function dismissAlert(){
+    if(doingAlert()){
+        alertToast('Alert Closed')
+    }
+}
+
 export function alertToast(msg:string){
     alertStoreImported.set({
         'type': 'toast',
