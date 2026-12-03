@@ -1,3 +1,5 @@
+// must be first: records native calls from the very start (see the file for why)
+import "./ts/gui/loadingDiagnostics";
 import "./ts/polyfill";
 import "core-js/actual"
 import "./ts/storage/database.svelte"

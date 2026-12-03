@@ -14,6 +14,7 @@
     import { readModule } from './ts/process/modules';
     import { alertNormal, dismissAlert } from './ts/alert';
     import BackLayer from './lib/UI/BackLayer.svelte';
+    import LoadingDiagnostics from './lib/Others/LoadingDiagnostics.svelte';
     import { language } from './lang';
     import RealmFrame from './lib/UI/Realm/RealmFrame.svelte';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
@@ -234,6 +235,7 @@
             </div>
 
             <span class="text-sm mt-2 text-textcolor2">{LoadingStatusState.text}</span>
+            <LoadingDiagnostics />
         </div>
     {:else if $CustomGUISettingMenuStore}
         <CustomGUISettingMenu />
