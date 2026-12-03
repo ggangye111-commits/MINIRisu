@@ -32,7 +32,7 @@ jobs:
     env:
       NDK_VERSION: 27.2.12479018
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Read app version
         id: ver
@@ -65,15 +65,15 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         if: steps.released.outputs.already == 'false'
         with:
           node-version: 22
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
         if: steps.released.outputs.already == 'false'
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         if: steps.released.outputs.already == 'false'
         with:
           distribution: temurin
