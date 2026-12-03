@@ -43,7 +43,8 @@ import {
     setUsingSw,
     checkCharOrder
 } from "./globalApi.svelte";
-import { isTauri, isTauriDesktop } from "./platform";
+import { isTauri, isTauriDesktop, isTauriMobile } from "./platform";
+import { checkAndroidUpdate } from "./update/androidUpdate";
 import { registerModelDynamic } from "./model/modellist";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { appDataDir, join } from "@tauri-apps/api/path";
@@ -118,6 +119,10 @@ export async function loadData() {
                     // The updater plugin only exists in desktop builds.
                     LoadingStatusState.text = "Checking Update..."
                     await checkRisuUpdate()
+                }
+                else if (isTauriMobile) {
+                    // Android app updates come from this fork's GitHub releases; don't hold up loading for it.
+                    void checkAndroidUpdate(false)
                 }
                 await changeFullscreen()
 

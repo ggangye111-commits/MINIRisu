@@ -32,6 +32,9 @@ android {
         targetSdk = 34
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        // GitHub owner/repo whose releases carry app updates (gradle.properties: minirisuUpdateRepo;
+        // CI sets it to the repository it builds, via ORG_GRADLE_PROJECT_minirisuUpdateRepo).
+        buildConfigField("String", "UPDATE_REPO", "\"${project.property("minirisuUpdateRepo")}\"")
     }
     signingConfigs {
         if (keyProperties.containsKey("storeFile")) {

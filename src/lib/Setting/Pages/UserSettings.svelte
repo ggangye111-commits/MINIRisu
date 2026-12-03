@@ -7,7 +7,8 @@
     import Check from "src/lib/UI/GUI/CheckInput.svelte";
     import { alertConfirm} from "src/ts/alert";
     import { forageStorage, loadInternalBackup } from "src/ts/globalApi.svelte";
-    import { isTauri, isNodeServer } from "src/ts/platform"
+    import { isTauri, isNodeServer, isTauriMobile } from "src/ts/platform"
+    import { checkAndroidUpdate } from "src/ts/update/androidUpdate";
     import { unMigrationAccount } from "src/ts/storage/accountStorage";
     import { checkDriver } from "src/ts/drive/drive";
     import { LoadLocalBackup, SaveLocalBackup, SavePartialLocalBackup } from "src/ts/drive/backuplocal";
@@ -43,6 +44,11 @@
 
 
 <h2 class="mb-2 text-2xl font-bold mt-2">{language.account} & {language.files}</h2>
+{#if isTauriMobile}
+    <Button onclick={() => checkAndroidUpdate(true)} className="mt-2">
+        {language.checkAppUpdate}
+    </Button>
+{/if}
 
 <Button
     onclick={async () => {
