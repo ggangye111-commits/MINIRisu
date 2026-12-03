@@ -69,9 +69,17 @@
         x: rand() * W,
         y: rand() * 420,
         r: 0.6 + rand() * 1.4,
+        // no longer used for drawing, but kept so the seeded random sequence (and the scene) stays the same
         delay: rand() * 6,
     }))
+    // Stars twinkle in a few groups. Each group is its own layer whose opacity the
+    // compositor animates, so twinkling never repaints the scene.
+    const STAR_GROUPS = 3
+    const starGroups = Array.from({ length: STAR_GROUPS }, (_, g) => stars.filter((_, i) => i % STAR_GROUPS === g))
 
+    // Firefly glow is drawn with a radial gradient (glow radius = r * FIREFLY_GLOW) instead of a blur filter.
+    const FIREFLY_GLOW = 2.4
+    const FIREFLY_COLORS = ['#f9a8d4', '#99f6e4', '#fde68a']
     const fireflies = Array.from({ length: 34 }, () => ({
         x: rand() * W,
         y: 420 + rand() * 440,
@@ -89,7 +97,17 @@
     }))
 </script>
 
-<svg class="absolute inset-0 h-full w-full" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<!--
+    Performance: the original drew everything in one SVG with blur filters around animated
+    shapes, so every animation frame re-ran a large Gaussian blur. On Android WebView that froze
+    the whole app on the first launch (MINIRisu "not responding" before anything moved).
+    Now the scene is split into layers:
+      - one static SVG (sky, moon, hills, trees, flowers), painted once
+      - aurora layers: blurred once, then slid by the compositor (CSS transform on the layer)
+      - star groups: opacity of whole layers animated by the compositor
+      - fireflies: small shapes with gradient glow, no filters
+-->
+<svg class="welcome-layer" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <defs>
         <linearGradient id="welcome-sky" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stop-color="#070b1f" />
@@ -109,25 +127,37 @@
             <circle cx="1240" cy="190" r="62" fill="white" />
             <circle cx="1268" cy="172" r="54" fill="black" />
         </mask>
-        <filter id="welcome-blur-lg" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="60" />
-        </filter>
-        <filter id="welcome-glow" x="-200%" y="-200%" width="500%" height="500%">
-            <feGaussianBlur stdDeviation="3" />
-        </filter>
     </defs>
 
     <rect width={W} height={H} fill="url(#welcome-sky)" />
+</svg>
 
-    <g filter="url(#welcome-blur-lg)" opacity="0.5">
-        <ellipse class="aurora" cx="520" cy="230" rx="420" ry="90" fill="#5eead4" />
-        <ellipse class="aurora aurora-delay" cx="1050" cy="170" rx="380" ry="70" fill="#a78bfa" />
-    </g>
+<svg class="welcome-layer aurora" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+        <filter id="welcome-blur-a" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="60" />
+        </filter>
+    </defs>
+    <ellipse cx="520" cy="230" rx="420" ry="90" fill="#5eead4" filter="url(#welcome-blur-a)" opacity="0.5" />
+</svg>
+<svg class="welcome-layer aurora aurora-delay" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+        <filter id="welcome-blur-b" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="60" />
+        </filter>
+    </defs>
+    <ellipse cx="1050" cy="170" rx="380" ry="70" fill="#a78bfa" filter="url(#welcome-blur-b)" opacity="0.5" />
+</svg>
 
-    {#each stars as star}
-        <circle class="star" cx={star.x} cy={star.y} r={star.r} fill="#e0f2fe" style:animation-delay={`${star.delay}s`} />
-    {/each}
+{#each starGroups as group, g}
+    <svg class="welcome-layer star-group" style:animation-delay={`${-g * 4 / STAR_GROUPS}s`} viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        {#each group as star}
+            <circle cx={star.x} cy={star.y} r={star.r} fill="#e0f2fe" />
+        {/each}
+    </svg>
+{/each}
 
+<svg class="welcome-layer" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <circle cx="1240" cy="190" r="170" fill="url(#welcome-moon-glow)" />
     <circle cx="1240" cy="190" r="62" fill="#fef9e7" mask="url(#welcome-crescent)" />
 
@@ -141,16 +171,34 @@
     {#each flowers as flower}
         <circle cx={flower.x} cy={flower.y} r={flower.r} fill={flower.color} opacity="0.75" />
     {/each}
+</svg>
 
-    <g filter="url(#welcome-glow)">
-        {#each fireflies as fly}
-            <circle class="firefly" cx={fly.x} cy={fly.y} r={fly.r} fill={fly.color} style:animation-delay={`${fly.delay}s`} style:animation-duration={`${fly.duration}s`} />
+<svg class="welcome-layer" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+        {#each FIREFLY_COLORS as color, i}
+            <radialGradient id={`welcome-firefly-${i}`}>
+                <stop offset="0" stop-color={color} stop-opacity="1" />
+                <stop offset={`${1 / FIREFLY_GLOW}`} stop-color={color} stop-opacity="0.7" />
+                <stop offset="1" stop-color={color} stop-opacity="0" />
+            </radialGradient>
         {/each}
-    </g>
+    </defs>
+    {#each fireflies as fly}
+        <circle class="firefly" cx={fly.x} cy={fly.y} r={fly.r * FIREFLY_GLOW} fill={`url(#welcome-firefly-${FIREFLY_COLORS.indexOf(fly.color)})`} style:animation-delay={`${fly.delay}s`} style:animation-duration={`${fly.duration}s`} />
+    {/each}
 </svg>
 
 <style>
-    .star{
+    .welcome-layer{
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+
+    .star-group{
+        will-change: opacity;
         animation: twinkle 4s ease-in-out infinite;
     }
     @keyframes twinkle {
@@ -163,17 +211,19 @@
     }
 
     .aurora{
+        will-change: transform;
         animation: aurora 16s ease-in-out infinite alternate;
     }
     .aurora-delay{
         animation-delay: -8s;
     }
+    /* 60 scene units of a 1600-wide scene */
     @keyframes aurora {
         from {
-            transform: translateX(-60px);
+            transform: translateX(-3.75%);
         }
         to {
-            transform: translateX(60px);
+            transform: translateX(3.75%);
         }
     }
 
@@ -199,7 +249,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .star, .aurora, .firefly{
+        .star-group, .aurora, .firefly{
             animation: none;
         }
     }
