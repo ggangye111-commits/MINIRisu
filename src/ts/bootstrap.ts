@@ -45,6 +45,7 @@ import {
 } from "./globalApi.svelte";
 import { isTauri, isTauriDesktop, isTauriMobile } from "./platform";
 import { checkAndroidUpdate } from "./update/androidUpdate";
+import { traced } from "./gui/loadingDiagnostics";
 import { registerModelDynamic } from "./model/modellist";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { appDataDir, join } from "@tauri-apps/api/path";
@@ -63,22 +64,23 @@ export async function loadData() {
                 if (isTauriDesktop) {
                     appWindow.maximize()
                 }
-                if (!await exists('', { baseDir: BaseDirectory.AppData })) {
-                    await mkdir('', { baseDir: BaseDirectory.AppData })
+                // each native call is traced so the loading diagnostics can show which one never answers
+                if (!await traced('exists AppData', exists('', { baseDir: BaseDirectory.AppData }))) {
+                    await traced('mkdir AppData', mkdir('', { baseDir: BaseDirectory.AppData }))
                 }
-                if (!await exists('database', { baseDir: BaseDirectory.AppData })) {
-                    await mkdir('database', { baseDir: BaseDirectory.AppData })
+                if (!await traced('exists database', exists('database', { baseDir: BaseDirectory.AppData }))) {
+                    await traced('mkdir database', mkdir('database', { baseDir: BaseDirectory.AppData }))
                 }
-                if (!await exists('assets', { baseDir: BaseDirectory.AppData })) {
-                    await mkdir('assets', { baseDir: BaseDirectory.AppData })
+                if (!await traced('exists assets', exists('assets', { baseDir: BaseDirectory.AppData }))) {
+                    await traced('mkdir assets', mkdir('assets', { baseDir: BaseDirectory.AppData }))
                 }
-                if (!await exists('database/database.bin', { baseDir: BaseDirectory.AppData })) {
-                    await writeFile('database/database.bin', await encodeRisuSave({}), { baseDir: BaseDirectory.AppData });
+                if (!await traced('exists database.bin', exists('database/database.bin', { baseDir: BaseDirectory.AppData }))) {
+                    await traced('write empty database.bin', writeFile('database/database.bin', await encodeRisuSave({}), { baseDir: BaseDirectory.AppData }));
                 }
-                const appDataDirPath = await appDataDir();
+                const appDataDirPath = await traced('appDataDir', appDataDir());
                 try {
                     LoadingStatusState.text = "Reading Save File..."
-                    const dbPath = await join(appDataDirPath, 'database/database.bin');
+                    const dbPath = await traced('join database path', join(appDataDirPath, 'database/database.bin'));
                     const assetUrl = convertFileSrc(dbPath);
                     const response = await fetch(assetUrl);
                     if (!response.ok) {
@@ -88,7 +90,7 @@ export async function loadData() {
                     LoadingStatusState.text = "Cleaning Unnecessary Files..."
                     getDbBackups() //this also cleans the backups
                     LoadingStatusState.text = "Decoding Save File..."
-                    await applyDecodedSave(readed)
+                    await traced('decode save', applyDecodedSave(readed))
                 } catch (error) {
                     LoadingStatusState.text = "Reading Backup Files..."
                     const backups = await getDbBackups()

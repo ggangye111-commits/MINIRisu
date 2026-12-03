@@ -3,13 +3,13 @@
  *
  * When the app gets stuck while loading there is no developer console on the phone,
  * so this records what the app asked the native side to do and how each request ended:
- *   - every Tauri command (window.__TAURI_INTERNALS__.invoke): pending / done / failed, with timing
+ *   - each native step of the loading sequence, marked with traced(): pending / done / failed, with timing
  *   - reads of local files through the asset protocol (fetch to asset.localhost)
  *   - errors and unhandled promise rejections
  *   - loading-step changes (LoadingStatusState)
  * The loading screen shows this when loading takes too long (LoadingDiagnostics.svelte).
  *
- * This file must be imported before anything else in main.ts so it sees the very first call.
+ * This file is imported first in main.ts so it also sees errors thrown while the app starts.
  */
 
 export type DiagEntry = {
@@ -74,29 +74,23 @@ function describeError(error: unknown): string {
     }
 }
 
-type TauriInternals = { invoke: (cmd: string, args?: unknown, options?: unknown) => Promise<unknown> }
-
-function tapInvoke() {
-    const internals = (window as Window & { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__
-    if (!internals || typeof internals.invoke !== 'function') {
-        return
-    }
-    const original = internals.invoke.bind(internals)
-    internals.invoke = (cmd, args, options) => {
-        const entry = add({ kind: 'invoke', label: cmd, detail: describeArgs(args), start: performance.now(), state: 'pending' })
-        return original(cmd, args, options).then(
-            (result) => {
-                entry.end = performance.now()
-                entry.state = 'done'
-                return result
-            },
-            (error) => {
-                entry.end = performance.now()
-                entry.state = 'failed'
-                entry.detail = `${entry.detail ?? ''} -> ${describeError(error)}`
-                throw error
-            },
-        )
+/**
+ * Records one native step of the loading sequence (how long it took, or that it never answered).
+ * Tauri locks window.__TAURI_INTERNALS__.invoke against changes (a security measure), so calls
+ * cannot be watched from outside; the loading code marks its own native calls with this instead.
+ */
+export async function traced<T>(label: string, work: Promise<T>): Promise<T> {
+    const entry = add({ kind: 'invoke', label, start: performance.now(), state: 'pending' })
+    try {
+        const result = await work
+        entry.end = performance.now()
+        entry.state = 'done'
+        return result
+    } catch (error) {
+        entry.end = performance.now()
+        entry.state = 'failed'
+        entry.detail = describeError(error)
+        throw error
     }
 }
 
@@ -159,8 +153,13 @@ export function formatDiagReport(now = performance.now()): string {
 }
 
 // Only the Tauri app has native calls to watch; the web version is left untouched.
+// Diagnostics must never stop the app from starting, so a failing tap is only recorded.
 if ((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) {
-    tapInvoke()
-    tapAssetFetch()
-    tapErrors()
+    for (const [name, tap] of [['asset fetch', tapAssetFetch], ['errors', tapErrors]] as const) {
+        try {
+            tap()
+        } catch (error) {
+            add({ kind: 'error', label: `diagnostics: ${name} tap failed`, detail: describeError(error), start: performance.now(), state: 'info' })
+        }
+    }
 }
