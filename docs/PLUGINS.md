@@ -7,7 +7,7 @@
 | 자료 (저장소) | 쓰는 미니리스 기능 | 필요한 미니리스 | 자료 쪽 기록 |
 |---|---|---|---|
 | 기억 노트 `memory_note.js` v1.11.0+ ([memory_notes](https://github.com/ggangye111-commits/memory_notes)) | `setChatLorebook`, `getChatVars`, `patchChatVar` (카드·변수만 저장, 메시지 안 건드림) · 이벤트 `chatSent`, `replyEnded` (대답 중 표시) · `holdKeepAlive` (자동 기록) · `getAssetUrl` (인물 사진) | 0.3.11+ | README "미니리스 연결" |
-| 에셋메이드 `AssetMaid.js` r84+ ([asset-maid-mini](https://github.com/ggangye111-commits/asset-maid-mini)) | 채팅 삽화 에셋 이름 규칙 `<bot>.__am__.chat.<uuid>` → 미니리스가 봇 내보내기·공유에서 뺌 (`src/ts/assetMaidAssets.ts`) · `getCharacterDirectory` (봇·그림 목록, 채팅 메시지 없이) · `holdKeepAlive` (분석·생성 요청 중, 끝나고 20초 뒤 풂) | 0.3.12+ (유지 장치만은 0.3.11+) | `MINIRISU-LINKS.md` |
+| 에셋메이드 `AssetMaid.js` r85+ ([asset-maid-mini](https://github.com/ggangye111-commits/asset-maid-mini)) | 채팅 삽화 에셋 이름 규칙 `<bot>.__am__.chat.<uuid>` → 미니리스가 봇 내보내기·공유에서 뺌 (`src/ts/assetMaidAssets.ts`) · `getCharacterDirectory` (봇·그림 목록, 채팅 메시지 없이) · `holdKeepAlive` (분석·생성 요청 중, 끝나고 20초 뒤 풂) · `getAssetUrl` (그림 미리보기를 복사 없이 주소로, 안 그려지면 예전 방식) | 0.3.12+ (유지 장치만은 0.3.11+) | `MINIRISU-LINKS.md` |
 | S2D.TTS `RisuS2D.TTS.js` 4.3.1+ ([tts](https://github.com/ggangye111-commits/tts)) | `getChatMessages` (번역 기다릴 때 답변 하나만 0.7초마다) · `getCharacterListLite` (봇 이름·chaId) | 0.3.12+ | README "미니리스 연결" |
 | 프로바이더 매니저 `provider-manager.js` r024+ ([provider-manager-mini](https://github.com/ggangye111-commits/provider-manager-mini)) | `getChatMessages` (멈춘 답장 찾기, 채팅 끝 8개) · `patchMessage` (프리필 빼기) | 0.3.12+ | `CURRENT_INFO.md` r024 |
 | 다이어리로그 `DiaryLog_AFTERTONE.js` r017+ ([diarylog-aftertone](https://github.com/ggangye111-commits/diarylog-aftertone)) | 전용 기능 없음 — 모든 봇 대신 `getCharacterFromIndex`(지금 봇 하나)만 읽도록 고침 | — | `CURRENT_INFO.md` r017 |
@@ -18,3 +18,4 @@
 - 에셋메이드 삽화 이름 규칙을 바꾸면 `src/ts/assetMaidAssets.ts`와 에셋메이드를 함께 고친다.
 - `getCharacterDirectory`는 채팅에서 `message`, `hypaV2Data`, `hypaV3Data`, `scriptstate`, `localLore`를 뺀다 (`DIRECTORY_CHAT_OMIT`). 에셋메이드가 채팅 안의 다른 값을 쓰기 시작하면 여기를 확인한다.
 - `getChatMessages`는 Array.slice처럼 동작한다 (음수 start = 끝에서부터). TTS와 프로바이더 매니저가 `start`(실제 시작 번호)로 메시지 번호를 계산한다.
+- `getAssetUrl`이 주는 주소 모양(`http://asset.localhost/...`)이 바뀌면 플러그인 창 CSP `img-src`(factory.ts)에서도 보이는지 확인한다. 에셋메이드 미리보기가 이 주소를 `<img>`로 바로 쓴다.
