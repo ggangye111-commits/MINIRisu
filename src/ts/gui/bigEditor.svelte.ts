@@ -1,17 +1,22 @@
 // Big text editor: any text box in the app can be opened full screen.
 // On a phone, Risu's text boxes are a few lines tall, which makes long prompts, lorebooks
 // and descriptions hard to edit. While a text box has focus, a small "expand" button sits on
-// its corner; it opens the same text full screen. Edits go back into the original box as you
-// type, through the same input/change events typing would fire, so every screen keeps working
-// without changes.
+// its corner; it opens the same text full screen. "적용" puts the text back into the original
+// box through the same input/change events typing would fire, so every screen keeps working
+// without changes; "취소" leaves the box as it was.
 import { isMobile } from "../platform"
+import { alertConfirm } from "../alert"
 
 type EditableBox = HTMLTextAreaElement | HTMLElement
 
 export const bigEditor = $state({
     open: false,
     value: '',
+    /** The text when the editor opened, to tell whether anything changed. */
+    original: '',
     title: '',
+    /** Where this box's highlights are kept (see BigTextEditor.svelte). */
+    highlightKey: '',
 })
 
 let target: EditableBox | null = null
@@ -42,24 +47,39 @@ function titleFor(box: EditableBox) {
 export function openBigEditor(box: EditableBox) {
     target = box
     bigEditor.value = readBox(box)
+    bigEditor.original = bigEditor.value
     bigEditor.title = titleFor(box)
+    bigEditor.highlightKey = bigEditor.title || box.id || ''
     bigEditor.open = true
 }
 
-/** Writes the editor's text into the original box and lets its screen know, like typing would. */
-export function writeBackBigEditor(final: boolean) {
+/** Puts the editor's text into the original box and lets its screen know, like typing would. */
+export function applyBigEditor() {
     const box = target
-    if (!box || !box.isConnected) return
-    if (box instanceof HTMLTextAreaElement) box.value = bigEditor.value
-    else box.textContent = bigEditor.value
-    box.dispatchEvent(new Event('input', { bubbles: true }))
-    if (final) box.dispatchEvent(new Event('change', { bubbles: true }))
-}
-
-export function closeBigEditor() {
-    writeBackBigEditor(true)
+    if (box?.isConnected && bigEditor.value !== bigEditor.original) {
+        if (box instanceof HTMLTextAreaElement) box.value = bigEditor.value
+        else box.textContent = bigEditor.value
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+        box.dispatchEvent(new Event('change', { bubbles: true }))
+    }
     bigEditor.open = false
     target = null
+}
+
+/** Closes without touching the original box. */
+export function discardBigEditor() {
+    bigEditor.open = false
+    target = null
+}
+
+/** Back button / close: asks first when there are changes that were not applied. */
+export async function requestCloseBigEditor() {
+    if (bigEditorChanged() && !(await alertConfirm('바꾼 내용을 적용하지 않고 닫을까요?'))) return
+    discardBigEditor()
+}
+
+export function bigEditorChanged() {
+    return bigEditor.value !== bigEditor.original
 }
 
 /** Shows the expand button on whichever text box has focus. Phones only. */
