@@ -88,6 +88,8 @@ export async function getColdStorageItem(key:string, opts:{
             const text = new TextDecoder().decode(await decompress(new Uint8Array(f)))
             return JSON.parse(text)
         } catch (error) {
+            // MINIRisu: say why, so a missing or unreadable item shows up in the developer window
+            console.warn('Cold storage read failed:', key, error)
             return null
         }
     }

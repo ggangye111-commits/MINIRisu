@@ -176,7 +176,7 @@ export class PluginStorageStore {
             const data = await this.backend.get(pointer)
             if (!isPluginStorageIndex(data)) {
                 //never fall back to an empty index: the next flush would overwrite the real data
-                throw new Error('Failed to load plugin storage index')
+                throw new Error(`Failed to load plugin storage index (${pointer})`)
             }
             for (const entry of data.entries) {
                 if (typeof entry?.k !== 'string') {

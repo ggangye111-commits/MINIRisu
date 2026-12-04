@@ -83,7 +83,16 @@ export async function readAppData(path: string, absolutePath = false): Promise<U
             : tauriReadFile(path, { baseDir: BaseDirectory.AppData })
     }
     const full = absolutePath ? path : await absolute(path)
-    const response = await fetch(convertFileSrc(full))
-    if (!response.ok) throw new Error(`Reading ${path} failed: ${response.status}`)
-    return new Uint8Array(await response.arrayBuffer())
+    let problem: string
+    try {
+        const response = await fetch(convertFileSrc(full), { cache: 'no-store' })
+        if (response.ok) return new Uint8Array(await response.arrayBuffer())
+        problem = `HTTP ${response.status}`
+    } catch (error) {
+        problem = String(error)
+    }
+    // Record why the fast read failed (developer window), then read through Tauri, which reports a
+    // missing file as an error like before.
+    console.warn(`[appDataFs] fast read failed for ${full}: ${problem}; reading through Tauri`)
+    return absolutePath ? tauriReadFile(path) : tauriReadFile(path, { baseDir: BaseDirectory.AppData })
 }
