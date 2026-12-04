@@ -388,7 +388,7 @@ async function charxBytes(bot: character, index: number, withAssets: boolean): P
     }
     const writer = new VirtualWriter()
     try {
-        await exportCharacterCard(copy, 'charx', { spec: 'v3', writer, extraFiles: { 'chats.json': JSON.stringify(chatPayload(bot, index), null, 2) } })
+        await exportCharacterCard(copy, 'charx', { spec: 'v3', writer, extraFiles: { 'chats.json': JSON.stringify(chatPayload(bot, index), null, 2) }, keepChatIllustrations: true })
     } finally {
         // With a writer given, the exporter leaves its progress window open for the caller.
         alertStore.set({ type: 'none', msg: '' })

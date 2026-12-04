@@ -1,4 +1,5 @@
 import { writable, type Writable } from "svelte/store"
+import { withoutChatIllustrations } from './assetMaidAssets';
 import { alertCardExport, alertConfirm, alertError, alertInput, alertMd, alertNormal, alertStore, alertTOS, alertWait } from "./alert"
 import { defaultSdDataFunc, type character, setDatabase, type customscript, type loreSettings, type loreBook, type triggerscript, importPreset, type groupChat, setCurrentCharacter, getCurrentCharacter, getDatabase, setDatabaseLite, appVer } from "./storage/database.svelte"
 import { checkNullish, decryptBuffer, isKnownUri, selectFileByDom, sleep } from "./util"
@@ -1305,7 +1306,15 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
     spec?:'v2'|'v3'
     /** MINIRisu: more files to put inside a charx (for example the bot manager's chats.json). */
     extraFiles?: Record<string, Uint8Array|string>
+    /**
+     * MINIRisu: keep Asset Maid chat illustrations. Only for personal backups that also carry the
+     * chats; exports and shares leave them out (src/ts/assetMaidAssets.ts).
+     */
+    keepChatIllustrations?: boolean
 } = {}) {
+    if(!arg.keepChatIllustrations){
+        char = withoutChatIllustrations(char)
+    }
     let img = await readCardExportImage(char.image)
     const spec:'v2'|'v3' = arg.spec ?? 'v2' //backward compatibility
     try{

@@ -60,6 +60,10 @@ Maven Central sometimes answers 429; just retry.
 - Alerts render in `.minirisu-alert-layer` (z 10000) so confirms show above these windows (z 9990) and the big editor.
 - Chat list: `Chats.svelte` keeps one Chat per message (props updated, not remounted) + `src/ts/gui/scrollAnchor.ts`;
   navigation dots in `ChatNavigator.svelte`.
+- Asset Maid link: `src/ts/assetMaidAssets.ts` knows Asset Maid's chat-illustration names
+  (`<bot>.__am__.chat.<uuid>`, repo ggangye111-commits/asset-maid-mini). `exportCharacterCard` leaves them out of
+  exports and shares unless `keepChatIllustrations` (bot manager backups, which also carry the chats).
+  If Asset Maid changes that naming, change this file too.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
 
