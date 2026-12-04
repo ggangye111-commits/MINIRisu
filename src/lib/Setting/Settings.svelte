@@ -23,6 +23,7 @@
   import { isLite } from "src/ts/lite";
     import HotkeySettings from "./Pages/HotkeySettings.svelte";
     import MINIRisuSettings from "./Pages/MINIRisuSettings.svelte";
+    import AlphaGreeting from "./AlphaGreeting.svelte";
     import PluginDefinedIcon from "../Others/PluginDefinedIcon.svelte";
 
     import BackLayer from "src/lib/UI/BackLayer.svelte";
@@ -56,6 +57,7 @@
                 class:w-full={window.innerWidth < 700 || $MobileGUI}
                 class:bg-darkbg={!$MobileGUI} class:bg-bgcolor={$MobileGUI}
             >
+                <AlphaGreeting />
                 
                 {#if !$isLite}
                     <button class="flex gap-2 items-center hover:text-textcolor"
