@@ -2,7 +2,8 @@
     // Settings → MINIRisu: the tools and options that exist only in this app.
     import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon } from "@lucide/svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
-    import { chatNavigatorSettings as nav, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
+    import { chatNavigatorSettings as nav, chatNavigatorMove as navMove, DOT_COLORS, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
+    import { settingsOpen } from "src/ts/stores.svelte";
     import { bigEditorSettings, saveBigEditorSettings } from "src/ts/gui/bigEditor.svelte";
     import { isTauriMobile } from "src/ts/platform";
     import { checkAndroidUpdate } from "src/ts/update/androidUpdate";
@@ -31,22 +32,35 @@
     {/if}
 </div>
 
-<h3 class="mt-6 mb-2 font-semibold">채팅 이동 버튼</h3>
+<h3 class="mt-6 mb-2 font-semibold">채팅 이동 점 (네비의 신)</h3>
 <div class="flex flex-col gap-3 max-w-md text-sm">
+    <p class="text-xs text-textcolor2 leading-relaxed">
+        ① 이전 메시지 · 길게: 맨 처음<br>② 다음 메시지 · 길게: 최신 메시지 끝<br>③ 지금 메시지 맨 위<br>④ 지금 메시지 맨 아래<br>빠르게 여러 번 누르면 이어서 넘어가요.
+    </p>
     <label class="flex items-center gap-2">
         <input type="checkbox" bind:checked={nav.visible} onchange={saveChatNavigatorSettings} />
-        채팅 화면에 이동 버튼 보이기
+        채팅 화면에 점 보이기
     </label>
-    <label class="flex flex-col gap-1">
-        <span>버튼 크기 {nav.size}px</span>
-        <input type="range" min="28" max="64" step="2" bind:value={nav.size} onchange={saveChatNavigatorSettings} />
-    </label>
-    <label class="flex flex-col gap-1">
-        <span>진하기 {Math.round(nav.opacity * 100)}%</span>
-        <input type="range" min="0.2" max="1" step="0.05" bind:value={nav.opacity} onchange={saveChatNavigatorSettings} />
-    </label>
-    <button class="self-start px-3 py-1.5 rounded-md border border-darkborderc" onclick={() => { nav.position = null; saveChatNavigatorSettings() }}>위치 처음으로</button>
-    <p class="text-xs text-textcolor2">▲ 이전 메시지(길게: 맨 처음) · ▼ 다음 메시지(길게: 맨 끝) · 이 메시지 맨 위 · 맨 아래. 위쪽 손잡이를 끌면 자리를 옮겨요.</p>
+    <button class="mr-plain" onclick={() => { navMove.armed = true; settingsOpen.set(false) }}>위치 이동 — 다음 드래그 1회만 허용</button>
+    <div class="flex items-center gap-3">
+        <span class="w-16">점 크기</span>
+        <button class="mr-step" onclick={() => { nav.buttonSize = Math.max(24, nav.buttonSize - 3); saveChatNavigatorSettings() }}>−</button>
+        <b class="w-10 text-center">{nav.buttonSize}</b>
+        <button class="mr-step" onclick={() => { nav.buttonSize = Math.min(80, nav.buttonSize + 3); saveChatNavigatorSettings() }}>+</button>
+    </div>
+    <div class="flex items-center gap-3">
+        <span class="w-16">점 간격</span>
+        <button class="mr-step" onclick={() => { nav.buttonMargin = Math.max(0, nav.buttonMargin - 1); saveChatNavigatorSettings() }}>−</button>
+        <b class="w-10 text-center">{nav.buttonMargin}</b>
+        <button class="mr-step" onclick={() => { nav.buttonMargin = Math.min(20, nav.buttonMargin + 1); saveChatNavigatorSettings() }}>+</button>
+    </div>
+    <div class="flex items-center gap-2">
+        <span class="w-16">점 색</span>
+        {#each DOT_COLORS as color}
+            <button class="mr-step px-3" class:mr-on={nav.dotColor === color.value} onclick={() => { nav.dotColor = color.value; saveChatNavigatorSettings() }}>{color.name}</button>
+        {/each}
+    </div>
+    <button class="mr-plain" onclick={() => { nav.position = null; saveChatNavigatorSettings() }}>위치 초기화</button>
 </div>
 
 <h3 class="mt-6 mb-2 font-semibold">큰 글쓰기 창</h3>
@@ -62,5 +76,8 @@
     }
     .mr-tool:hover { border-color: var(--risu-theme-borderc); }
     .mr-tool span { display: flex; flex-direction: column; }
+    .mr-plain { align-self: flex-start; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
+    .mr-step { min-width: 36px; padding: 6px 0; border-radius: 10px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
+    .mr-on { background: var(--risu-theme-selected); }
     .mr-tool small { color: var(--risu-theme-textcolor2); font-size: 12px; }
 </style>

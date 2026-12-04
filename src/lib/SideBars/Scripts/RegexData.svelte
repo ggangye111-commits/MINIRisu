@@ -79,6 +79,16 @@ interface Props {
     ]
 
     let open = $state(false)
+
+    // MINIRisu: a script without a name shows what it matches (its IN pattern) instead of
+    // "Unnamed Script", so new scripts can be told apart. A name typed by the user always wins.
+    const TITLE_MAX = 40
+    function scriptTitle(script: { comment: string, in?: string }) {
+        if (script.comment.length > 0) return script.comment
+        const pattern = (script.in ?? '').replace(/\s+/g, ' ').trim()
+        if (!pattern) return 'Unnamed Script'
+        return pattern.length > TITLE_MAX ? pattern.slice(0, TITLE_MAX) + '…' : pattern
+    }
 </script>
 
 <div class="w-full flex flex-col pt-2 mt-2 border-t border-t-selected first:pt-0 first:mt-0 first:border-0 risu-list-item" data-risu-idx={idx}>
@@ -92,7 +102,7 @@ interface Props {
                 onClose()
             }
         }}>
-            <span>{value.comment.length === 0 ? 'Unnamed Script' : value.comment}</span>
+            <span class:text-textcolor2={value.comment.length === 0}>{scriptTitle(value)}</span>
         </button>
         <button class="valuer" onclick={async () => {
             const d = await alertConfirm(language.removeConfirm + value.comment)

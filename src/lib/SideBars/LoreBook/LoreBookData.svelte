@@ -8,6 +8,16 @@
     import Help from "../../Others/Help.svelte";
     import TextInput from "../../UI/GUI/TextInput.svelte";
     import NumberInput from "../../UI/GUI/NumberInput.svelte";
+
+    // MINIRisu: an entry without a name shows its keys, or else the first line of its content,
+    // instead of "Unnamed Lore", so new entries can be told apart. A name typed by the user always wins.
+    const TITLE_MAX = 40
+    function loreTitle(lore: { comment: string, key: string, content?: string }) {
+        if (lore.comment.length > 0) return lore.comment
+        const text = (lore.key.trim() || (lore.content ?? '').split('\n').find(line => line.trim()) || '').trim()
+        if (!text) return 'Unnamed Lore'
+        return text.length > TITLE_MAX ? text.slice(0, TITLE_MAX) + '…' : text
+    }
     import TextAreaInput from "../../UI/GUI/TextAreaInput.svelte";
     import { tokenizeAccurate } from "src/ts/tokenizer";
     import { DBState } from "src/ts/stores.svelte";
@@ -89,7 +99,7 @@
         if(book.mode === 'child'){
             const value = getCurrentCharacter()?.globalLore.find(e => e.id === book.id)
             if(value){
-                return value.comment.length === 0 ? value.key.length === 0 ? "Unnamed Lore" : value.key : value.comment
+                return loreTitle(value)
             }
         }
     }
@@ -128,7 +138,7 @@
             {#if value.mode === 'folder'}
                 <span>{value.comment.length === 0 ? "Unnamed Folder" : value.comment}</span>
             {:else}
-                <span>{value.comment.length === 0 ? value.key.length === 0 ? "Unnamed Lore" : value.key : value.comment}</span>
+                <span class:text-textcolor2={value.comment.length === 0}>{loreTitle(value)}</span>
             {/if}
         </button>
         <button
