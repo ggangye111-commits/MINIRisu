@@ -847,24 +847,68 @@ function keepPluginStorageInternals(current: {[key:string]:any} | undefined, inc
     return next
 }
 
+/**
+ * What V2 plugins registered into the shared pluginV2 registries. V3 plugins register into the same maps/sets
+ * (their API reuses getV2PluginAPIs) and, in MINIRisu, keep running when the plugin list changes
+ * (apiV3/pluginReloadPlan.ts), so reloading V2 plugins must remove only V2 entries, not clear() everything:
+ * clearing used to drop the Provider Manager provider and Spark's display handler of still-running V3 plugins.
+ */
+const v2Registrations = {
+    providers: new Set<string>(),
+    entries: [] as { set: Set<unknown>, value: unknown }[],
+}
+
+function removeV2Registrations() {
+    for (const name of v2Registrations.providers) {
+        pluginV2.providers.delete(name)
+        pluginV2.providerOptions.delete(name)
+        customProviderStore.update((names) => names.filter((n) => n !== name))
+    }
+    for (const { set, value } of v2Registrations.entries) set.delete(value)
+    v2Registrations.providers.clear()
+    v2Registrations.entries.length = 0
+}
+
+/** The V2 plugin API, recording what V2 plugins register so removeV2Registrations() can take back exactly that. */
+function getTrackedV2PluginAPIs() {
+    const apis = getV2PluginAPIs()
+    const record = (set: Set<unknown> | undefined, value: unknown) => {
+        if (set) v2Registrations.entries.push({ set, value })
+    }
+    return {
+        ...apis,
+        addProvider: (...args: Parameters<typeof apis.addProvider>) => {
+            apis.addProvider(...args)
+            v2Registrations.providers.add(args[0])
+        },
+        addRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
+            apis.addRisuScriptHandler(name, func)
+            record(pluginV2['edit' + name], func)
+        },
+        addRisuReplacer: (name: string, func: ReplacerFunction) => {
+            apis.addRisuReplacer(name, func)
+            record(pluginV2['replacer' + name], func)
+        },
+        addRisuChatListener: (mode: string, func: ChatOutputListener) => {
+            apis.addRisuChatListener(mode, func)
+            record(pluginV2.chatOutput, func)
+        },
+    }
+}
+
 export async function loadV2Plugin(plugins: RisuPlugin[]) {
 
     if (pluginV2.loaded) {
         for (const unload of pluginV2.unload) {
             await unload()
         }
-
-        pluginV2.providers.clear()
-        pluginV2.editdisplay.clear()
-        pluginV2.editoutput.clear()
-        pluginV2.editprocess.clear()
-        pluginV2.editinput.clear()
-        pluginV2.chatOutput.clear()
+        pluginV2.unload.clear()
+        removeV2Registrations()
     }
 
     pluginV2.loaded = true
 
-    globalThis.__pluginApis__ = getV2PluginAPIs()
+    globalThis.__pluginApis__ = getTrackedV2PluginAPIs()
 
     for (const plugin of plugins) {
         let data = ''

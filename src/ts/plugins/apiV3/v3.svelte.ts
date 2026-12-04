@@ -1,4 +1,6 @@
-import { allowedDbKeys, customProviderStore, getV2PluginAPIs, handlePluginInstallViaPlugin, pluginV2, type PluginV2ProviderArgument, type PluginV2ProviderOptions, type RisuPlugin } from "../plugins.svelte";
+import { allowedDbKeys, customProviderStore, getV2PluginAPIs, handlePluginInstallViaPlugin, pluginV2, type EditFunction, type PluginV2ProviderArgument, type PluginV2ProviderOptions, type RisuPlugin } from "../plugins.svelte";
+import type { ScriptMode } from "src/ts/process/scripts";
+import { pluginRunSignature, pluginsToStop } from './pluginReloadPlan';
 import { holdKeepAliveForPlugin, releaseAllPluginKeepAlives, releasePluginKeepAlive, updatePluginKeepAlive } from 'src/ts/android/keepAlive';
 import { SandboxHost } from "./factory";
 import { createPluginScriptHashGetter, getPluginPermissionKey, PluginPermissionSessionCache, runWithPluginPermission, type PluginPermission } from "./pluginPermissionCache";
@@ -84,20 +86,29 @@ type TrackedEventListener = {
     type: string
     listener: EventListenerOrEventListenerObject
     options: AddEventListenerOptions
+    /** Plugin that registered it, so reloading one plugin removes only its own listeners. */
+    owner: string
 };
 const pluginEventListeners: TrackedEventListener[] = [];
 
 class SafeElement {
     #element: HTMLElement;
     #eventTarget: EventTarget;  // Differs from #element for SafeDocument
+    #owner: string;  // Plugin this handle was given to; elements reached from it belong to the same plugin
     __classType = 'REMOTE_REQUIRED' as const;
 
-    constructor(element: HTMLElement, eventTarget?: EventTarget) {
+    constructor(element: HTMLElement, eventTarget?: EventTarget, owner = '') {
         if(element.getAttribute('freezed')){
             throw new Error("This element cannot be accessed by SafeELement")
         }
         this.#element = element;
         this.#eventTarget = eventTarget ?? element;
+        this.#owner = owner;
+    }
+
+    /** A handle for another element, owned by the same plugin as this one. */
+    protected wrap(element: HTMLElement): SafeElement {
+        return new SafeElement(element, undefined, this.#owner);
     }
 
     public appendChild(child: SafeElement) {
@@ -118,7 +129,7 @@ class SafeElement {
 
     public cloneNode(deep: boolean = false): SafeElement {
         const cloned = this.#element.cloneNode(deep);
-        return new SafeElement(cloned as HTMLElement);
+        return this.wrap(cloned as HTMLElement);
     }
 
     public prepend(child: SafeElement) {
@@ -195,14 +206,14 @@ class SafeElement {
         const children: SafeElement[] = [];
         this.#element.childNodes.forEach(node => {
             if(node instanceof HTMLElement) {
-                children.push(new SafeElement(node));
+                children.push(this.wrap(node));
             }
         });
         return new SafeClassArray<SafeElement>(children);
     }
     public getParent(): SafeElement | null {
         if(this.#element.parentElement) {
-            return new SafeElement(this.#element.parentElement);
+            return this.wrap(this.#element.parentElement);
         }
         return null;
     }
@@ -235,7 +246,7 @@ class SafeElement {
         const elements: SafeElement[] = [];
         nodeList.forEach(node => {
             if(node instanceof HTMLElement) {
-                elements.push(new SafeElement(node));
+                elements.push(this.wrap(node));
             }
         });
         return new SafeClassArray<SafeElement>(elements);
@@ -243,7 +254,7 @@ class SafeElement {
     public querySelector(selector: string): SafeElement | null {
         const element = this.#element.querySelector(selector);
         if(element instanceof HTMLElement) {
-            return new SafeElement(element);
+            return this.wrap(element);
         }
         return null;
     }
@@ -351,6 +362,7 @@ class SafeElement {
                 type,
                 listener: modifiedListener as EventListenerOrEventListenerObject,
                 options: realOptions,
+                owner: this.#owner,
             };
             this.#eventIdMap.set(id, tracked);
             pluginEventListeners.push(tracked);
@@ -372,6 +384,7 @@ class SafeElement {
                 type,
                 listener: modifiedListener as EventListenerOrEventListenerObject,
                 options: realOptions,
+                owner: this.#owner,
             };
             this.#eventIdMap.set(id, tracked);
             pluginEventListeners.push(tracked);
@@ -402,9 +415,9 @@ class SafeElement {
 
 class SafeDocument extends SafeElement {
     __classType = 'REMOTE_REQUIRED' as const;
-    constructor(document: Document) {
+    constructor(document: Document, owner: string) {
         // document-level events (including viewport scroll) are bound to the Document
-        super(document.documentElement, document);
+        super(document.documentElement, document, owner);
     }
     createElement(tagName: string): SafeElement {
         if(!tagWhitelist.includes(tagName.toLowerCase())) {
@@ -415,7 +428,7 @@ class SafeDocument extends SafeElement {
             console.warn(`<a> can be created but href attribute cannot be set directly for security reasons. Use .createAnchorElement(href: string) to create safe anchor elements.`);
         }
         const element = document.createElement(tagName);
-        return new SafeElement(element);
+        return this.wrap(element);
     }
     createAnchorElement(href: string): SafeElement {
         const anchor = document.createElement('a');
@@ -429,7 +442,7 @@ class SafeDocument extends SafeElement {
             console.warn(`Invalid URL provided for anchor element: ${href}. Setting href to '#' instead.`);
             anchor.setAttribute('href', '#');
         }
-        return new SafeElement(anchor);
+        return this.wrap(anchor);
     }
 }
 
@@ -488,7 +501,7 @@ type SafeMutationCallback = (mutations: SafeClassArray<SafeMutationRecord>) => v
 class SafeMutationObserver {
     #observer: MutationObserver;
     __classType = 'REMOTE_REQUIRED' as const;
-    constructor(callback: SafeMutationCallback) {
+    constructor(callback: SafeMutationCallback, owner: string) {
         this.#observer = new MutationObserver((mutations) => {
             const safeMutations: SafeMutationRecordObject[] = mutations.map(mutation => {
 
@@ -496,7 +509,7 @@ class SafeMutationObserver {
                     const elements: SafeElement[] = [];
                     nodeList.forEach(node => {
                         if(node instanceof HTMLElement) {
-                            elements.push(new SafeElement(node));
+                            elements.push(new SafeElement(node, undefined, owner));
                         }
                     })
                     return elements;
@@ -504,7 +517,7 @@ class SafeMutationObserver {
 
                 return {
                     type: mutation.type,
-                    target: new SafeElement(mutation.target as HTMLElement),
+                    target: new SafeElement(mutation.target as HTMLElement, undefined, owner),
                     addedNodes: elementMapHelper(mutation.addedNodes),
                     removedNodes: elementMapHelper(mutation.removedNodes)
                     
@@ -601,6 +614,17 @@ const unloadV3Plugin = async (pluginName: string) => {
         instance?.host?.terminate();        
     } catch (error) {
         console.error(`Error terminating plugin ${pluginName}:`, error);
+    }
+    removePluginEventListeners(pluginName);
+}
+
+/** Remove the DOM listeners a plugin registered through its SafeElement handles (only that plugin's). */
+function removePluginEventListeners(pluginName: string) {
+    for(let index = pluginEventListeners.length - 1; index >= 0; index--){
+        const entry = pluginEventListeners[index];
+        if(entry.owner !== pluginName) continue;
+        entry.eventTarget.removeEventListener(entry.type, entry.listener, entry.options);
+        pluginEventListeners.splice(index, 1);
     }
 }
 
@@ -773,7 +797,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         addProvider: (name: string, func: (arg: PluginV2ProviderArgument, abortSignal?: AbortSignal) => Promise<{ success: boolean, content: string | ReadableStream<string> }>, options?: PluginV3ProviderOptions) => {
             console.warn(`[WARN] addProvider is a powerful API that can potentially be unsafe if used incorrectly. addProvider's functionality might be limited or changed in future updates to ensure security. please use other APIs if possible.`);
             let provs = get(customProviderStore)
-            provs.push(name)
+            if(!provs.includes(name)) provs.push(name)
             pluginV2.providers.set(name, (arg, abortSignal) => {
                 return runWithPluginPermission(
                     () => getPermission('provider', 'periodically'),
@@ -804,7 +828,18 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 parameters: options?.model?.parameters ?? ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'min_p', 'top_a', 'top_k', 'thinking_tokens'],
                 tokenizer:options?.model?.tokenizer ??  LLMTokenizer.Unknown
             }
+            const oldMeta = customV3ProviderMetaStore.findIndex(model => model.id === modelData.id);
+            if(oldMeta !== -1) customV3ProviderMetaStore.splice(oldMeta, 1);
             customV3ProviderMetaStore.push(modelData);
+            // MINIRisu: other plugins can now be reloaded while this one keeps running (pluginReloadPlan.ts),
+            // so the provider is taken back when this plugin itself stops, not by clearing every plugin's providers.
+            addPluginUnloadCallback(plugin.name, () => {
+                pluginV2.providers.delete(name);
+                pluginV2.providerOptions.delete(name);
+                customProviderStore.update(names => names.filter(n => n !== name));
+                const index = customV3ProviderMetaStore.findIndex(model => model.id === modelData.id);
+                if(index !== -1) customV3ProviderMetaStore.splice(index, 1);
+            });
         },
         addTTSPreprocessor: async (
             func: TTSHookFn<BeforeTTSContext, BeforeTTSResult>,
@@ -818,7 +853,11 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             registerTTSPostprocessor(func);
             addPluginUnloadCallback(plugin.name, () => unregisterTTSPostprocessor(func));
         },
-        addRisuScriptHandler: oldApis.addRisuScriptHandler,
+        addRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
+            oldApis.addRisuScriptHandler(name, func);
+            // Taken back when this plugin stops (V2 reloads no longer clear every handler).
+            addPluginUnloadCallback(plugin.name, () => oldApis.removeRisuScriptHandler(name, func));
+        },
         removeRisuScriptHandler: oldApis.removeRisuScriptHandler,
         addRisuReplacer: async (name:string,func:Function) => {
             //permission check for replacer
@@ -1298,7 +1337,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(!conf){
                 return null;
             }
-            return new SafeDocument(document);
+            return new SafeDocument(document, plugin.name);
         },
         registerSetting: (
             name:string,
@@ -1497,7 +1536,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             console.log(`[RisuAI Plugin: ${plugin.name}] ${message}`);
         },
         createMutationObserver(callback: SafeMutationCallback): SafeMutationObserver {
-            const observer = new SafeMutationObserver(callback)
+            const observer = new SafeMutationObserver(callback, plugin.name)
             addPluginUnloadCallback(plugin.name, () => {
                 observer.disconnect()
             })
@@ -1723,20 +1762,18 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 type V3PluginInstance = {
     name: string;
     host: SandboxHost;
+    /** pluginRunSignature() of the record it was started from. */
+    signature: string;
 }
 
 const v3PluginInstances: V3PluginInstance[] = [];
 
 export async function loadV3Plugins(plugins:RisuPlugin[]){
-    // iterate over a copy: unloadV3Plugin removes the instance from v3PluginInstances
-    await Promise.all([...v3PluginInstances].map(async (instance) => {
-        await unloadV3Plugin(instance.name);
+    // Only plugins that are gone, disabled or changed stop (pluginReloadPlan.ts); the rest keep running,
+    // so a reply streaming through a provider plugin is not cut when another plugin is installed.
+    await Promise.all(pluginsToStop(v3PluginInstances, plugins).map(async (name) => {
+        await unloadV3Plugin(name);
     }));
-
-    for(const entry of pluginEventListeners){
-        entry.eventTarget.removeEventListener(entry.type, entry.listener, entry.options);
-    }
-    pluginEventListeners.length = 0;
 
     const loadPromises = plugins.map(plugin => executePluginV3(plugin));
     await Promise.all(loadPromises);
@@ -1756,7 +1793,8 @@ export async function executePluginV3(plugin:RisuPlugin){
     const host = new SandboxHost(makeRisuaiAPIV3(iframe, plugin));
     v3PluginInstances.push({
         name: plugin.name,
-        host
+        host,
+        signature: pluginRunSignature(plugin),
     });
     host.run(iframe, plugin.script);
     console.log(`[RisuAI Plugin: ${plugin.name}] Loaded API V3 plugin.`);

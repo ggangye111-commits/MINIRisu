@@ -45,7 +45,8 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (empty — everything up to 0.3.12 is released)
+- Installing/updating/toggling/removing a plugin no longer restarts the other plugins (a reply streaming through
+  Provider Manager is not cut); V2 reloads no longer wipe V3 providers and display handlers.
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -104,6 +105,14 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   to start the service from the background, so the chat hold lingers `REPLY_HANDOFF_MS` (10 s) after a reply and
   `MainActivity.KeepAlive` only rewrites the notification (never restarts the service) while it runs; the notification
   shows the most recently changed reason.
+- Plugin reloads keep other plugins running: `loadPlugins()` (install, update, enable, disable, remove) used to stop and
+  restart every V3 plugin, cutting replies streaming through a provider plugin (Provider Manager). `loadV3Plugins` now
+  stops only plugins that are gone, disabled or whose code changed (`apiV3/pluginReloadPlan.ts`, signature = version +
+  script + declared arguments + allowedIPC; argument *values* are excluded because plugins change them with setArg).
+  For that, everything a V3 plugin registers is taken back by its own unload: DOM listeners carry an `owner`
+  (SafeElement/SafeDocument/SafeMutationObserver pass the plugin name down), and `addProvider` / `addRisuScriptHandler`
+  add unload callbacks. V3 shares the pluginV2 registries with V2 plugins, so `loadV2Plugin` removes only what V2
+  plugins registered (`getTrackedV2PluginAPIs`) instead of `clear()`ing providers and handlers.
 - Direct web-account asset fill: `MainActivity.AssetSync` (`window.MINIRisuAssetSync`) +
   `src/ts/android/accountAssetSync.svelte.ts` (Settings → MINIRisu → 빠진 에셋 채우기). Scans DB-referenced
   `assets/*` against local `AppData/assets`, downloads missing files in 8 native parallel threads straight to disk
