@@ -43,6 +43,8 @@
     import LoadoutModal from './lib/Others/LoadoutModal.svelte';
     import OnboardingModal from './lib/Others/OnboardingModal.svelte';
     import IrisModal from './lib/Others/IrisModal.svelte';
+    import PluginDockSheet from './lib/Others/PluginDockSheet.svelte';
+    import { pluginDock } from './ts/gui/pluginDock.svelte';
     import Legal from './lib/Others/Legal.svelte';
     import CustomSidebarConfig from './lib/Others/CustomSidebarConfig.svelte';
     import { RISU_APP_INTERNAL_DRAG_TYPE, RISU_SIDEBAR_DRAG_TYPE } from './ts/dragTypes';
@@ -329,6 +331,10 @@
     {#if popUpEditorStore.open}
         <PopupEditor />
         <BackLayer onback={() => {popUpEditorStore.open = false}} />
+    {/if}
+    {#if pluginDock.open}
+        <PluginDockSheet />
+        <BackLayer onback={() => { pluginDock.open = null }} />
     {/if}
     {#if minirisuPanels.botManager}
         <BotManager />

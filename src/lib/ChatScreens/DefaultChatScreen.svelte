@@ -1,7 +1,8 @@
 <script lang="ts">
 
     import Suggestion from './Suggestion.svelte';
-    import { CameraIcon, DatabaseIcon, DicesIcon, GlobeIcon, ImagePlusIcon, LanguagesIcon, Laugh, MenuIcon, MicOffIcon, PackageIcon, Plus, RefreshCcwIcon, ReplyIcon, Send, StepForwardIcon, XIcon, BrainIcon, ArrowDown, SparkleIcon, CompassIcon, ChevronRightIcon } from "@lucide/svelte";
+    import { CameraIcon, DatabaseIcon, DicesIcon, GlobeIcon, ImagePlusIcon, LanguagesIcon, Laugh, MenuIcon, MicOffIcon, PackageIcon, Plus, RefreshCcwIcon, ReplyIcon, Send, StepForwardIcon, XIcon, BrainIcon, ArrowDown, SparkleIcon, CompassIcon, ChevronRightIcon, PuzzleIcon } from "@lucide/svelte";
+    import { pinnedMenus, pluginDock } from "src/ts/gui/pluginDock.svelte";
     import { selectedCharID, PlaygroundStore, createSimpleCharacter, hypaV3ModalOpen, ScrollToMessageStore, additionalChatMenu, additionalFloatingActionButtons, easyPanelStore, chatPanelStore, onboardingModalStore } from "../../ts/stores.svelte";
     import { tick } from 'svelte';
     import ChatNavigator from './ChatNavigator.svelte';
@@ -785,7 +786,7 @@
                             </div>
                         {/if}
 
-                        {#each additionalChatMenu as menu}
+                        {#each pinnedMenus('chat', additionalChatMenu) as menu}
                             <div class="flex items-center cursor-pointer hover:text-green-500 transition-colors" onclick={() => {
                                 menu.callback()
                                 openMenu = false
@@ -794,6 +795,15 @@
                                 <span class="ml-2">{menu.name}</span>
                             </div>
                         {/each}
+                        {#if additionalChatMenu.length > 0}
+                            <div class="flex items-center cursor-pointer hover:text-green-500 transition-colors" onclick={() => {
+                                pluginDock.open = 'chat'
+                                openMenu = false
+                            }}>
+                                <PuzzleIcon />
+                                <span class="ml-2">플러그인 {additionalChatMenu.length}</span>
+                            </div>
+                        {/if}
 
                         {#if DBState.db.showMenuHypaMemoryModal}
                             {#if (DBState.db.supaModelType !== 'none' && DBState.db.hypav2) || DBState.db.hypaV3}

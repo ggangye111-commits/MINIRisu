@@ -1102,7 +1102,8 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 name,
                 icon,
                 iconType,
-                callback
+                callback,
+                pluginName: plugin.name
             }
             const existingIndex = additionalSettingsMenu.findIndex(item => item.id === menuId)
             if(existingIndex !== -1){
@@ -1174,7 +1175,8 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 icon,
                 iconType,
                 callback,
-                id
+                id,
+                pluginName: plugin.name
             }
 
             const buttonStores = [additionalFloatingActionButtons, additionalHamburgerMenu, additionalChatMenu]

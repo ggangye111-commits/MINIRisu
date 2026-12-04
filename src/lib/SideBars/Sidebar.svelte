@@ -30,7 +30,9 @@
     HomeIcon,
     WrenchIcon,
     User2Icon,
+    PuzzleIcon,
   } from "@lucide/svelte";
+  import { pinnedMenus, pluginDock } from "src/ts/gui/pluginDock.svelte";
     import {
   addCharacter,
     changeChar,
@@ -517,7 +519,7 @@
           PlaygroundStore.set(1)
         }}
       ><ShellIcon /></BarIcon>
-      {#each additionalHamburgerMenu as menu}
+      {#each pinnedMenus('sidebar', additionalHamburgerMenu) as menu}
         <div class="mt-2"></div>
         <BarIcon
           onClick={() => {
@@ -528,6 +530,15 @@
           </BarIcon
         >
       {/each}
+      {#if additionalHamburgerMenu.length > 0}
+        <div class="mt-2"></div>
+        <BarIcon
+          onClick={() => {
+            reseter();
+            pluginDock.open = 'sidebar';
+          }}><PuzzleIcon /></BarIcon
+        >
+      {/if}
       <div class="mt-2"></div>
       <BarIcon
         onClick={() => {
@@ -861,7 +872,7 @@
           PlaygroundStore.set(1)
         }}
       ><ShellIcon /></BarIcon>
-      {#each additionalHamburgerMenu as menu}
+      {#each pinnedMenus('sidebar', additionalHamburgerMenu) as menu}
         <div class="mt-2"></div>
         <BarIcon
           onClick={() => {
@@ -872,6 +883,15 @@
           </BarIcon
         >
       {/each}
+      {#if additionalHamburgerMenu.length > 0}
+        <div class="mt-2"></div>
+        <BarIcon
+          onClick={() => {
+            reseter();
+            pluginDock.open = 'sidebar';
+          }}><PuzzleIcon /></BarIcon
+        >
+      {/if}
       <div class="mt-2"></div>
       <BarIcon
         onClick={() => {

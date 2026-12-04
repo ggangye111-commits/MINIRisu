@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { WrenchIcon, AccessibilityIcon, ActivityIcon, PackageIcon, BotIcon, BoxIcon, CodeIcon, ContactIcon, LanguagesIcon, MonitorIcon, Sailboat, UserIcon, CircleXIcon, KeyboardIcon, SparkleIcon } from "@lucide/svelte";
+    import { PuzzleIcon, WrenchIcon, AccessibilityIcon, ActivityIcon, PackageIcon, BotIcon, BoxIcon, CodeIcon, ContactIcon, LanguagesIcon, MonitorIcon, Sailboat, UserIcon, CircleXIcon, KeyboardIcon, SparkleIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import DisplaySettings from "./Pages/DisplaySettings.svelte";
     import UserSettings from "./Pages/UserSettings.svelte";
@@ -24,6 +24,7 @@
     import HotkeySettings from "./Pages/HotkeySettings.svelte";
     import MINIRisuSettings from "./Pages/MINIRisuSettings.svelte";
     import AlphaGreeting from "./AlphaGreeting.svelte";
+    import { pinnedMenus, pluginDock } from "src/ts/gui/pluginDock.svelte";
     import PluginDefinedIcon from "../Others/PluginDefinedIcon.svelte";
 
     import BackLayer from "src/lib/UI/BackLayer.svelte";
@@ -182,7 +183,7 @@
                         <BoxIcon />
                         <span>{language.supporterThanks}</span>
                     </button>
-                    {#each additionalSettingsMenu as menu}
+                    {#each pinnedMenus('settings', additionalSettingsMenu) as menu}
                         <button class="flex gap-2 items-center hover:text-textcolor text-textcolor2"
                             onclick={() => {
                                 menu.callback()
@@ -191,6 +192,13 @@
                             <span>{menu.name}</span>
                         </button>
                     {/each}
+                    {#if additionalSettingsMenu.length > 0}
+                        <button class="flex gap-2 items-center hover:text-textcolor text-textcolor2"
+                            onclick={() => { pluginDock.open = 'settings' }}>
+                            <PuzzleIcon />
+                            <span>플러그인 {additionalSettingsMenu.length}</span>
+                        </button>
+                    {/if}
 
                     {#if DBState.db.enableRisuaiProTools}
                         <button class="flex gap-2 items-center hover:text-textcolor"

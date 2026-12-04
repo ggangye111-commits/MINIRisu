@@ -128,6 +128,8 @@ export type MenuDef = {
     iconType:'html'|'img'|'none',
     callback: any,
     id: string,
+    /** Plugin that registered it (MINIRisu: lets the plugin dock remember favorites across reloads). */
+    pluginName?: string,
 }
 
 export type ChatPanelDef = {
