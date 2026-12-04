@@ -64,6 +64,15 @@ Maven Central sometimes answers 429; just retry.
   (`<bot>.__am__.chat.<uuid>`, repo ggangye111-commits/asset-maid-mini). `exportCharacterCard` leaves them out of
   exports and shares unless `keepChatIllustrations` (bot manager backups, which also carry the chats).
   If Asset Maid changes that naming, change this file too.
+- Several chats at once: `src/ts/process/chatTarget.ts`. A reply claims its chat room with a re-entrant lock;
+  while held, `getCurrentCharacter/getCurrentChat`, chat variables and `workingCharIndex()` (used instead of
+  `get(selectedCharID)` in chat logic) mean the reply's chat. Network waits (globalFetch/fetchNative via the
+  reply's AbortSignal, stream reads, hypa/supa memory) release it so other chats can reply. Screen code uses
+  `withViewedChat` (sync) or `runForViewedChat` (async: ParseMarkdown, message buttons/forms, send-time input
+  triggers). `doingChat` now means "the chat on screen is busy". A busy bot cannot change its chat room
+  (`changeChatTo`). New chat logic must not read `get(selectedCharID)` directly; UI code must not rely on
+  `getCurrentCharacter()` meaning the screen while a reply may hold the lock. Known gap: plugins that keep
+  working after a reply ends (e.g. image generation) and then ask for "the current character" get the screen's.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
 

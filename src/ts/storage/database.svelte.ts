@@ -1,4 +1,5 @@
 import { get } from 'svelte/store';
+import { workingCharIndex, workingChatIndex } from '../process/chatTarget';
 import { checkNullish, decryptBuffer, encryptBuffer, selectSingleFile } from '../util';
 import { changeLanguage, language } from '../../lang';
 import type { RisuPlugin } from '../plugins/plugins.svelte';
@@ -743,15 +744,16 @@ export function getDatabase(options:getDatabaseOptions = {}):Database{
     return DBState.db as Database
 }
 
+// MINIRisu: "current" means the chat a running reply has claimed, if any (src/ts/process/chatTarget.ts).
 export function getCurrentCharacter(options:getDatabaseOptions = {}):character|groupChat{
-    return getCharacterByIndex(get(selectedCharID), options)
+    return getCharacterByIndex(workingCharIndex(), options)
 }
 
 export function setCurrentCharacter(char:character|groupChat){
     if(!DBState.db.characters){
         DBState.db.characters = []
     }
-    DBState.db.characters[get(selectedCharID)] = char
+    DBState.db.characters[workingCharIndex()] = char
 }
 
 export function getCharacterByIndex(index:number,options:getDatabaseOptions = {}):character|groupChat{
@@ -772,12 +774,12 @@ export function setCharacterByIndex(index:number,char:character|groupChat){
 
 export function getCurrentChat(){
     const char = getCurrentCharacter()
-    return char?.chats?.[char.chatPage]
+    return char?.chats?.[workingChatIndex()]
 }
 
 export function setCurrentChat(chat:Chat){
     const char = getCurrentCharacter()
-    char.chats[char.chatPage] = chat
+    char.chats[workingChatIndex()] = chat
     setCurrentCharacter(char)
 }
 

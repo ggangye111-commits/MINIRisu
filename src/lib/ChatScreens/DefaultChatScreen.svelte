@@ -11,6 +11,7 @@
     import { DBState } from 'src/ts/stores.svelte';
     import { getCharImage } from "../../ts/characters";
     import { chatProcessStage, doingChat, sendChat } from "../../ts/process/index.svelte";
+    import { chatKey, runForChat, viewedTarget } from "../../ts/process/chatTarget";
     import { sleep } from "../../ts/util";
     import { language } from "../../lang";
     import { isExpTranslator, translate } from "../../ts/translator/translator";
@@ -156,6 +157,9 @@
             rerollid = -1
         }
 
+        // MINIRisu: input triggers and scripts act on "the current chat"; claim the chat on screen while
+        // they run, so they never land in another chat that is writing a reply (src/ts/process/chatTarget.ts).
+        const proceed = await runForChat(viewedTarget(), Symbol('input'), async () => {
         let cha = DBState.db.characters[selectedChar].chats[DBState.db.characters[selectedChar].chatPage].message
 
         if(messageInput.startsWith('/')){
@@ -213,6 +217,11 @@
         messageInput = ''
         messageInputTranslate = ''
         DBState.db.characters[selectedChar].chats[DBState.db.characters[selectedChar].chatPage].message = cha
+        return true
+        })
+        if(!proceed){
+            return
+        }
         rerolls = []
         await sleep(10)
         updateInputSizeAll()
@@ -305,28 +314,37 @@
         }
     }
 
-    let abortController:null|AbortController = null
+    // MINIRisu: one stop button per chat room, since several chats can be writing replies at once.
+    const abortControllers = new Map<string, AbortController>()
 
     async function sendChatMain(continued:boolean = false) {
-
-        let previousLength = DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.length
+        // The chat this reply is for; Jeongmin may open another chat before it finishes.
+        const target = viewedTarget()
+        const key = chatKey(target)
+        const chat = () => DBState.db.characters[target.charIndex]?.chats?.[target.chatIndex]
+        let previousLength = chat().message.length
         messageInput = ''
-        abortController = new AbortController()
+        const controller = new AbortController()
+        abortControllers.set(key, controller)
         try {
             await sendChat(-1, {
-                signal:abortController.signal,
-                continue:continued
+                signal:controller.signal,
+                continue:continued,
+                target
             })
-            if(previousLength < DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.length){
-                rerolls.push(safeStructuredClone(DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.slice(previousLength)))
+            // Rerolls belong to the chat on screen; only keep them if this reply was for it.
+            const stillHere = chatKey(viewedTarget()) === key
+            if(stillHere && previousLength < (chat()?.message.length ?? 0)){
+                rerolls.push(safeStructuredClone(chat().message.slice(previousLength)))
                 rerollid = rerolls.length - 1
             }
         } catch (error) {
             console.error(error)
             alertError(error)
+        } finally {
+            if(abortControllers.get(key) === controller) abortControllers.delete(key)
         }
-        lastCharId = $selectedCharID
-        $doingChat = false
+        lastCharId = target.charIndex
         if(DBState.db.playMessage){
             const audio = new Audio(sendSound);
             audio.play().catch(() => {});
@@ -334,9 +352,7 @@
     }
 
     function abortChat(){
-        if(abortController){
-            abortController.abort()
-        }
+        abortControllers.get(chatKey(viewedTarget()))?.abort()
     }
 
     async function runAutoMode() {

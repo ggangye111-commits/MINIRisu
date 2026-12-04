@@ -877,9 +877,8 @@ export async function changeChar(index: number, arg:{
     reseter?:()=>any,
 } = {}) {
     const reseter = arg.reseter ?? (() => {})
-    if(get(doingChat)){
-      return
-    }
+    // MINIRisu: switching bots is allowed while a reply is being written; that reply keeps its own chat
+    // (src/ts/process/chatTarget.ts).
     reseter();
     if(DBState.db.characters?.[index]?.coldstorage){
         const coldData = await getColdStorageItem(DBState.db.characters[index].coldstorage!)

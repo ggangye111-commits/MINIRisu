@@ -1,4 +1,5 @@
 import { asBuffer } from 'src/ts/util';
+import { workingCharIndex } from './chatTarget';
 import { getChatVar, getGlobalChatVar, setChatVar } from "../parser/chatVar.svelte";
 import { hasher, type simpleCharacterArgument, risuChatParser } from "../parser/parser.svelte";
 import { LuaEngine, LuaFactory } from "wasmoon";
@@ -445,7 +446,7 @@ export async function runScripted(code:string, arg:{
             declareAPI('getCharacterImageMain', async (id:string) => {
                 try {
                     const db = getDatabase()
-                    const selectedChar = get(selectedCharID)
+                    const selectedChar = workingCharIndex()
 
                     if (selectedChar < 0 || selectedChar >= db.characters.length) {
                         return ''
@@ -689,7 +690,7 @@ export async function runScripted(code:string, arg:{
             
             declareAPI('getName', (id:string) => {
                 const db = getDatabase()
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 const char = db.characters[selectedChar]
                 return char.name
             })
@@ -698,7 +699,7 @@ export async function runScripted(code:string, arg:{
                 if(!ScriptingSafeIds.has(id)){
                     return
                 }
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 if(typeof name !== 'string'){
                     throw('Invalid data type')
                 }
@@ -709,7 +710,7 @@ export async function runScripted(code:string, arg:{
                 if(!ScriptingSafeIds.has(id)){
                     return
                 }
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 const char = DBState.db.characters[selectedChar]
                 if(char.type === 'group'){
                     throw('Character is a group')
@@ -721,7 +722,7 @@ export async function runScripted(code:string, arg:{
                 if(!ScriptingSafeIds.has(id)){
                     return
                 }
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 const char = DBState.db.characters[selectedChar]
                 if(typeof data !== 'string'){
                     throw('Invalid data type')
@@ -734,7 +735,7 @@ export async function runScripted(code:string, arg:{
             })
 
             declareAPI('getCharacterFirstMessage', (id:string) => {
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 const char = DBState.db.characters[selectedChar]
                 return char.firstMessage
             })
@@ -744,7 +745,7 @@ export async function runScripted(code:string, arg:{
                     return
                 }
                 const db = getDatabase()
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 const char = db.characters[selectedChar]
                 if(typeof data !== 'string'){
                     return false
@@ -760,7 +761,7 @@ export async function runScripted(code:string, arg:{
 
             declareAPI('getPersonaDescription', (id:string) => {
                 const db = getDatabase()
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 const char = db.characters[selectedChar]
 
                 return risuChatParser(getPersonaPrompt(), { chara: char })
@@ -775,7 +776,7 @@ export async function runScripted(code:string, arg:{
                     return
                 }
                 const db = getDatabase()
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 const char = db.characters[selectedChar]
                 return char.backgroundHTML
             })
@@ -785,7 +786,7 @@ export async function runScripted(code:string, arg:{
                     return
                 }
                 const db = getDatabase()
-                const selectedChar = get(selectedCharID)
+                const selectedChar = workingCharIndex()
                 if(typeof data !== 'string'){
                     return false
                 }
@@ -796,7 +797,7 @@ export async function runScripted(code:string, arg:{
             // Lore books
             declareAPI('getLoreBooksMain', (id:string, search:string) => {
                 const db = getDatabase()
-                const selectedChar = db.characters[get(selectedCharID)]
+                const selectedChar = db.characters[workingCharIndex()]
                 if (selectedChar.type !== 'character') {
                     return
                 }
@@ -868,7 +869,7 @@ export async function runScripted(code:string, arg:{
 
                 const db = getDatabase()
 
-                const selectedChar = db.characters[get(selectedCharID)]
+                const selectedChar = db.characters[workingCharIndex()]
 
                 if (selectedChar.type !== 'character') {
                     return
@@ -1030,7 +1031,7 @@ export async function runScripted(code:string, arg:{
                 }
 
                 const db = getDatabase()
-                const selchar = db.characters[get(selectedCharID)]
+                const selchar = db.characters[workingCharIndex()]
 
                 let pointer = chat.message.length - 1
                 while (pointer >= 0) {
@@ -1069,7 +1070,7 @@ export async function runScripted(code:string, arg:{
                 }
 
                 const db = getDatabase()
-                const selchar = db.characters[get(selectedCharID)]
+                const selchar = db.characters[workingCharIndex()]
 
                 let pointer = chat.message.length - 1
                 while (pointer >= 0) {

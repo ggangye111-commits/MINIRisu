@@ -1,4 +1,5 @@
 import { get, writable } from "svelte/store";
+import { isGenerating, onGeneratingChange, outsideChat, registerSignalOwner, runForChat, setGenerating, viewedTarget, type ChatTarget } from './chatTarget';
 import { type character, type MessageGenerationInfo, type Chat, type MessagePresetInfo, changeToPreset, setCurrentChat, type Message, type StreamingDisplayOptimizationMode } from "../storage/database.svelte";
 import { DBState } from '../stores.svelte';
 import { CharEmotion, selectedCharID } from "../stores.svelte";
@@ -89,21 +90,74 @@ export interface requestTokenPart{
     tokens:number
 }
 
-export const doingChat = writable(false)
+/**
+ * MINIRisu: whether the chat on screen is writing a reply. Each chat room has its own state now
+ * (src/ts/process/chatTarget.ts), so another chat can send while one is waiting. Older code that sets this
+ * store means the chat on screen.
+ */
+const viewedChatBusy = writable(false)
+export function refreshDoingChat() {
+    viewedChatBusy.set(isGenerating(viewedTarget()))
+}
+// Hook up after all modules have loaded: this module, the stores and chatTarget import each other.
+queueMicrotask(() => {
+    onGeneratingChange(refreshDoingChat)
+    selectedCharID.subscribe(() => refreshDoingChat())
+})
+export const doingChat = {
+    subscribe: viewedChatBusy.subscribe,
+    set(value: boolean) {
+        setGenerating(viewedTarget(), value)
+    },
+    update(fn: (value: boolean) => boolean) {
+        this.set(fn(get(viewedChatBusy)))
+    },
+}
 export const chatProcessStage = writable(0)
 export const abortChat = writable(false)
 export let requestTokenParts:{[key:string]:requestTokenPart[]} = {}
 export let previewFormated:OpenAIChat[] = []
 export let previewBody:string = ''
 
-export async function sendChat(chatProcessIndex = -1,arg:{
+type SendChatArg = {
     chatAdditonalTokens?:number,
     signal?:AbortSignal,
     continue?:boolean,
     usedContinueTokens?:number,
     preview?:boolean
     previewPrompt?:boolean
-} = {}):Promise<boolean> {
+    /** MINIRisu: the chat room to reply in (default: the one on screen). */
+    target?:ChatTarget
+    /** MINIRisu: set on nested calls of the same reply (group members, continue, resend). */
+    owner?:symbol
+}
+
+/**
+ * MINIRisu: each reply claims its chat room (src/ts/process/chatTarget.ts), so Jeongmin can open and
+ * send in another chat while this one waits for the model.
+ */
+export async function sendChat(chatProcessIndex = -1, arg:SendChatArg = {}):Promise<boolean> {
+    const target = arg.target ?? viewedTarget()
+    const nested = !!arg.owner
+    const owner = arg.owner ?? Symbol('reply')
+    if(!nested){
+        if(isGenerating(target) && chatProcessIndex === -1){
+            return false
+        }
+        setGenerating(target, true)
+    }
+    const signal = arg.signal ?? (new AbortController()).signal
+    registerSignalOwner(signal, owner)
+    try {
+        return await runForChat(target, owner, () => sendChatInChat(chatProcessIndex, { ...arg, signal }, target, owner))
+    } finally {
+        if(!nested){
+            setGenerating(target, false)
+        }
+    }
+}
+
+async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:ChatTarget, owner:symbol):Promise<boolean> {
 
     chatProcessStage.set(0)
     const abortSignal = arg.signal ?? (new AbortController()).signal
@@ -209,14 +263,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
     }
 
-    let isDoing = get(doingChat)
-
-    if(isDoing){
-        if(chatProcessIndex === -1){
-            return false
-        }
-    }
-    doingChat.set(true)
 
     if(chatProcessIndex === -1 && DBState.db.presetChain){
         const names = DBState.db.presetChain.split(',').map((v) => v.trim())
@@ -240,7 +286,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         const peerSafe = await peerSafeCheck()
         if(!peerSafe){
             peerRevertChat()
-            doingChat.set(false)
             throwError(language.otherUserRequesting)
             return false
         }
@@ -249,10 +294,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     }
 
     DBState.db.statics.messages += 1
-    selectedChar = get(selectedCharID)
+    selectedChar = target.charIndex
     const nowChatroom = DBState.db.characters[selectedChar]
     nowChatroom.lastInteraction = Date.now()
-    selectedChat = nowChatroom.chatPage
+    selectedChat = target.chatIndex
     nowChatroom.chats[nowChatroom.chatPage].message = nowChatroom.chats[nowChatroom.chatPage].message.map((v) => {
         v.chatId = v.chatId ?? v4()
         return v
@@ -318,7 +363,9 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             for(let i=0;i<order.length;i++){
                 const r = await sendChat(order[i].index, {
                     chatAdditonalTokens: caculatedChatTokens,
-                    signal: abortSignal
+                    signal: abortSignal,
+                    target,
+                    owner
                 })
                 if(!r){
                     return false
@@ -892,7 +939,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         ms = makeMs(currentChat)
         currentTokens += triggerResult.tokens
         if(triggerResult.stopSending){
-            doingChat.set(false)
             return false
         }
     }
@@ -1085,7 +1131,8 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
         else if(DBState.db.hypav2){
             console.log("Current chat's hypaV2 Data: ", currentChat.hypaV2Data)
-            const sp = await hypaMemoryV2(chats, currentTokens, maxContextTokens, currentChat, nowChatroom, tokenizer)
+            // MINIRisu: memory works on the chat it is given and mostly waits for the network; other chats may reply meanwhile.
+            const sp = await outsideChat(owner, hypaMemoryV2(chats, currentTokens, maxContextTokens, currentChat, nowChatroom, tokenizer))
             if(sp.error){
                 console.log(sp)
                 throwError(sp.error)
@@ -1101,7 +1148,8 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
         else if(DBState.db.hypaV3){
             console.log("Current chat's hypaV3 Data: ", currentChat.hypaV3Data)
-            const sp = await hypaMemoryV3(chats, currentTokens, maxContextTokens, currentChat, nowChatroom, tokenizer)
+            // MINIRisu: see hypaMemoryV2 above.
+            const sp = await outsideChat(owner, hypaMemoryV3(chats, currentTokens, maxContextTokens, currentChat, nowChatroom, tokenizer))
             if(sp.error){
                 // Save new summary
                 if (sp.memory) {
@@ -1121,9 +1169,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             console.log("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
         }
         else{
-            const sp = await supaMemory(chats, currentTokens, maxContextTokens, currentChat, nowChatroom, tokenizer, {
+            // MINIRisu: see hypaMemoryV2 above.
+            const sp = await outsideChat(owner, supaMemory(chats, currentTokens, maxContextTokens, currentChat, nowChatroom, tokenizer, {
                 asHyper: DBState.db.hypaMemory
-            })
+            }))
             if(sp.error){
                 throwError(sp.error)
                 return false
@@ -1641,7 +1690,8 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                 streamingFlushQueued = true
                 return streamingFlushPromise
             }
-            streamingFlushPromise = (async () => {
+            // A flush runs from a timer, outside the reply's own steps: claim the reply's chat for it.
+            streamingFlushPromise = runForChat(target, owner, async () => {
                 do {
                     streamingFlushQueued = false
                     const nextResult = pendingStreamingResult
@@ -1659,7 +1709,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                     emoChanged = result2.emoChanged
                     DBState.db.characters[selectedChar].reloadKeys += 1
                 } while(streamingFlushQueued || pendingStreamingResult !== null)
-            })().finally(() => {
+            }).finally(() => {
                 streamingFlushPromise = null
             })
             return streamingFlushPromise
@@ -1688,7 +1738,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             while(streamAborted === false){
                 let readed: ReadableStreamReadResult<{ [key: string]: string }>
                 try {
-                    readed = await reader.read()
+                    readed = await outsideChat(owner, reader.read())
                 }
                 catch(error){
                     if(abortSignal.aborted || streamAborted){
@@ -1894,12 +1944,13 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     }
 
     if(needsAutoContinue){
-        doingChat.set(false)
         return await sendChat(chatProcessIndex, {
             chatAdditonalTokens: arg.chatAdditonalTokens,
             continue: true,
             signal: abortSignal,
-            usedContinueTokens: resultTokens
+            usedContinueTokens: resultTokens,
+            target,
+            owner
         })
     }
 
@@ -1938,9 +1989,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             DBState.db.characters[selectedChar].chats[selectedChat].message[lastMessageIndex].generationInfo = generationInfo
         }
         
-        doingChat.set(false)
         return await sendChat(chatProcessIndex, {
-            signal: abortSignal
+            signal: abortSignal,
+            target,
+            owner
         })
     }
 

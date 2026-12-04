@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { runForViewedChat, workingCharIndex } from '../process/chatTarget';
 import markdownit from 'markdown-it'
 import { appVer, getCurrentCharacter, getDatabase, type Database, type character, type customscript, type groupChat, type triggerscript } from '../storage/database.svelte';
 import { DBState, selIdState } from '../stores.svelte';
@@ -737,12 +738,26 @@ function parseThoughtsAndTools(data:string){
     })
 }
 
-export async function ParseMarkdown(
+/**
+ * Renders a message of the chat on screen. MINIRisu: runs as that chat (src/ts/process/chatTarget.ts), so a
+ * reply being written in another chat at the same time can't lend it its variables or scripts.
+ */
+export function ParseMarkdown(
     data:string,
     charArg:(character|simpleCharacterArgument | groupChat | string) = null,
     mode:'normal'|'back'|'pretranslate'|'notrim' = 'normal',
     chatID=-1,
     cbsConditions:CbsConditions = {}
+) {
+    return runForViewedChat(() => parseMarkdownOnScreen(data, charArg, mode, chatID, cbsConditions))
+}
+
+async function parseMarkdownOnScreen(
+    data:string,
+    charArg:(character|simpleCharacterArgument | groupChat | string),
+    mode:'normal'|'back'|'pretranslate'|'notrim',
+    chatID:number,
+    cbsConditions:CbsConditions
 ) {
     let firstParsed = ''
     const additionalAssetMode = (mode === 'back') ? 'back' : 'normal'
@@ -1079,7 +1094,7 @@ function initMatcher(){
         getModuleLorebooks: getModuleLorebooks,
         pickHashRand: pickHashRand,
         getSelectedCharID: () => {
-            return get(selectedCharID)
+            return workingCharIndex()
         },
         getModelInfo: getModelInfo,
         callInternalFunction: function (args: string[]): string {
@@ -1634,7 +1649,7 @@ export function risuChatParser(da:string, arg:{
     }
     if(arg.tokenizeAccurate){
         const db = arg.db ?? DBState.db
-        const selchar = chara ?? db.characters[get(selectedCharID)]
+        const selchar = chara ?? db.characters[workingCharIndex()]
         if(!selchar){
             chara = 'bot'
         }

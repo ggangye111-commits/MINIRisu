@@ -1,4 +1,5 @@
 import { get } from "svelte/store";
+import { workingCharIndex } from './chatTarget';
 import { getChatVar, setChatVar } from '../parser/chatVar.svelte';
 import {selectedCharID} from '../stores.svelte'
 import { type Message, type loreBook } from "../storage/database.svelte";
@@ -14,7 +15,7 @@ import { CCardLib } from "@risuai/ccardlib";
 import { v4 } from "uuid";
 
 export function addLorebook(type:number) {
-    const selectedID = get(selectedCharID)
+    const selectedID = workingCharIndex()
     if(type === 0){
         DBState.db.characters[selectedID].globalLore.push({
             key: '',
@@ -43,7 +44,7 @@ export function addLorebook(type:number) {
 }
 
 export function addLorebookFolder(type:number) {
-    const selectedID = get(selectedCharID)
+    const selectedID = workingCharIndex()
     const id = v4()
     if(type === 0){
         DBState.db.characters[selectedID].globalLore.push({
@@ -73,7 +74,7 @@ export function addLorebookFolder(type:number) {
 }
 
 export async function loadLoreBookV3Prompt(){
-    const selectedID = get(selectedCharID)
+    const selectedID = workingCharIndex()
     const char = DBState.db.characters[selectedID]
     const page = char.chatPage
     const characterLore = char.globalLore ?? []
@@ -671,7 +672,7 @@ export async function loadLoreBookV3Prompt(){
 }
 
 export async function importLoreBook(mode:'global'|'local'|'sglobal'){
-    const selectedID = get(selectedCharID)
+    const selectedID = workingCharIndex()
     const page = mode === 'sglobal' ? -1 : DBState.db.characters[selectedID].chatPage
     let lore = 
         mode === 'global' ? DBState.db.characters[selectedID].globalLore : 
@@ -751,7 +752,7 @@ export function convertExternalLorebook(entries:{[key:string]:CCLorebook}){
 
 export async function exportLoreBook(mode:'global'|'local'|'sglobal'){
     try {
-        const selectedID = get(selectedCharID)
+        const selectedID = workingCharIndex()
         const page = mode === 'sglobal' ? -1 : DBState.db.characters[selectedID].chatPage
         const lore = 
             mode === 'global' ? DBState.db.characters[selectedID].globalLore : 

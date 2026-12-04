@@ -1,4 +1,5 @@
 import { parseChatML } from "../parser/chatML";
+import { workingCharIndex } from './chatTarget';
 import { risuChatParser } from "../parser/parser.svelte";
 import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, setDatabase, type Chat, type character } from "../storage/database.svelte";
 import { tokenize } from "../tokenizer";
@@ -1214,7 +1215,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
             return setLocalVar(key, value, currentIndent)
         }
         
-        const selectedCharId = get(selectedCharID)
+        const selectedCharId = workingCharIndex()
         const currentCharacter = getCurrentCharacter()
         const db = getDatabase()
         chat.scriptstate ??= {}
@@ -1987,7 +1988,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
                     }
 
                     const db = getDatabase()
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     db.characters[selectedCharId].globalLore = char.globalLore
                     setCurrentCharacter(db.characters[selectedCharId])
                     break
@@ -2019,7 +2020,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
                     let value = effect.value
                     char.globalLore[index][2] = value
 
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     const db = getDatabase()
                     db.characters[selectedCharId].globalLore = char.globalLore
                     setCurrentCharacter(char)
@@ -2123,7 +2124,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
                 case 'v2SetCharacterDesc':{
                     let value = effect.valueType === 'value' ? risuChatParser(effect.value,{chara:char}) : getVar(risuChatParser(effect.value,{chara:char}))
                     char.desc = value
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     const db = getDatabase();
                     (db.characters[selectedCharId] as character).desc = value
                     setCurrentCharacter(char)
@@ -2151,7 +2152,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
                 case 'v2SetReplaceGlobalNote':{
                     const value = effect.valueType === 'value' ? risuChatParser(effect.value,{chara:char}) : getVar(risuChatParser(effect.value,{chara:char}))
                     char.replaceGlobalNote = value
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     const db = getDatabase();
                     (db.characters[selectedCharId] as character).replaceGlobalNote = value
                     setCurrentCharacter(char)
@@ -2528,7 +2529,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
                         selective: false
                     })
 
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     const db = getDatabase()
                     db.characters[selectedCharId].globalLore = char.globalLore
                     setCurrentCharacter(char)
@@ -2563,7 +2564,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
                         char.globalLore[index].insertorder = insertOrderNum
                     }
 
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     const db = getDatabase()
                     db.characters[selectedCharId].globalLore = char.globalLore
                     setCurrentCharacter(char)
@@ -2579,7 +2580,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
 
                     char.globalLore.splice(index, 1)
 
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     const db = getDatabase()
                     db.characters[selectedCharId].globalLore = char.globalLore
                     setCurrentCharacter(char)
@@ -2600,7 +2601,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
 
                     char.globalLore[index].alwaysActive = effect.value
 
-                    const selectedCharId = get(selectedCharID)
+                    const selectedCharId = workingCharIndex()
                     const db = getDatabase()
                     db.characters[selectedCharId].globalLore = char.globalLore
                     setCurrentCharacter(char)
@@ -2628,7 +2629,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
                     chat.note = value
                     
                     if(!arg.displayMode){
-                        const selectedCharId = get(selectedCharID)
+                        const selectedCharId = workingCharIndex()
                         const currentCharacter = getCurrentCharacter()
                         const db = getDatabase()
                         currentCharacter.chats[currentCharacter.chatPage].note = value

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { ParseMarkdown, risuChatParser } from "src/ts/parser/parser.svelte";
+    import { withViewedChat } from "src/ts/process/chatTarget";
     import { type character, type groupChat } from "src/ts/storage/database.svelte";
     import { DBState } from 'src/ts/stores.svelte';
     import { moduleBackgroundEmbedding, ReloadGUIPointer, selIdState } from "src/ts/stores.svelte";
@@ -14,7 +15,7 @@
     {#if selIdState.selId > -1}
         {#key $ReloadGUIPointer}
             <div class="absolute top-0 left-0 w-full h-full">
-                {#await ParseMarkdown(risuChatParser((backgroundHTML || '') + '\n' + ($moduleBackgroundEmbedding || ''), {chara:currentChar}), currentChar, 'back') then md} 
+                {#await ParseMarkdown(withViewedChat(() => risuChatParser((backgroundHTML || '') + '\n' + ($moduleBackgroundEmbedding || ''), {chara:currentChar})), currentChar, 'back') then md} 
                     {@html md}
                 {/await}
             </div>

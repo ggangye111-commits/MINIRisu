@@ -1459,13 +1459,9 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 });
             }
 
-            try {
-                await processSendChat(-1, {});
-            } finally {
-                // Plugin API path does not pass through the UI unlock logic,
-                // so release doingChat here on both success and failure.
-                doingChat.set(false);
-            }
+            // MINIRisu: sendChat marks and unmarks its own chat room as busy (src/ts/process/chatTarget.ts);
+            // clearing doingChat afterwards would clear whatever chat is on screen by then.
+            await processSendChat(-1, {});
 
             return true;
         },

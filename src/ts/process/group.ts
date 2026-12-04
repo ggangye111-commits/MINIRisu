@@ -1,4 +1,5 @@
 import shuffle from "lodash/shuffle";
+import { workingCharIndex } from './chatTarget';
 import { findCharacterbyId } from "../util";
 import { alertConfirm, alertError, alertSelectChar } from "../alert";
 import { language } from "src/lang";
@@ -7,7 +8,7 @@ import { getDatabase, setDatabase } from "../storage/database.svelte";
 import { DBState, selectedCharID } from "../stores.svelte";
 
 export async function addGroupChar(){
-    let selectedId = get(selectedCharID)
+    let selectedId = workingCharIndex()
     let group = DBState.db.characters[selectedId]
     if(group.type === 'group'){
         const res = await alertSelectChar()
@@ -34,7 +35,7 @@ export async function addGroupChar(){
 
 
 export function rmCharFromGroup(index:number){
-    let selectedId = get(selectedCharID)
+    let selectedId = workingCharIndex()
     let group = DBState.db.characters[selectedId]
     if(group.type === 'group'){
         group.characters.splice(index, 1)

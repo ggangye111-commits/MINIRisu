@@ -1,4 +1,5 @@
 import { hasNativeDownloads, saveToDownloads } from './android/nativeFiles';
+import { isCharacterGenerating, notifyViewedChatChanged, outsideChatForSignal } from './process/chatTarget';
 import { readAppData, writeAppData } from './storage/appDataFs';
 import { devLog } from './devlog.svelte';
 import {
@@ -22,7 +23,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { checkRisuUpdate } from "./update";
 import { MobileGUI, botMakerMode, selectedCharID, loadedStore, DBState, LoadingStatusState, selIdState, ReloadGUIPointer, bodyIntercepterStore } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
-import { alertConfirm, alertError, alertMd, alertNormal, alertNormalWait, alertSelect, alertTOS, waitAlert } from "./alert";
+import { alertConfirm, alertError, alertMd, alertNormal, alertNormalWait, alertSelect, alertTOS, waitAlert, alertToast } from "./alert";
 import { checkDriverInit, syncDrive } from "./drive/drive";
 import { hasher } from "./parser/parser.svelte";
 import { characterURLImport, hubURL } from "./characterCards";
@@ -888,7 +889,15 @@ export function addFetchLog(arg: {
  * @param {GlobalFetchArgs} [arg={}] - The arguments for the fetch request.
  * @returns {Promise<GlobalFetchResult>} - The result of the fetch request.
  */
-export async function globalFetch(url: string, arg: GlobalFetchArgs = {}): Promise<GlobalFetchResult> {
+/**
+ * MINIRisu: a request made for a chat reply waits for the network without holding that chat
+ * (src/ts/process/chatTarget.ts), so other chats can write their replies meanwhile.
+ */
+export function globalFetch(url: string, arg: GlobalFetchArgs = {}): Promise<GlobalFetchResult> {
+    return outsideChatForSignal(arg.abortSignal, () => globalFetchInner(url, arg))
+}
+
+async function globalFetchInner(url: string, arg: GlobalFetchArgs = {}): Promise<GlobalFetchResult> {
     try {
         const db = getDatabase();
         if (arg.abortSignal?.aborted) { return { ok: false, data: 'aborted', headers: {}, status: 400 }; }
@@ -1929,7 +1938,7 @@ async function fetchViaProxyJobWs(url: string, arg: {
  * @returns {number} status - The response status code.
  * @throws {Error} - Throws an error if the request is aborted or if there is an error in the response.
  */
-export async function fetchNative(url: string, arg: {
+type FetchNativeArgs = {
     body?: string | Uint8Array | ArrayBuffer,
     headers?: { [key: string]: string },
     method?: "POST" | "GET" | "PUT" | "DELETE",
@@ -1940,7 +1949,14 @@ export async function fetchNative(url: string, arg: {
     logFetch?: boolean
     requestTimeoutMs?: number
     networkRoute?: 'auto' | 'local_network'
-}): Promise<Response> {
+}
+
+/** MINIRisu: like globalFetch, a chat reply's request waits for the network without holding its chat. */
+export function fetchNative(url: string, arg: FetchNativeArgs): Promise<Response> {
+    return outsideChatForSignal(arg.signal, () => fetchNativeInner(url, arg))
+}
+
+async function fetchNativeInner(url: string, arg: FetchNativeArgs): Promise<Response> {
 
     const useInterceptor = !!arg.interceptor
     console.log(arg.body, 'body')
@@ -2674,8 +2690,15 @@ export function changeChatTo(IdOrIndex: string | number) {
         index = IdOrIndex
     }
 
+    // MINIRisu: a bot that is writing a reply keeps its chat room until it is done; the reply's chat
+    // logic reads that bot's open room (src/ts/process/chatTarget.ts).
+    if (isCharacterGenerating(selIdState.selId)) {
+        alertToast('답장을 쓰는 중이라 이 봇의 채팅방은 끝난 뒤에 바꿀 수 있어요')
+        return
+    }
+
     if (typeof IdOrIndex === 'string') {
-        const currentCharacter = getCurrentCharacter()
+        const currentCharacter = DBState.db.characters[selIdState.selId]
         index = currentCharacter.chats.findIndex((v) => {
             return v.id === IdOrIndex
         })
@@ -2686,6 +2709,7 @@ export function changeChatTo(IdOrIndex: string | number) {
     }
 
     DBState.db.characters[selIdState.selId].chatPage = index
+    notifyViewedChatChanged()
     ReloadGUIPointer.set(Math.random())
 }
 

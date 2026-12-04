@@ -2,14 +2,14 @@ import { get } from 'svelte/store'
 import { DBState, selectedCharID } from '../stores.svelte'
 import { parseKeyValue } from '../util'
 import { getCurrentCharacter, getCurrentChat } from '../storage/database.svelte'
+import { workingCharIndex, workingChatIndex } from '../process/chatTarget'
 
 export function getChatVar(key:string): string {
-    const selectedChar = get(selectedCharID)
-    const char = DBState.db.characters[selectedChar]
+    const char = DBState.db.characters[workingCharIndex()]
     if(!char){
         return 'null'
     }
-    const chat = char.chats[char.chatPage]
+    const chat = char.chats[workingChatIndex()]
     chat.scriptstate ??= {}
     const state = (chat.scriptstate['$' + key])
     if(state === undefined || state === null){
@@ -26,8 +26,7 @@ export function getChatVar(key:string): string {
 }
 
 export function setChatVar(key:string, value:string): boolean {
-    const selectedChar = get(selectedCharID)
-    const chat = DBState.db.characters[selectedChar].chats[DBState.db.characters[selectedChar].chatPage]
+    const chat = DBState.db.characters[workingCharIndex()].chats[workingChatIndex()]
     chat.scriptstate ??= {}
 
     const stateKey = '$' + key

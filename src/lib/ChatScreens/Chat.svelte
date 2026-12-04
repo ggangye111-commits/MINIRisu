@@ -7,6 +7,7 @@
     import { runLuaInteractionTrigger } from 'src/ts/process/scriptings'
     import { risuChatParser } from "src/ts/process/scripts"
     import { runTrigger } from 'src/ts/process/triggers'
+    import { runForViewedChat, withViewedChat } from 'src/ts/process/chatTarget'
     import { sayTTS } from "src/ts/process/tts"
     import { DBState, ReloadChatPointer, CurrentTriggerIdStore, popupStore } from 'src/ts/stores.svelte'
     import { ConnectionOpenStore } from "src/ts/sync/multiuser"
@@ -253,7 +254,7 @@
     }
 
     function displaya(message:string){
-        msgDisplay = risuChatParser(message, {chara: name, chatID: idx, rmVar: true, visualize: true, cbsConditions: getCbsCondition()})
+        msgDisplay = withViewedChat(() => risuChatParser(message, {chara: name, chatID: idx, rmVar: true, visualize: true, cbsConditions: getCbsCondition()}))
     }
 
     const setStatusMessage = (message:string, timeout:number = 0)=>{
@@ -295,7 +296,7 @@
     function RenderGUIHtml(html:string){
         try {
             const parser = new DOMParser()
-            const doc = parser.parseFromString(risuChatParser(html ?? '', {cbsConditions: getCbsCondition()}), 'text/html')
+            const doc = parser.parseFromString(withViewedChat(() => risuChatParser(html ?? '', {cbsConditions: getCbsCondition()})), 'text/html')
             return doc.body   
         } catch (error) {
             const placeholder = document.createElement('div')
@@ -303,7 +304,13 @@
         }
     }
 
-    async function handleButtonTriggerWithin(event: UIEvent) {
+    // MINIRisu: buttons and forms in a message run that chat's triggers; run them as the chat on screen
+    // (src/ts/process/chatTarget.ts) even if another chat is writing a reply.
+    function handleButtonTriggerWithin(event: UIEvent) {
+        return runForViewedChat(() => buttonTriggerOnScreen(event))
+    }
+
+    async function buttonTriggerOnScreen(event: UIEvent) {
         const currentChar = getCurrentCharacter()
         if(!currentChar || currentChar.type === 'group'){
             return
@@ -345,10 +352,13 @@
         }
     }
 
-    async function handleFormTriggerWithin(event: SubmitEvent) {
+    function handleFormTriggerWithin(event: SubmitEvent) {
         // Regardless of attribute presence, prevent undesirable site exits via form submission
         event.preventDefault()
+        return runForViewedChat(() => formTriggerOnScreen(event))
+    }
 
+    async function formTriggerOnScreen(event: SubmitEvent) {
         const currentChar = getCurrentCharacter()
         if (currentChar.type === 'group') {
             return
@@ -630,7 +640,7 @@
     {#if DBState.db.useChatCopy && !blankMessage}
     <button class="flex items-center hover:text-blue-500 transition-colors button-icon-copy" onclick={async ()=>{
         const copyText = renderRawStreaming
-            ? risuChatParser(rawStreamingText, {chara: name, chatID: idx, rmVar: true, visualize: true, cbsConditions: getCbsCondition()})
+            ? withViewedChat(() => risuChatParser(rawStreamingText, {chara: name, chatID: idx, rmVar: true, visualize: true, cbsConditions: getCbsCondition()}))
             : msgDisplay
         if(window.navigator.clipboard.write){
             try {
