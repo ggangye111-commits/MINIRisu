@@ -258,30 +258,37 @@
 </script>
 
 {#if licensed !== 'private' && !$MobileGUI}
-    <div class="flex mb-2 risu-charconfig-tabs" class:gap-2={iconButtonSize === 24} class:gap-1={iconButtonSize < 24}>
-        <button class={$CharConfigSubMenu === 0 ? 'text-textcolor ' : 'text-textcolor2'} onclick={() => {$CharConfigSubMenu = 0}}>
+    <div class="flex flex-wrap mb-3 risu-charconfig-tabs gap-1.5">
+        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 0 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 0}}>
             <UserIcon size={iconButtonSize} />
+            <span class="text-[10px] mt-0.5 leading-none">기본</span>
         </button>
-        <button class={$CharConfigSubMenu === 1 ? 'text-textcolor' : 'text-textcolor2'} onclick={() => {$CharConfigSubMenu = 1}}>
+        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 1 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 1}}>
             <SmileIcon size={iconButtonSize} />
+            <span class="text-[10px] mt-0.5 leading-none">에셋</span>
         </button>
-        <button class={$CharConfigSubMenu === 3 ? 'text-textcolor' : 'text-textcolor2'} onclick={() => {$CharConfigSubMenu = 3}}>
+        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 3 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 3}}>
             <BookIcon size={iconButtonSize} />
+            <span class="text-[10px] mt-0.5 leading-none">로어북</span>
         </button>
         {#if DBState.db.characters[$selectedCharID].type === 'character'}
-            <button class={$CharConfigSubMenu === 5 ? 'text-textcolor' : 'text-textcolor2'} onclick={() => {$CharConfigSubMenu = 5}}>
+            <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 5 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 5}}>
                 <Volume2Icon size={iconButtonSize} />
+                <span class="text-[10px] mt-0.5 leading-none">음성</span>
             </button>
-            <button class={$CharConfigSubMenu === 4 ? 'text-textcolor' : 'text-textcolor2'} onclick={() => {$CharConfigSubMenu = 4}}>
+            <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 4 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 4}}>
                 <Braces size={iconButtonSize} />
+                <span class="text-[10px] mt-0.5 leading-none">스크립트</span>
             </button>
         {/if}
-        <button class={$CharConfigSubMenu === 2 ? 'text-textcolor' : 'text-textcolor2'} onclick={() => {$CharConfigSubMenu = 2}}>
+        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 2 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 2}}>
             <ActivityIcon size={iconButtonSize} />
+            <span class="text-[10px] mt-0.5 leading-none">고급</span>
         </button>
         {#if DBState.db.characters[$selectedCharID].type === 'character'}
-            <button class={$CharConfigSubMenu === 6 ? 'text-textcolor' : 'text-textcolor2'} onclick={() => {$CharConfigSubMenu = 6}}>
+            <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 6 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 6}}>
                 <Share2Icon size={iconButtonSize} />
+                <span class="text-[10px] mt-0.5 leading-none">공유</span>
             </button>
         {/if}
     </div>

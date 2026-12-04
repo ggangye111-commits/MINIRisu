@@ -28,6 +28,7 @@
     import PluginDefinedIcon from "../Others/PluginDefinedIcon.svelte";
 
     import BackLayer from "src/lib/UI/BackLayer.svelte";
+    import { isTauriMobile } from "src/ts/platform";
 
     let openLoreList = $state(false)
 
@@ -59,9 +60,18 @@
                 class:bg-darkbg={!$MobileGUI} class:bg-bgcolor={$MobileGUI}
             >
                 <AlphaGreeting />
-                
+
                 {#if !$isLite}
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
+                        class:text-textcolor={$SettingsMenuIndex === 90}
+                        class:text-textcolor2={$SettingsMenuIndex !== 90}
+                        onclick={() => {
+                        $SettingsMenuIndex = 90
+                    }}>
+                        <WrenchIcon />
+                        <span>MINIRisu</span>
+                    </button>
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 1 || $SettingsMenuIndex === 13}
                         class:text-textcolor2={$SettingsMenuIndex !== 1 && $SettingsMenuIndex !== 13}
                         onclick={() => {
@@ -146,6 +156,7 @@
                     <UserIcon />
                     <span>{language.account} & {language.files}</span>
                 </button>
+                {#if !isTauriMobile}
                 <button class="flex gap-2 items-center hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 15}
                         class:text-textcolor2={$SettingsMenuIndex !== 15}
@@ -155,6 +166,7 @@
                         <KeyboardIcon />
                         <span>{language.hotkey}</span>
                     </button>
+                {/if}
                 {#if !$isLite}
                     <button class="flex gap-2 items-center hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 6}
@@ -164,15 +176,6 @@
                     }}>
                         <ActivityIcon />
                         <span>{language.advancedSettings}</span>
-                    </button>
-                    <button class="flex gap-2 items-center hover:text-textcolor"
-                        class:text-textcolor={$SettingsMenuIndex === 90}
-                        class:text-textcolor2={$SettingsMenuIndex !== 90}
-                        onclick={() => {
-                        $SettingsMenuIndex = 90
-                    }}>
-                        <WrenchIcon />
-                        <span>MINIRisu</span>
                     </button>
                     <button class="flex gap-2 items-center hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 77}

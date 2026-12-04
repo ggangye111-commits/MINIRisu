@@ -1,15 +1,36 @@
 <script lang="ts">
-    import { DBState } from 'src/ts/stores.svelte';
+    import { DBState, settingsOpen } from 'src/ts/stores.svelte';
     import Hub from "./Realm/RealmMain.svelte";
     import { OpenRealmStore, RealmInitialOpenChar } from "src/ts/stores.svelte";
-    import { ArrowLeft, ArrowRight, FolderCodeIcon, GlobeIcon, MailIcon, Send } from "@lucide/svelte";
+    import { ArrowLeft, FolderCodeIcon, GlobeIcon, MailIcon, Send, BotIcon, HardDriveIcon, SettingsIcon, UserIcon, UsersIcon } from "@lucide/svelte";
     import { getVersionString, openURL } from "src/ts/globalApi.svelte";
     import { language } from "src/lang";
     import { getRisuHub, hubAdditionalHTML, type hubType } from "src/ts/characterCards";
+    import { changeChar, getCharImage } from "src/ts/characters";
+    import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
+    import { isTauriMobile } from "src/ts/platform";
     import RisuHubIcon from "./Realm/RealmHubIcon.svelte";
     import RisuHubIconSkeleton from "./Realm/RealmHubIconSkeleton.svelte";
     import RealmBannerSkeleton from "./Realm/RealmBannerSkeleton.svelte";
     import Title from "./Title.svelte";
+
+    const recentCharacters = $derived.by(() => {
+        const chars = DBState.db?.characters ?? [];
+        const items: { index: number; name: string; image: string; type: string; lastInteraction: number }[] = [];
+        for (let i = 0; i < chars.length; i++) {
+            const c = chars[i];
+            if (!c || c.trashTime) continue;
+            items.push({
+                index: i,
+                name: c.name || 'Unnamed',
+                image: c.image || '',
+                type: c.type || 'character',
+                lastInteraction: c.lastInteraction ?? 0,
+            });
+        }
+        items.sort((a, b) => b.lastInteraction - a.lastInteraction);
+        return items.slice(0, 8);
+    });
 
     type RelatedLink = {
       title: string;
@@ -88,6 +109,77 @@
     {/if}
     <div class="w-full flex p-4 flex-col text-textcolor max-w-4xl">
       {#if !$OpenRealmStore}
+      {#if isTauriMobile}
+        <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
+        <div class="flex flex-wrap gap-2 mb-5">
+          <button
+            type="button"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-darkbg border border-darkborderc/60 text-sm text-textcolor hover:bg-selected/60 active:scale-95 transition-all"
+            onclick={() => { minirisuPanels.botManager = true }}
+          >
+            <BotIcon size={16} />
+            <span>봇 관리</span>
+          </button>
+          <button
+            type="button"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-darkbg border border-darkborderc/60 text-sm text-textcolor hover:bg-selected/60 active:scale-95 transition-all"
+            onclick={() => { minirisuPanels.storageViewer = true }}
+          >
+            <HardDriveIcon size={16} />
+            <span>저장소</span>
+          </button>
+          <button
+            type="button"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-darkbg border border-darkborderc/60 text-sm text-textcolor hover:bg-selected/60 active:scale-95 transition-all"
+            onclick={() => { settingsOpen.set(true) }}
+          >
+            <SettingsIcon size={16} />
+            <span>설정</span>
+          </button>
+          {#if !DBState.db.hideRealm}
+            <button
+              type="button"
+              class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-darkbg border border-darkborderc/60 text-sm text-textcolor2 hover:text-textcolor hover:bg-selected/60 active:scale-95 transition-all"
+              onclick={() => { $OpenRealmStore = true }}
+            >
+              <GlobeIcon size={16} />
+              <span>RisuHub</span>
+            </button>
+          {/if}
+        </div>
+
+        {#if recentCharacters.length > 0}
+          <h2 class="text-lg font-bold mb-3 risu-home-section">
+            <span class="risu-home-heading">최근 대화한 봇</span>
+          </h2>
+          <div class="grid grid-cols-4 gap-3 w-full">
+            {#each recentCharacters as char (char.index)}
+              <button
+                type="button"
+                class="flex flex-col items-center gap-1.5 p-2 rounded-xl bg-darkbg border border-darkborderc/40 hover:bg-selected/50 active:scale-95 transition-all min-w-0"
+                onclick={() => { changeChar(char.index) }}
+              >
+                {#if char.image}
+                  {#await getCharImage(char.image, 'css')}
+                    <div class="w-14 h-14 rounded-lg bg-selected/60"></div>
+                  {:then styleCss}
+                    <div class="w-14 h-14 rounded-lg bg-cover bg-center shrink-0" style={styleCss}></div>
+                  {/await}
+                {:else}
+                  <div class="w-14 h-14 rounded-lg bg-selected flex items-center justify-center text-textcolor2 shrink-0">
+                    {#if char.type === 'group'}
+                      <UsersIcon size={22} />
+                    {:else}
+                      <UserIcon size={22} />
+                    {/if}
+                  </div>
+                {/if}
+                <span class="text-xs text-textcolor w-full truncate text-center leading-tight">{char.name}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      {:else}
       <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
       <h1 class="text-2xl font-bold risu-home-section"><span class="risu-home-heading">Recently Uploaded</span><button class="text-base font-medium float-right hover:ring-3 p-1 bg-darkbg rounded-md risu-home-chip" onclick={() => {
         $OpenRealmStore = true
@@ -149,6 +241,7 @@
             </button>
           {/each}
       </div>
+      {/if}
       {/if}
 
       {:else}

@@ -8,6 +8,7 @@ interface MINIRisuFilesBridge {
     append(id: string, base64: string): boolean
     finish(id: string): string
     abort(id: string): void
+    copyAppFile?(sourcePath: string, fileName: string, mimeType: string): string
 }
 
 declare global {
@@ -141,4 +142,84 @@ export function installNativeDownloads() {
     installDownloadInterceptor(window, (fileName, blob) => {
         saveToDownloads(fileName, blob).catch(error => console.error('[MINIRisu] saving download failed:', fileName, error))
     })
+}
+
+/**
+ * Extracts the local Android filesystem path from a Tauri asset protocol URL
+ * (e.g. `http://asset.localhost/%2Fdata%2Fuser%2F0%2F...` or `https://asset.localhost/local/...`).
+ */
+export function extractLocalAssetPath(src: string): string | null {
+    if (!src) return null
+    try {
+        const url = new URL(src, window.location.href)
+        if (url.hostname !== 'asset.localhost') return null
+        let rawPath = decodeURIComponent(url.pathname)
+        if (rawPath.startsWith('/local/')) {
+            rawPath = rawPath.slice('/local'.length)
+        }
+        // Tauri encodes `/data/...` as `/%2Fdata%2F...` -> after decode it starts with `//data/...`
+        while (rawPath.startsWith('//')) {
+            rawPath = rawPath.slice(1)
+        }
+        return rawPath.startsWith('/') ? rawPath : null
+    } catch {
+        return null
+    }
+}
+
+export function inferImageExtension(src: string, mimeType = ''): string {
+    const mime = mimeType.toLowerCase()
+    if (mime.includes('png')) return 'png'
+    if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpg'
+    if (mime.includes('webp')) return 'webp'
+    if (mime.includes('gif')) return 'gif'
+    const match = /\.(png|jpe?g|webp|gif)(?:$|[?#])/i.exec(src)
+    if (match) return match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase()
+    return 'png'
+}
+
+export function buildImageFileName(suggestedName: string | undefined, src: string, mimeType = ''): string {
+    const ext = inferImageExtension(src, mimeType)
+    const cleanBase = (suggestedName || '')
+        .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+        .replace(/\.(png|jpe?g|webp|gif)$/i, '')
+        .trim()
+    const base = cleanBase || `MINIRisu_${Date.now()}`
+    return `${base}.${ext}`
+}
+
+/**
+ * Saves a chat image byte-for-byte without touching <canvas> so NovelAI PNG metadata chunks
+ * remain 100% intact. Uses native file copy for AppData assets on Android (0 WebView RAM).
+ */
+export async function saveChatImageLossless(src: string, suggestedName?: string): Promise<string> {
+    if (!src) throw new Error('Empty image source')
+    const bridge = window.MINIRisuFiles
+    const localPath = extractLocalAssetPath(src)
+
+    if (bridge?.copyAppFile && localPath) {
+        const fileName = buildImageFileName(suggestedName, localPath)
+        const saved = bridge.copyAppFile(localPath, fileName, '')
+        if (saved) return saved
+    }
+
+    const res = await fetch(src)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    const fileName = buildImageFileName(suggestedName, src, blob.type)
+
+    if (bridge) {
+        return await saveToDownloads(fileName, blob, blob.type)
+    }
+
+    const url = URL.createObjectURL(blob)
+    try {
+        const a = document.createElement('a')
+        a.href = url
+        a.download = fileName
+        a.click()
+    } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+    return fileName
 }

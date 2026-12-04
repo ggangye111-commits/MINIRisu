@@ -89,13 +89,17 @@
         </div>
         {#if selected === 0}
             <div class="w-full flex justify-center">
-                <div class="flex flex-wrap gap-2 w-full justify-center">
+                <div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-3 w-full">
                     {#each formatChars(search, DBState.db) as char}
-                        <div class="flex items-center text-textcolor">
+                        <button
+                            type="button"
+                            class="flex flex-col items-center gap-1.5 p-1.5 rounded-lg hover:bg-selected/60 active:scale-95 transition-all text-textcolor min-w-0"
+                            onclick={() => { changeChar(char.index); endGrid(); }}
+                        >
                             {#if char.image}
-                                <BarIcon onClick={() => {changeChar(char.index)}} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
+                                <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
                             {:else}
-                                <BarIcon onClick={() => {changeChar(char.index)}} additionalStyle={char.index === $selectedCharID ? 'background:var(--risu-theme-selected)' : ''}>
+                                <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={char.index === $selectedCharID ? 'background:var(--risu-theme-selected)' : ''}>
                                     {#if char.type === 'group'}
                                         <Users />
                                     {:else}
@@ -103,24 +107,30 @@
                                     {/if}
                                 </BarIcon>
                             {/if}
-                        </div>
+                            <span class="text-xs text-textcolor w-full truncate text-center leading-tight">{char.name || "Unnamed"}</span>
+                        </button>
                     {/each}
                 </div>
             </div>
         {:else if selected === 1}
             {#each formatChars(search, DBState.db) as char}
-                <div class="flex p-2 border border-darkborderc rounded-md mb-2">
-                    <BarIcon onClick={() => {changeChar(char.index)}} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
-                    <div class="flex-1 flex flex-col ml-2">
-                        <h4 class="text-textcolor font-bold text-lg mb-1">{char.name || "Unnamed"}</h4>
-                        <span class="text-textcolor2">{parseMultilangString(char.desc)['en'] || parseMultilangString(char.desc)['xx'] || 'No description'}</span>
-                        <div class="flex gap-2 justify-end">
-                            <button class="hover:text-textcolor text-textcolor2" onclick={() => {
-                                changeChar(char.index)
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div class="flex p-2 border border-darkborderc rounded-md mb-2 cursor-pointer hover:bg-selected/40 transition-colors" onclick={() => { changeChar(char.index); endGrid(); }}>
+                    <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
+                    <div class="flex-1 flex flex-col ml-2 min-w-0">
+                        <h4 class="text-textcolor font-bold text-lg mb-1 truncate">{char.name || "Unnamed"}</h4>
+                        <span class="text-textcolor2 line-clamp-2">{parseMultilangString(char.desc)['en'] || parseMultilangString(char.desc)['xx'] || 'No description'}</span>
+                        <div class="flex gap-2 justify-end mt-1">
+                            <button class="hover:text-textcolor text-textcolor2 p-1" onclick={(e) => {
+                                e.stopPropagation();
+                                changeChar(char.index);
+                                endGrid();
                             }}>
                                 <SquareMousePointer />
                             </button>
-                            <button class="hover:text-textcolor text-textcolor2" onclick={() => {
+                            <button class="hover:text-textcolor text-textcolor2 p-1" onclick={(e) => {
+                                e.stopPropagation();
                                 removeChar(char.chaId, char.name)
                             }}>
                                 <TrashIcon />

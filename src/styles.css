@@ -244,6 +244,11 @@ body {
 html,
 body {
   height: var(--risu-height-size);
+  overscroll-behavior: none;
+}
+
+.default-chat-screen {
+  overscroll-behavior: none;
 }
 
 .chattext p {

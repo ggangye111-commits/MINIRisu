@@ -1,5 +1,9 @@
+import { isTauriMobile } from './platform'
+
 export const DEFAULT_CHAT_LOAD_INITIAL_PAGES = 30
 export const DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES = 15
+export const MOBILE_DEFAULT_CHAT_LOAD_INITIAL_PAGES = 6
+export const MOBILE_DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES = 6
 
 export function normalizeChatLoadPages(value: unknown, fallback: number): number {
     const fallbackValue = Number.isFinite(fallback) && fallback >= 1
@@ -15,9 +19,11 @@ export function normalizeChatLoadPages(value: unknown, fallback: number): number
 }
 
 export function getInitialChatLoadPages(db: { chatLoadInitialPages?: number }): number {
-    return normalizeChatLoadPages(db.chatLoadInitialPages, DEFAULT_CHAT_LOAD_INITIAL_PAGES)
+    const fallback = isTauriMobile ? MOBILE_DEFAULT_CHAT_LOAD_INITIAL_PAGES : DEFAULT_CHAT_LOAD_INITIAL_PAGES
+    return normalizeChatLoadPages(db.chatLoadInitialPages, fallback)
 }
 
 export function getAdditionalChatLoadPages(db: { chatLoadAdditionalPages?: number }): number {
-    return normalizeChatLoadPages(db.chatLoadAdditionalPages, DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES)
+    const fallback = isTauriMobile ? MOBILE_DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES : DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES
+    return normalizeChatLoadPages(db.chatLoadAdditionalPages, fallback)
 }

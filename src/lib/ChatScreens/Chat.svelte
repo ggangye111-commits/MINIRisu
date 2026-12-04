@@ -609,7 +609,7 @@
             </button>
         {:else}
             <span class="text-xs">{statusMessage}</span>
-            <div class="flex items-center ml-2 gap-2">
+            <div class="flex items-center ml-2 gap-3 sm:gap-2 [&>button]:min-w-9 [&>button]:min-h-9 [&>button]:justify-center sm:[&>button]:min-w-0 sm:[&>button]:min-h-0">
                 {@render translationButton()}
                 {#if window.innerWidth >= 640}
                     {@render majorIconButtonsBody(false)}

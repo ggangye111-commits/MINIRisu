@@ -46,6 +46,16 @@ class MainActivity : TauriActivity() {
     override fun onWebViewCreate(webView: WebView) {
         this.webView = webView
 
+        // Remove Android WebView's white overscroll edge glow/stretch and fading edges,
+        // plus Android Q+ system bar translucent contrast scrims that create white top/bottom blur.
+        webView.overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        webView.isVerticalFadingEdgeEnabled = false
+        webView.isHorizontalFadingEdgeEnabled = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // src/ts/gui/androidBack.ts installs window.__minirisuBack once the app has started.
@@ -288,6 +298,76 @@ class MainActivity : TauriActivity() {
         fun abort(id: String) {
             sessions.remove(id)?.let { discard(it) }
             notify("저장하지 못했어요")
+        }
+
+        /**
+         * Copies a local AppData file (e.g. an Asset Maid PNG illustration) byte-for-byte into
+         * Android's Download folder without passing bytes through WebView memory or <canvas>,
+         * preserving 100% of NovelAI PNG metadata chunks.
+         */
+        @JavascriptInterface
+        fun copyAppFile(sourcePath: String, fileName: String, mimeType: String): String {
+            val dataRoot = File(applicationInfo.dataDir).canonicalFile
+            val source = try {
+                val f = File(sourcePath).canonicalFile
+                if (f.path.startsWith(dataRoot.path + File.separator) && f.isFile && f.canRead()) f else null
+            } catch (_: Exception) {
+                null
+            } ?: return ""
+
+            val name = safeFileName(fileName.ifBlank { source.name })
+            val mime = mimeType.ifBlank {
+                when (name.substringAfterLast('.', "").lowercase()) {
+                    "png" -> "image/png"
+                    "jpg", "jpeg" -> "image/jpeg"
+                    "webp" -> "image/webp"
+                    "gif" -> "image/gif"
+                    else -> "application/octet-stream"
+                }
+            }
+
+            val session = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(MediaStore.Downloads.MIME_TYPE, mime)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return ""
+                    val stream = contentResolver.openOutputStream(uri)
+                    if (stream == null) {
+                        contentResolver.delete(uri, null, null)
+                        return ""
+                    }
+                    Session(stream, uri, null)
+                } else {
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return ""
+                    val file = uniqueFile(dir, name)
+                    Session(file.outputStream(), null, file)
+                }
+            } catch (_: Exception) {
+                return ""
+            }
+
+            return try {
+                source.inputStream().buffered(65536).use { input ->
+                    session.stream.use { output ->
+                        input.copyTo(output, 65536)
+                    }
+                }
+                val savedName = if (session.uri != null) {
+                    contentResolver.update(session.uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                    queryDisplayName(session.uri)
+                } else {
+                    session.file?.name ?: ""
+                }
+                notify("다운로드 폴더에 원본 저장했어요: $savedName")
+                savedName
+            } catch (_: Exception) {
+                discard(session)
+                notify("원본 저장에 실패했어요")
+                ""
+            }
         }
 
         private fun discard(session: Session) {
@@ -616,6 +696,10 @@ class MainActivity : TauriActivity() {
             val topColor = parseColor(top) ?: return
             val bottomColor = parseColor(bottom) ?: return
             runOnUiThread {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isStatusBarContrastEnforced = false
+                    window.isNavigationBarContrastEnforced = false
+                }
                 window.statusBarColor = topColor
                 window.navigationBarColor = bottomColor
                 val controller = WindowCompat.getInsetsController(window, window.decorView)

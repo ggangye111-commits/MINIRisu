@@ -574,8 +574,8 @@
     {#each charImages as char, ind}
       <div class="group relative flex items-center px-2"
         role="listitem"
-        draggable="true"
-        ondragstart={(e) => {avatarDragStart({index:ind}, e)}}
+        draggable={editMode || !$DynamicGUI}
+        ondragstart={(e) => {if(editMode || !$DynamicGUI){avatarDragStart({index:ind}, e)}}}
         ondragend={clearCurrentDrag}
         ondragover={avatarDragOver}
         ondrop={(e) => {avatarDrop({index:ind}, e)}}
@@ -737,8 +737,8 @@
           {#each char.folder as char2, ind}
               <div class="group relative flex items-center px-2 z-10"
               role="listitem"
-              draggable="true"
-              ondragstart={(e) => {if(char.type === 'folder'){avatarDragStart({index: ind, folder:char.id}, e)}}}
+              draggable={editMode || !$DynamicGUI}
+              ondragstart={(e) => {if((editMode || !$DynamicGUI) && char.type === 'folder'){avatarDragStart({index: ind, folder:char.id}, e)}}}
               ondragend={clearCurrentDrag}
               ondragover={avatarDragOver}
               ondrop={(e) => {if(char.type === 'folder'){avatarDrop({index: ind, folder:char.id}, e)}}}
