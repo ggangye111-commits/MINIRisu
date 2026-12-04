@@ -134,11 +134,10 @@ export async function checkDriverInit() {
 }
 
 let lastSaved:number = parseInt(localStorage.getItem('risu_lastsaved') ?? '-1')
-let BackupDb:Database = null
 
 
 export function syncDrive() {
-    BackupDb = safeStructuredClone(getDatabase())
+    // MINIRisu: removed unused BackupDb = safeStructuredClone(getDatabase()) which pinned a full DB copy in RAM
     return
 }
 

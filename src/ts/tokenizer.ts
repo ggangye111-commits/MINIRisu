@@ -14,6 +14,10 @@ const MAX_CACHE_SIZE = 1500;
 
 const encodeCache = new LRUMap<string, number[] | Uint32Array | Int32Array>(MAX_CACHE_SIZE);
 
+export function trimTokenizerCache() {
+    encodeCache.clear();
+}
+
 function getHash(
     data: string,
     aiModel: string,

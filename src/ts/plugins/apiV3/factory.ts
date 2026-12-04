@@ -333,6 +333,10 @@ await (async function() {
             send(response);
         }
 
+        else if (data.type === 'RELEASE_CALLBACK' && data.id) {
+            callbackRegistry.delete(data.id);
+        }
+
         else if (data.type === 'ABORT_SIGNAL' && data.abortId) {
             const controller = abortControllers.get(data.abortId);
             if (controller) {
@@ -473,7 +477,13 @@ export class SandboxHost {
     private refIdCounter = 0;
     private abortControllers = new Map<string, AbortController>();
     private messageHandlerRef: ((event: MessageEvent) => void) | null = null;
-    private callbackWrapperCache = new Map<string, Function>();
+    private callbackWrapperCache = new Map<string, WeakRef<Function>>();
+    private callbackReleaseRegistry = new FinalizationRegistry<string>((cbId) => {
+        this.callbackWrapperCache.delete(cbId);
+        try {
+            this.iframe?.contentWindow?.postMessage({ type: 'RELEASE_CALLBACK', id: cbId }, '*');
+        } catch (_) {}
+    });
 
     private pendingCallbacks = new Map<string, { resolve: Function, reject: Function }>();
 
@@ -586,7 +596,7 @@ export class SandboxHost {
             if (arg && arg.__type === 'CALLBACK_REF') {
                 const cbRef = arg as CallbackRef;
 
-                const cached = this.callbackWrapperCache.get(cbRef.id);
+                const cached = this.callbackWrapperCache.get(cbRef.id)?.deref();
                 if (cached) return cached;
 
                 const wrapper = async (...innerArgs: any[]) => {
@@ -630,7 +640,8 @@ export class SandboxHost {
                         this.iframe.contentWindow?.postMessage(message, '*', transferables);
                     });
                 };
-                this.callbackWrapperCache.set(cbRef.id, wrapper);
+                this.callbackWrapperCache.set(cbRef.id, new WeakRef(wrapper));
+                this.callbackReleaseRegistry.register(wrapper, cbRef.id);
                 return wrapper;
             }
             if (arg && arg.__type === 'REMOTE_REF') {

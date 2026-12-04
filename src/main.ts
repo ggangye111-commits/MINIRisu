@@ -10,6 +10,7 @@ import { initHotkey } from "./ts/hotkey";
 import { installAndroidBackHandler } from "./ts/gui/androidBack";
 import { installNativeDownloads } from "./ts/android/nativeFiles";
 import { installKeepAlive } from "./ts/android/keepAlive";
+import { installMemoryTrim } from "./ts/android/memoryTrim";
 import { installSystemBarSync } from "./ts/android/systemBars";
 import { installBigEditorButton } from "./ts/gui/bigEditor.svelte";
 import { preLoadCheck } from "./preload";
@@ -32,6 +33,7 @@ initHotkey()
 installAndroidBackHandler()
 installNativeDownloads()
 installKeepAlive()
+installMemoryTrim()
 installSystemBarSync()
 installBigEditorButton()
 installSaveOnHide()

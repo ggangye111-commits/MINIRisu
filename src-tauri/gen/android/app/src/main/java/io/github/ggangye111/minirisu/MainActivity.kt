@@ -123,6 +123,20 @@ class MainActivity : TauriActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Notify the WebView on split-screen / background / low-memory pressure so JS caches
+        // and inactive chats are released before Android kills the process (LOW_MEMORY).
+        if (::webView.isInitialized && level >= TRIM_MEMORY_RUNNING_MODERATE) {
+            runOnUiThread {
+                webView.evaluateJavascript(
+                    "window.__minirisuTrimMemory && window.__minirisuTrimMemory($level)",
+                    null
+                )
+            }
+        }
+    }
+
     /** Sends an update event to src/ts/update/androidUpdate.ts. */
     private fun sendUpdateEvent(type: String) {
         runOnUiThread {

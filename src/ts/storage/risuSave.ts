@@ -4,7 +4,7 @@ import * as fflate from "fflate";
 import { getDatabase, presetTemplate, type Database } from "./database.svelte";
 import localforage from "localforage";
 import { forageStorage } from "../globalApi.svelte";
-import { isNodeServer, isTauri } from "src/ts/platform"
+import { isNodeServer, isTauri, isTauriMobile } from "src/ts/platform"
 import type { SaveKVData, SaveKVSource } from "./saveKV"
 import {
     writeFile,
@@ -26,6 +26,11 @@ const unpackr = new Unpackr({
 const disableRemoteSaving = () => {
     try {
         const db = getDatabase()
+        // MINIRisu: split per-character files by default on Android so database.bin stays small
+        // and saving a chat only writes the active character instead of re-encoding all bots.
+        if(isTauriMobile && db.enableRemoteSaving === undefined){
+            return false
+        }
         return !db.enableRemoteSaving
     } catch (error) {
         return true
@@ -396,7 +401,7 @@ export class RisuSaveEncoder {
         buf.set(nameBuf, 3);
         buf.set(new Uint8Array(lengthBuf), 3 + nameBuf.length);
         buf.set(databuf, 7 + nameBuf.length);
-        if(this.cacheBlocks && cacheBlock){
+        if(this.cacheBlocks && cacheBlock && !isTauri){
             await risuSaveCacheForage.setItem(`risuSaveBlock_${arg.name}`, {
                 type: arg.type,
                 data: arg.data,

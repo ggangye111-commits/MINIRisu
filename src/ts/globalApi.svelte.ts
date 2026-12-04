@@ -114,8 +114,15 @@ let fileCache: {
     res: []
 }
 
+const MAX_PATH_CACHE = 2000
 let pathCache: { [key: string]: string } = {}
+let pathCacheSize = 0
 let checkedPaths: string[] = []
+
+export function clearPathCache() {
+    pathCache = {}
+    pathCacheSize = 0
+}
 
 /**
  * Gets the source URL of a file.
@@ -135,7 +142,12 @@ export async function getFileSrc(loc: string) {
             }
             else {
                 const joined = await join(appDataDirPath, loc)
+                if (pathCacheSize >= MAX_PATH_CACHE) {
+                    pathCache = {}
+                    pathCacheSize = 0
+                }
                 pathCache[loc] = joined
+                pathCacheSize++
                 return convertFileSrc(joined)
             }
         }
@@ -410,7 +422,19 @@ export async function saveDb() {
             saveTimeoutExecute()
         })
         $effect(() => {
-            $state.snapshot(DBState.db.plugins)
+            // MINIRisu: avoid deep-cloning multi-MB plugin scripts on every reactive tick
+            const plugins = DBState.db.plugins
+            if (Array.isArray(plugins)) {
+                plugins.length
+                for (let i = 0; i < plugins.length; i++) {
+                    const p = plugins[i]
+                    p?.name
+                    p?.enabled
+                    p?.version
+                    p?.script?.length
+                    $state.snapshot(p?.realArg)
+                }
+            }
             changeTracker.plugins = true
             saveTimeoutExecute()
         })
