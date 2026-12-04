@@ -7,9 +7,10 @@
 | 자료 (저장소) | 쓰는 미니리스 기능 | 필요한 미니리스 | 자료 쪽 기록 |
 |---|---|---|---|
 | 기억 노트 `memory_note.js` v1.11.0+ ([memory_notes](https://github.com/ggangye111-commits/memory_notes)) | `setChatLorebook`, `getChatVars`, `patchChatVar` (카드·변수만 저장, 메시지 안 건드림) · 이벤트 `chatSent`, `replyEnded` (대답 중 표시) · `holdKeepAlive` (자동 기록) · `getAssetUrl` (인물 사진) | 0.3.11+ | README "미니리스 연결" |
-| 에셋메이드 `AssetMaid.js` ([asset-maid-mini](https://github.com/ggangye111-commits/asset-maid-mini)) | 채팅 삽화 에셋 이름 규칙 `<bot>.__am__.chat.<uuid>` → 미니리스가 봇 내보내기·공유에서 뺌 (`src/ts/assetMaidAssets.ts`) | 0.3.6+ | `MINIRISU-LINKS.md` |
+| 에셋메이드 `AssetMaid.js` r84+ ([asset-maid-mini](https://github.com/ggangye111-commits/asset-maid-mini)) | 채팅 삽화 에셋 이름 규칙 `<bot>.__am__.chat.<uuid>` → 미니리스가 봇 내보내기·공유에서 뺌 (`src/ts/assetMaidAssets.ts`) · `getCharacterDirectory` (봇·그림 목록, 채팅 메시지 없이) · `holdKeepAlive` (분석·생성 요청 중, 끝나고 20초 뒤 풂) | 0.3.12+ (유지 장치만은 0.3.11+) | `MINIRISU-LINKS.md` |
 
 ## 바꿀 때 주의
 - `setChatLorebook`은 채팅의 `localLore`만 바꾼다. 기억 노트는 여기에 "기억 노트 (자동)" 폴더와 카드를 둔다.
 - `replyEnded`는 답장마다 정확히 한 번 와야 한다 (기억 노트가 이걸로 "대답 중"을 푼다). `src/ts/process/replyProgress.ts`의 `endReply`가 빠지면 기억 노트가 멈춘다.
 - 에셋메이드 삽화 이름 규칙을 바꾸면 `src/ts/assetMaidAssets.ts`와 에셋메이드를 함께 고친다.
+- `getCharacterDirectory`는 채팅에서 `message`, `hypaV2Data`, `hypaV3Data`, `scriptstate`, `localLore`를 뺀다 (`DIRECTORY_CHAT_OMIT`). 에셋메이드가 채팅 안의 다른 값을 쓰기 시작하면 여기를 확인한다.

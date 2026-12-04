@@ -68,3 +68,21 @@ describe('preprocessModernChatCss', () => {
         expect(res.preservedAtRules[0]).toContain('@property --spin')
     })
 })
+
+import { buildCharacterDirectory } from './minirisuPluginBridge.svelte'
+
+describe('buildCharacterDirectory', () => {
+    it('keeps character fields and chat metadata but drops messages and other heavy chat data', () => {
+        const dir = buildCharacterDirectory([
+            {
+                chaId: 'kazuki', name: '카즈키', additionalAssets: [['a', 'assets/a.png']], globalLore: [{ key: 'k' }],
+                chats: [{ id: 'room1', name: '방', modules: ['m'], bindedPersona: 'p', message: [{ data: 'hi' }],
+                    scriptstate: { $x: 1 }, localLore: [{}], hypaV2Data: {}, hypaV3Data: {} }],
+            },
+        ])
+        expect(dir[0].name).toBe('카즈키')
+        expect(dir[0].additionalAssets).toEqual([['a', 'assets/a.png']])
+        expect(dir[0].globalLore).toEqual([{ key: 'k' }])
+        expect(dir[0].chats[0]).toEqual({ id: 'room1', name: '방', modules: ['m'], bindedPersona: 'p' })
+    })
+})

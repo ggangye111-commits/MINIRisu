@@ -45,7 +45,8 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (empty — everything up to 0.3.11 is released)
+- Plugin API `getCharacterDirectory` (feature `characterDirectory`): every character, chats without messages/heavy data,
+  no hydration of offloaded chats; Asset Maid r84 uses it (`docs/PLUGINS.md`).
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,

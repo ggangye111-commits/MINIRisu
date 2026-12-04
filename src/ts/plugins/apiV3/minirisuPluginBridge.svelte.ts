@@ -157,6 +157,35 @@ export function ensureMinirisuReplyEvents(): void {
     })
 }
 
+/** Heavy per-chat fields left out of getCharacterDirectory (and what lazy chats keep on disk). */
+export const DIRECTORY_CHAT_OMIT = ['message', 'hypaV2Data', 'hypaV3Data', 'scriptstate', 'localLore'] as const
+
+/**
+ * Every character with all its own fields, but each chat without its messages and other heavy data.
+ * For plugins that need the bot list with assets, lorebooks or settings (Asset Maid's source rail):
+ * getDatabase(['characters']) has to bring every offloaded chat back into memory and copy all messages.
+ */
+export function buildCharacterDirectory(characters: any[] | undefined, snapshot: <T>(value: T) => T = (v) => v): any[] {
+    if (!Array.isArray(characters)) return []
+    const omit = new Set<string>(DIRECTORY_CHAT_OMIT)
+    // Copy only the light fields first, then snapshot them: snapshotting a whole character would deep-copy every
+    // message of every in-memory chat just to throw it away.
+    const pick = (source: any, skip: (key: string) => boolean) => {
+        const out: Record<string, any> = {}
+        for (const key of Object.keys(source)) if (!skip(key)) out[key] = source[key]
+        return snapshot(out)
+    }
+    return characters.map((character) => {
+        if (!character || typeof character !== 'object') return character
+        const light = pick(character, (key) => key === 'chats')
+        const chats = character.chats
+        light.chats = Array.isArray(chats)
+            ? chats.map((chat: any) => (chat && typeof chat === 'object' ? pick(chat, (key) => omit.has(key)) : chat))
+            : chats
+        return light
+    })
+}
+
 export interface CharacterLiteSummary {
     index: number
     chaId: string

@@ -15,6 +15,7 @@ import {
     addMinirisuPluginEventListener,
     applyMessagePatch,
     buildCharacterListLite,
+    buildCharacterDirectory,
     cleanupMinirisuPluginEventListeners,
     clearOpenPluginContainer,
     emitMinirisuPluginEvent,
@@ -1184,10 +1185,17 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'keepAliveHold',
                 'chatLorebookReplace',
                 'replyEndedEvent',
+                'characterDirectory',
             ],
         }),
         getCharacterListLite: () => {
             return buildCharacterListLite(DBState.db?.characters);
+        },
+        // Every character without chat messages; never brings offloaded chats back into memory.
+        getCharacterDirectory: async () => {
+            const conf = await getPermission('db', 'periodically');
+            if (!conf) return null;
+            return buildCharacterDirectory(DBState.db?.characters, (value) => $state.snapshot(value) as typeof value);
         },
         getCharacterAssetsLite: (characterIndex: number) => {
             const char = DBState.db?.characters?.[characterIndex];

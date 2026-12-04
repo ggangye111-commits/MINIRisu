@@ -65,7 +65,8 @@ const isMinirisu = caps?.app === 'MINIRisu';
     "providerModelAllowed",
     "keepAliveHold",
     "chatLorebookReplace",
-    "replyEndedEvent"
+    "replyEndedEvent",
+    "characterDirectory"
   ]
 }
 ```
@@ -83,6 +84,10 @@ await risuai.hideContainer();
 // 전체 캐릭터 요약 목록 (채팅 본문을 메모리에 올리지 않음)
 const chars = await risuai.getCharacterListLite();
 // [{ index, chaId, name, type, image, trashTime, chatCount, chatPage, lastInteraction }, ...]
+
+// 모든 캐릭터 정보 (로어북·에셋·설정 포함) — 단, 채팅은 메시지·하이파·변수·채팅 로어북 없이
+// getDatabase(['characters'])는 모든 채팅 메시지를 복사하고 내려 둔 채팅까지 다시 불러와서 무겁다. 메시지가 필요 없으면 이걸 쓴다.
+const directory = await risuai.getCharacterDirectory();
 
 // 특정 캐릭터의 에셋 목록만 읽기
 const assets = await risuai.getCharacterAssetsLite(charIndex);
