@@ -1,6 +1,6 @@
 {
   "productName": "MINIRisu",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "identifier": "io.github.ggangye111.minirisu",
   "build": {
     "beforeBuildCommand": "VITE_RISU_LEGAL_CONFIGURED=TRUE pnpm tauribuild"
