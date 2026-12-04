@@ -45,13 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- Reply notification: live progress (bot name, characters, time) and a "답장 도착" notification when the app is
-  in the background; asset sync count moves. Kotlin was not compiled when written (no Android SDK in that
-  session): if the build fails, look at `KeepAliveService.kt` / `MainActivity.KeepAlive` first.
-- Plugin events `chatSent`, `streamingTick`, `messageUpdated` (`source: 'reply'`) now really fire.
-- Plugin keep-alive holds (`holdKeepAlive`), 10 s hand-off after each reply.
-- Plugin API `setChatLorebook` (feature `chatLorebookReplace`) and event `replyEnded` (feature `replyEndedEvent`);
-  memory_note v1.11.0 uses them (see `docs/PLUGINS.md`).
+- (empty — everything up to 0.3.11 is released)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
