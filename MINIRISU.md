@@ -141,7 +141,9 @@ authorizations on the phone, toggle USB debugging, replug.
     every chat) only to summarize assets; "module → character" reads all characters and writes the whole `characters`
     key back. Built in: summarize `additionalAssets`/`emotionImages` in place, add a character with the app's own
     add-character code, never touch chats.
-  - 스파크 테마 (spark-theme): only reads the current bot (`getCharacter`) — no trap found.
+  - 스파크 테마 (spark-theme): only reads the current bot (`getCharacter`) — no trap found. Everything else for the Spark
+    build-in (the tap-to-edit bug on broken/odd text, AFTERTONE cut-ins, theming the bot's settings screens, gesture
+    conflicts, per-bot theme storage) is in [`docs/SPARK_INTEGRATION.md`](./docs/SPARK_INTEGRATION.md). Read it first.
   - Rule: built-in features must not call `hydrateAllLazyChats` or snapshot whole characters to read assets, names or lore.
 - Asset Maid illustrations in their own storage instead of the bot's additional assets. Today they stay in
   `additionalAssets` (Asset Maid reads and verifies that list in many places) and MINIRisu only separates them in
