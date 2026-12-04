@@ -1,0 +1,53 @@
+# MINIRisu work guide
+
+MINIRisu is Jeongmin's personal Android build of RisuAI (fork: ggangye111-commits/MINIRisu).
+Read this before changing anything; the general RisuAI layout is in AGENTS.md.
+
+## Why this fork exists
+- Back button must never close the app by accident (back stack, exit confirm).
+- Trusted plugins should be able to draw freely outside the iframe sandbox (planned, stage 2).
+- Storage should not OOM: save characters/chats separately, write only what changed,
+  stream backups, keep the `getDatabase` API shape (planned, stage 3).
+
+## Rules
+- No hard-coding, no patching over symptoms: find the root cause and fix it.
+- RisuAI plugins: never use APIs that save or replace the whole DB at once (wipes all plugins).
+- Never commit `*.jks`, `*.keystore`, `key.properties`, `.env` or other secrets.
+- Commit and push every change with a message that says what changed and why.
+  A stable version goes to the `stable` branch (`git push origin HEAD:stable`), not a tag.
+
+## Releasing a new APK
+1. Bump `version` in `src-tauri/tauri.android.conf.json` (versionCode is derived from it).
+2. Write the user-facing notes (Korean) in `src-tauri/android-release-notes.md`.
+3. Commit and push to `main`. `.github/workflows/android-release.yml` builds, signs and publishes
+   release `android-v<version>` with `MINIRisu_v<version>_arm64.apk`.
+   Signing uses repo secrets `MINIRISU_KEYSTORE_BASE64`, `MINIRISU_KEY_PASSWORD`, `MINIRISU_KEY_ALIAS`.
+4. The app checks those releases itself (Settings → app update; `src/ts/update/androidUpdate.ts`).
+5. Download the release APK, check the signer SHA-256 is
+   `d99cfcc1fa1fa857408759cbc70b597adf93cfa15ce938363b9f521e5c55c6b5`, and send it to Jeongmin.
+
+Local build (optional, CI is enough): Android SDK + NDK 27.2.12479018, Rust target
+`aarch64-linux-android`, then
+`CI=true pnpm tauri android build --apk --target aarch64`.
+Maven Central sometimes answers 429; just retry.
+
+## Android-specific pieces
+- `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
+  updater JS interface `MINIRisuUpdater`; build.gradle.kts signing and `UPDATE_REPO`).
+- `src/ts/platform.ts`: `isTauriMobile` / `isTauriDesktop`. Desktop-only features
+  (updater, deep links, single instance, fullscreen, relaunch) must stay behind them.
+- Back stack: `src/ts/gui/backNavigation.ts`, `BackLayer.svelte`, `src/ts/gui/androidBack.ts`.
+- Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
+  (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
+
+## Patched Tauri (important)
+`src-tauri/vendor/tauri` is Tauri 2.13.0 with a deadlock fix (Android launch freeze, upstream
+issue tauri-apps/tauri#14694). Rust and npm Tauri versions must match. Before upgrading Tauri,
+read `src-tauri/vendor/MINIRISU-PATCHES.md`.
+
+## Debugging on the phone
+Jeongmin's phone can be connected to her Windows PC by USB; adb lives in
+`C:\Users\alice\OneDrive\바탕 화면\platform-tools-latest-windows\platform-tools`.
+For freezes, `adb bugreport` and read `FS/data/anr/` thread dumps; `adb logcat` for crashes.
+If adb says "unauthorized": close chrome://inspect, `adb kill-server`, revoke USB debugging
+authorizations on the phone, toggle USB debugging, replug.

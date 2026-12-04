@@ -2,7 +2,7 @@
 
 Risuai is a cross-platform AI chatting application built with:
 - **Frontend**: Svelte 5 + TypeScript
-- **Desktop**: Tauri 2.5 (Rust backend)
+- **Desktop**: Tauri 2.13 (Rust backend; MINIRisu also builds Android, see MINIRISU.md)
 - **Build Tool**: Vite 8
 - **Styling**: Tailwind CSS 4
 - **Package Manager**: pnpm
