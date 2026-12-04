@@ -1,6 +1,7 @@
 import { v4 } from 'uuid'
 import { DBState, selectedCharID } from 'src/ts/stores.svelte'
 import { get } from 'svelte/store'
+import { onReplyProgress, type ReplyProgress } from 'src/ts/process/replyProgress'
 
 export type MinirisuPluginEventName =
     | 'roomChanged'
@@ -103,6 +104,52 @@ export function ensureMinirisuRoomWatcher(): void {
                 })
             }
         })
+    })
+}
+
+/** Shortest gap between two streamingTick events of one chat, so plugin RPC is not flooded by every piece. */
+export const STREAMING_TICK_INTERVAL_MS = 200
+
+function replyPayload(reply: ReplyProgress) {
+    return {
+        characterIndex: reply.target.charIndex,
+        chatIndex: reply.target.chatIndex,
+        messageIndex: reply.messageIndex,
+    }
+}
+
+let replyEventsInstalled = false
+/**
+ * Model replies -> plugin events, from the one reply record (src/ts/process/replyProgress.ts):
+ * chatSent when a reply starts, streamingTick while text arrives (at most every STREAMING_TICK_INTERVAL_MS
+ * per chat, always one last tick before the end), messageUpdated when the reply is finished.
+ */
+export function ensureMinirisuReplyEvents(): void {
+    if (replyEventsInstalled) return
+    replyEventsInstalled = true
+    const lastTickAt = new Map<string, number>()
+    const sentLength = new Map<string, number>()
+    const sendTick = (reply: ReplyProgress) => {
+        lastTickAt.set(reply.key, Date.now())
+        sentLength.set(reply.key, reply.receivedChars)
+        emitMinirisuPluginEvent('streamingTick', { ...replyPayload(reply), length: reply.receivedChars })
+    }
+    onReplyProgress((event) => {
+        const { reply } = event
+        if (event.type === 'start') {
+            emitMinirisuPluginEvent('chatSent', { characterIndex: reply.target.charIndex, chatIndex: reply.target.chatIndex })
+            return
+        }
+        if (event.type === 'tick') {
+            if (Date.now() - (lastTickAt.get(reply.key) ?? 0) >= STREAMING_TICK_INTERVAL_MS) sendTick(reply)
+            return
+        }
+        if (reply.receivedChars > 0 && sentLength.get(reply.key) !== reply.receivedChars) sendTick(reply)
+        lastTickAt.delete(reply.key)
+        sentLength.delete(reply.key)
+        if (event.outcome === 'done') {
+            emitMinirisuPluginEvent('messageUpdated', { ...replyPayload(reply), source: 'reply' })
+        }
     })
 }
 

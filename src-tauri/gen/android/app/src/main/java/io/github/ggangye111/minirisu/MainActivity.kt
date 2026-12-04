@@ -84,34 +84,67 @@ class MainActivity : TauriActivity() {
     private val keepAlive = KeepAlive()
     private val assetSync = AssetSync()
 
+    /** True while MINIRisu is on screen; reply-finished notifications are only posted when it is not. */
+    @Volatile private var inForeground = false
+
+    override fun onResume() {
+        super.onResume()
+        inForeground = true
+        // She is looking at the app now: the "답장 도착" notifications have done their job.
+        KeepAliveService.clearReplyNotifications(this)
+    }
+
+    override fun onPause() {
+        inForeground = false
+        super.onPause()
+    }
+
     /**
      * Reference-counted keep-alive foreground service bridge (window.MINIRisuKeepAlive).
      * Active only while a chat reply or asset sync runs, so Android keeps DNS/network open
-     * when Jeongmin briefly leaves the app.
+     * when Jeongmin briefly leaves the app. Its notification shows the reply's progress
+     * (src/ts/android/keepAlive.ts), and notifyReply tells her a reply arrived while she was away.
      */
     inner class KeepAlive {
-        private val activeReasons = ConcurrentHashMap<String, String>()
+        private inner class Shown(val title: String, val text: String)
+        private val activeReasons = ConcurrentHashMap<String, Shown>()
         @Volatile private var askedNotificationPermission = false
+
+        /** The chat reply's progress wins over other work (asset sync) when both run. */
+        private fun current(): Shown? = activeReasons[CHAT_REASON] ?: activeReasons.values.firstOrNull()
 
         @JavascriptInterface
         fun acquire(reason: String, label: String) {
             val key = reason.ifBlank { "default" }
-            val text = label.ifBlank { "응답 받아오는 중…" }
-            activeReasons[key] = text
+            activeReasons[key] = Shown(KeepAliveService.DEFAULT_TITLE, label.ifBlank { KeepAliveService.DEFAULT_LABEL })
             maybeRequestNotificationPermission()
-            KeepAliveService.start(this@MainActivity, text)
+            current()?.let { KeepAliveService.start(this@MainActivity, it.title, it.text) }
+        }
+
+        @JavascriptInterface
+        fun update(reason: String, title: String, text: String) {
+            val key = reason.ifBlank { "default" }
+            if (!activeReasons.containsKey(key)) return
+            activeReasons[key] = Shown(title.ifBlank { KeepAliveService.DEFAULT_TITLE }, text)
+            current()?.let { KeepAliveService.update(this@MainActivity, it.title, it.text) }
         }
 
         @JavascriptInterface
         fun release(reason: String) {
             val key = reason.ifBlank { "default" }
             activeReasons.remove(key)
-            val remaining = activeReasons.values.firstOrNull()
+            val remaining = current()
             if (remaining != null) {
-                KeepAliveService.start(this@MainActivity, remaining)
+                KeepAliveService.update(this@MainActivity, remaining.title, remaining.text)
             } else {
                 KeepAliveService.stop(this@MainActivity)
             }
+        }
+
+        @JavascriptInterface
+        fun notifyReply(key: String, title: String, text: String) {
+            if (inForeground) return
+            KeepAliveService.postReplyNotification(this@MainActivity, key, title, text)
         }
 
         private fun maybeRequestNotificationPermission() {
@@ -546,6 +579,7 @@ class MainActivity : TauriActivity() {
                             while (!cancelled.get()) {
                                 val key = queue.poll() ?: break
                                 processOne(rootDir, cleanHub, authToken, key)
+                                reportAssetProgress(keys.size)
                             }
                         }
                     }
@@ -559,6 +593,17 @@ class MainActivity : TauriActivity() {
                 }
             }
             return true
+        }
+
+        private val lastProgressAt = java.util.concurrent.atomic.AtomicLong(0)
+
+        /** Keep the notification's count moving instead of staying at "(0/N)" for the whole sync. */
+        private fun reportAssetProgress(total: Int) {
+            val now = System.currentTimeMillis()
+            val last = lastProgressAt.get()
+            if (now - last < ASSET_PROGRESS_INTERVAL_MS || !lastProgressAt.compareAndSet(last, now)) return
+            val done = downloadedCount.get() + skippedCount.get() + failedCount.get()
+            keepAlive.update("asset-sync", KeepAliveService.DEFAULT_TITLE, "에셋 내려받는 중… ($done/$total)")
         }
 
         @JavascriptInterface
@@ -819,5 +864,9 @@ class MainActivity : TauriActivity() {
         private const val APK_MIME = "application/vnd.android.package-archive"
         private const val MAX_EXIT_RECORDS = 8
         private const val MAX_TRACE_BYTES = 60_000
+        /** Reason name src/ts/android/keepAlive.ts uses for chat replies. */
+        private const val CHAT_REASON = "chat"
+        /** Shortest gap between two asset-sync notification updates (Android drops faster updates anyway). */
+        private const val ASSET_PROGRESS_INTERVAL_MS = 1000L
     }
 }

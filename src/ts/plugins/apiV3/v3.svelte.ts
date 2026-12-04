@@ -18,6 +18,7 @@ import {
     clearOpenPluginContainer,
     emitMinirisuPluginEvent,
     ensureMinirisuRoomWatcher,
+    ensureMinirisuReplyEvents,
     registerOpenPluginContainer,
     removeMinirisuPluginEventListener,
     upsertLorebookEntryInList,
@@ -708,6 +709,7 @@ const authorizationHeaders = [
 
 const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
     ensureMinirisuRoomWatcher();
+    ensureMinirisuReplyEvents();
     let containerBackdrop: HTMLDivElement | null = null;
     const closeContainer = () => {
         iframe.style.display = "none";
@@ -1203,7 +1205,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             await hydrateChat(chat);
             const ok = applyMessagePatch(chat.message, messageIndex, patch ?? {});
             if (ok) {
-                emitMinirisuPluginEvent('messageUpdated', { characterIndex, chatIndex, messageIndex });
+                emitMinirisuPluginEvent('messageUpdated', { characterIndex, chatIndex, messageIndex, source: 'plugin' });
             }
             return ok;
         },

@@ -1,5 +1,6 @@
 import { get, writable } from "svelte/store";
 import { isGenerating, onGeneratingChange, outsideChat, registerSignalOwner, runForChat, setGenerating, viewedTarget, type ChatTarget } from './chatTarget';
+import { beginReply, endReply, tickReply, type ReplyOutcome } from './replyProgress';
 import { type character, type MessageGenerationInfo, type Chat, type MessagePresetInfo, changeToPreset, setCurrentChat, type Message, type StreamingDisplayOptimizationMode } from "../storage/database.svelte";
 import { DBState } from '../stores.svelte';
 import { CharEmotion, selectedCharID } from "../stores.svelte";
@@ -140,19 +141,33 @@ export async function sendChat(chatProcessIndex = -1, arg:SendChatArg = {}):Prom
     const target = arg.target ?? viewedTarget()
     const nested = !!arg.owner
     const owner = arg.owner ?? Symbol('reply')
+    // Prompt previews build a request without replying, so they are not a reply to report.
+    const reportsProgress = !nested && !arg.preview && !arg.previewPrompt
     if(!nested){
         if(isGenerating(target) && chatProcessIndex === -1){
             return false
         }
         setGenerating(target, true)
     }
+    if(reportsProgress){
+        beginReply(target)
+    }
     const signal = arg.signal ?? (new AbortController()).signal
     registerSignalOwner(signal, owner)
+    let outcome: ReplyOutcome = 'failed'
     try {
-        return await runForChat(target, owner, () => sendChatInChat(chatProcessIndex, { ...arg, signal }, target, owner))
+        const ok = await runForChat(target, owner, () => sendChatInChat(chatProcessIndex, { ...arg, signal }, target, owner))
+        outcome = ok ? 'done' : (signal.aborted ? 'aborted' : 'failed')
+        return ok
+    } catch(error) {
+        outcome = signal.aborted ? 'aborted' : 'failed'
+        throw error
     } finally {
         if(!nested){
             setGenerating(target, false)
+        }
+        if(reportsProgress){
+            endReply(target, outcome)
         }
     }
 }
@@ -1755,6 +1770,7 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
                     if(!result){
                         result = ''
                     }
+                    tickReply(target, msgIndex, result.length)
                     if(DBState.db.removeIncompleteResponse){
                         result = trimUntilPunctuation(result)
                     }

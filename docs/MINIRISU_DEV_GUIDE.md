@@ -116,7 +116,17 @@ const subId = await risuai.addMinirisuEventListener('roomChanged', (ev) => {
 // 해제 (플러그인 언로드 시 자동 정리됨)
 await risuai.removeMinirisuEventListener(subId);
 ```
-지원 이벤트: `'roomChanged'`, `'messageUpdated'`, `'streamingTick'`, `'chatSent'`.
+
+| 이벤트 | 언제 울리나 | 받는 값 |
+| :--- | :--- | :--- |
+| `roomChanged` | 화면의 봇·채팅방이 바뀔 때 | `{ characterIndex, chatIndex, chaId, chatId }` |
+| `chatSent` | 봇 답장 요청이 시작될 때 (프롬프트 미리보기는 제외) | `{ characterIndex, chatIndex }` |
+| `streamingTick` | 스트리밍으로 답장 글자가 들어오는 동안 (한 방당 최대 0.2초에 1번, 끝나기 직전 마지막 1번은 꼭 옴) | `{ characterIndex, chatIndex, messageIndex, length }` |
+| `messageUpdated` | ① 봇 답장이 **완성됐을 때** `source: 'reply'` ② 플러그인이 `patchMessage`로 고쳤을 때 `source: 'plugin'` | `{ characterIndex, chatIndex, messageIndex, source }` |
+
+- 답장이 실패하거나 중단되면 `messageUpdated`(`source: 'reply'`)는 오지 않습니다.
+- 동시 채팅 중엔 화면에 없는 방의 이벤트도 옵니다. 항상 `characterIndex`/`chatIndex`로 어느 방인지 확인하세요.
+- 이 이벤트들은 `src/ts/process/replyProgress.ts` 한 곳의 기록에서 나옵니다. 답장 진행에 반응하는 새 기능이 필요하면 거기에 연결하세요.
 
 ### 3.6 프로바이더 매니저 모델 호출
 - `risuai.runLLMModel({ mode: 'otherAx', messages })`는 MINIRisu에서 기본적으로 `allowPlugins: true`로 동작해 프로바이더 매니저 모델을 바로 호출할 수 있습니다. (명시적으로 막고 싶을 때만 `allowPlugins: false` 전달)

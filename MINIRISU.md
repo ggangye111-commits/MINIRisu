@@ -17,6 +17,10 @@ Read this before changing anything; the general RisuAI layout is in AGENTS.md.
 - Never commit `*.jks`, `*.keystore`, `key.properties`, `.env` or other secrets.
 - Commit and push every change with a message that says what changed and why.
   A stable version goes to the `stable` branch (`git push origin HEAD:stable`), not a tag.
+- Jeongmin works on this repo with both Claude and Antigravity, switching back and forth. Pull before you start.
+  Every change updates this file (and `docs/MINIRISU_DEV_GUIDE.md` when plugin/bot authors are affected) in the
+  same commit, and adds a line under "Waiting for the next build" below, so the other tool can pick up exactly
+  where you stopped.
 
 ## Releasing a new APK
 Jeongmin prefers several fixes per build (a build takes ~8 min): commit and push freely, but only bump the
@@ -35,6 +39,14 @@ Local build (optional, CI is enough): Android SDK + NDK 27.2.12479018, Rust targ
 `aarch64-linux-android`, then
 `CI=true pnpm tauri android build --apk --target aarch64`.
 Maven Central sometimes answers 429; just retry.
+
+## Waiting for the next build
+Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
+`src-tauri/android-release-notes.md` and empties this list.
+- Reply notification: live progress (bot name, characters, time) and a "답장 도착" notification when the app is
+  in the background; asset sync count moves. Kotlin was not compiled when written (no Android SDK in that
+  session): if the build fails, look at `KeepAliveService.kt` / `MainActivity.KeepAlive` first.
+- Plugin events `chatSent`, `streamingTick`, `messageUpdated` (`source: 'reply'`) now really fire.
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -74,9 +86,19 @@ Maven Central sometimes answers 429; just retry.
   responsive. Sending in bot B while bot A is replying places the message in bot B's chat and queues the model
   call; it starts automatically right after bot A finishes cleanly (after output hooks), and holds back on error/abort.
 - Background keep-alive: `KeepAliveService.kt` + `MainActivity.KeepAlive` (`window.MINIRisuKeepAlive`) +
-  `src/ts/android/keepAlive.ts`. Runs a silent `dataSync` foreground service with partial WakeLock only while a
+  `src/ts/android/keepAlive.ts`. Runs a `dataSync` foreground service with partial WakeLock only while a
   reply or asset sync is active, plus TCP keep-alive & connect-error retry in `src-tauri/src/lib.rs`, so Android
-  does not cut DNS/sockets on brief background switches.
+  does not cut DNS/sockets on brief background switches. Its notification has a moving (indeterminate) bar and is
+  rewritten every second via `KeepAlive.update` ("카즈키 답장 받는 중 · 1,234자 받음 · 0:42"; asset sync shows
+  done/total). A reply's final length is unknown, so do not fake a filling bar. When a reply ends while the app is
+  not on screen (`MainActivity.onPause`/`onResume`), `KeepAlive.notifyReply` posts "<bot> 답장 도착" (or
+  "답장이 오지 않았어요") on its own audible channel `minirisu_reply_done`; opening the app clears them.
+- Reply progress record: `src/ts/process/replyProgress.ts` is the one place that knows a reply's start, text
+  received and end (`done`/`failed`/`aborted`). `sendChat` (`process/index.svelte.ts`) calls `beginReply`/`endReply`
+  for top-level replies (not prompt previews) and `tickReply` on every streamed piece. Consumers subscribe with
+  `onReplyProgress`: the Android notification (`android/keepAlive.ts`) and plugin events
+  (`ensureMinirisuReplyEvents` in `plugins/apiV3/minirisuPluginBridge.svelte.ts`: `chatSent`, `streamingTick`,
+  `messageUpdated`). Anything new that needs to know how a reply is going should listen here, not poll the DB.
 - Direct web-account asset fill: `MainActivity.AssetSync` (`window.MINIRisuAssetSync`) +
   `src/ts/android/accountAssetSync.svelte.ts` (Settings → MINIRisu → 빠진 에셋 채우기). Scans DB-referenced
   `assets/*` against local `AppData/assets`, downloads missing files in 8 native parallel threads straight to disk
