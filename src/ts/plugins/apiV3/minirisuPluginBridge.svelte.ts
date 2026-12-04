@@ -8,6 +8,7 @@ export type MinirisuPluginEventName =
     | 'messageUpdated'
     | 'streamingTick'
     | 'chatSent'
+    | 'replyEnded'
 
 export const pluginContainerState = $state<{
     open: boolean
@@ -122,7 +123,8 @@ let replyEventsInstalled = false
 /**
  * Model replies -> plugin events, from the one reply record (src/ts/process/replyProgress.ts):
  * chatSent when a reply starts, streamingTick while text arrives (at most every STREAMING_TICK_INTERVAL_MS
- * per chat, always one last tick before the end), messageUpdated when the reply is finished.
+ * per chat, always one last tick before the end), messageUpdated when the reply is finished, and replyEnded
+ * (outcome done / failed / aborted) once for every reply.
  */
 export function ensureMinirisuReplyEvents(): void {
     if (replyEventsInstalled) return
@@ -150,6 +152,8 @@ export function ensureMinirisuReplyEvents(): void {
         if (event.outcome === 'done') {
             emitMinirisuPluginEvent('messageUpdated', { ...replyPayload(reply), source: 'reply' })
         }
+        // Every reply ends exactly once, also when it failed or was stopped, so plugins never wait forever.
+        emitMinirisuPluginEvent('replyEnded', { ...replyPayload(reply), outcome: event.outcome })
     })
 }
 

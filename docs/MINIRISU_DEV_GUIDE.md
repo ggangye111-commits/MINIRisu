@@ -63,7 +63,9 @@ const isMinirisu = caps?.app === 'MINIRisu';
     "surgicalPatch",
     "realtimeEvents",
     "providerModelAllowed",
-    "keepAliveHold"
+    "keepAliveHold",
+    "chatLorebookReplace",
+    "replyEndedEvent"
   ]
 }
 ```
@@ -99,6 +101,10 @@ await risuai.patchMessage(charIndex, chatIndex, msgIndex, { data: newText });
 const vars = await risuai.getChatVars(charIndex, chatIndex);
 await risuai.patchChatVar(charIndex, chatIndex, 'mood', 'happy');
 
+// 2-1) 채팅 로어북만 통째로 바꾸기 (메시지는 안 건드림). 채팅 id가 다르면 false
+//      예: 기억 노트처럼 자기 카드 폴더를 채팅 로어북에 두는 플러그인. setChatToIndex 대신 쓴다.
+await risuai.setChatLorebook(charIndex, chatIndex, newLocalLore, expectedChatId);
+
 // 3) 로어북 1칸 추가 또는 갱신 (comment 우선 일치, 없으면 key 일치로 덮어쓰기; 없으면 새 항목 추가)
 await risuai.upsertLorebookEntry(
   'chat', // 'chat' | 'character'
@@ -124,8 +130,9 @@ await risuai.removeMinirisuEventListener(subId);
 | `chatSent` | 봇 답장 요청이 시작될 때 (프롬프트 미리보기는 제외) | `{ characterIndex, chatIndex }` |
 | `streamingTick` | 스트리밍으로 답장 글자가 들어오는 동안 (한 방당 최대 0.2초에 1번, 끝나기 직전 마지막 1번은 꼭 옴) | `{ characterIndex, chatIndex, messageIndex, length }` |
 | `messageUpdated` | ① 봇 답장이 **완성됐을 때** `source: 'reply'` ② 플러그인이 `patchMessage`로 고쳤을 때 `source: 'plugin'` | `{ characterIndex, chatIndex, messageIndex, source }` |
+| `replyEnded` | 답장 하나가 **끝날 때마다 한 번** (도착·실패·멈춤 모두) | `{ characterIndex, chatIndex, messageIndex, outcome: 'done' \| 'failed' \| 'aborted' }` |
 
-- 답장이 실패하거나 중단되면 `messageUpdated`(`source: 'reply'`)는 오지 않습니다.
+- 답장이 실패하거나 중단되면 `messageUpdated`(`source: 'reply'`)는 오지 않습니다. "답장 중" 표시를 풀 때는 `replyEnded`를 쓰세요 (웹리스처럼 실패 때 영원히 기다리지 않음).
 - 동시 채팅 중엔 화면에 없는 방의 이벤트도 옵니다. 항상 `characterIndex`/`chatIndex`로 어느 방인지 확인하세요.
 - 이 이벤트들은 `src/ts/process/replyProgress.ts` 한 곳의 기록에서 나옵니다. 답장 진행에 반응하는 새 기능이 필요하면 거기에 연결하세요.
 

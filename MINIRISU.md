@@ -3,6 +3,8 @@
 MINIRisu is Jeongmin's personal Android build of RisuAI (fork: ggangye111-commits/MINIRisu).
 Read this before changing anything; the general RisuAI layout is in AGENTS.md.
 
+> **미니리스 전용 기능을 쓰는 정민의 플러그인·봇 목록**: [`docs/PLUGINS.md`](./docs/PLUGINS.md) — 미니리스 API를 바꾸기 전에 여기서 누가 쓰는지 확인하고, 같은 작업에서 함께 고치세요.
+>
 > **플러그인 · 모듈 · 봇 제작자 필독 가이드**: [`docs/MINIRISU_DEV_GUIDE.md`](./docs/MINIRISU_DEV_GUIDE.md) — 웹리스와 달라진 점, MINIRisu 전용 고속·안전 API v3 목록, SVG/최신 CSS 그리기 규칙, 새 API 추가 절차가 한곳에 정리되어 있습니다.
 
 ## Why this fork exists
@@ -48,6 +50,8 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   session): if the build fails, look at `KeepAliveService.kt` / `MainActivity.KeepAlive` first.
 - Plugin events `chatSent`, `streamingTick`, `messageUpdated` (`source: 'reply'`) now really fire.
 - Plugin keep-alive holds (`holdKeepAlive`), 10 s hand-off after each reply.
+- Plugin API `setChatLorebook` (feature `chatLorebookReplace`) and event `replyEnded` (feature `replyEndedEvent`);
+  memory_note v1.11.0 uses them (see `docs/PLUGINS.md`).
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,

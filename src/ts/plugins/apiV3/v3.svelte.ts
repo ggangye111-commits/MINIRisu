@@ -1182,6 +1182,8 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'realtimeEvents',
                 'providerModelAllowed',
                 'keepAliveHold',
+                'chatLorebookReplace',
+                'replyEndedEvent',
             ],
         }),
         getCharacterListLite: () => {
@@ -1229,6 +1231,16 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             } else {
                 chat.scriptstate[stateKey] = value;
             }
+            return true;
+        },
+        // Replace only one chat's lorebook (chat.localLore), never its messages: for plugins that keep their own
+        // entries there (memory notes) and used to write the whole chat back with setChatToIndex.
+        setChatLorebook: async (characterIndex: number, chatIndex: number, entries: any[], expectedChatId?: string) => {
+            const chat = DBState.db?.characters?.[characterIndex]?.chats?.[chatIndex];
+            if (!chat || !Array.isArray(entries)) return false;
+            if (expectedChatId && chat.id !== expectedChatId) return false;
+            await hydrateChat(chat);
+            chat.localLore = entries;
             return true;
         },
         upsertLorebookEntry: async (
