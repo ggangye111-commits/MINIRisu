@@ -1,5 +1,6 @@
 package io.github.ggangye111.minirisu
 
+import android.Manifest
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.app.DownloadManager
@@ -8,6 +9,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -18,14 +20,20 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import java.io.File
 import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : TauriActivity() {
     // Wry's default back handling goes back in the WebView history and closes the
@@ -59,6 +67,60 @@ class MainActivity : TauriActivity() {
         webView.addJavascriptInterface(SystemBars(), "MINIRisuSystemBars")
         webView.addJavascriptInterface(Diagnostics(), "MINIRisuDiagnostics")
         webView.addJavascriptInterface(AppFiles(), "MINIRisuAppFiles")
+        webView.addJavascriptInterface(keepAlive, "MINIRisuKeepAlive")
+        webView.addJavascriptInterface(assetSync, "MINIRisuAssetSync")
+    }
+
+    private val keepAlive = KeepAlive()
+    private val assetSync = AssetSync()
+
+    /**
+     * Reference-counted keep-alive foreground service bridge (window.MINIRisuKeepAlive).
+     * Active only while a chat reply or asset sync runs, so Android keeps DNS/network open
+     * when Jeongmin briefly leaves the app.
+     */
+    inner class KeepAlive {
+        private val activeReasons = ConcurrentHashMap<String, String>()
+        @Volatile private var askedNotificationPermission = false
+
+        @JavascriptInterface
+        fun acquire(reason: String, label: String) {
+            val key = reason.ifBlank { "default" }
+            val text = label.ifBlank { "응답 받아오는 중…" }
+            activeReasons[key] = text
+            maybeRequestNotificationPermission()
+            KeepAliveService.start(this@MainActivity, text)
+        }
+
+        @JavascriptInterface
+        fun release(reason: String) {
+            val key = reason.ifBlank { "default" }
+            activeReasons.remove(key)
+            val remaining = activeReasons.values.firstOrNull()
+            if (remaining != null) {
+                KeepAliveService.start(this@MainActivity, remaining)
+            } else {
+                KeepAliveService.stop(this@MainActivity)
+            }
+        }
+
+        private fun maybeRequestNotificationPermission() {
+            if (askedNotificationPermission || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+            askedNotificationPermission = true
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                runOnUiThread {
+                    try {
+                        ActivityCompat.requestPermissions(
+                            this@MainActivity,
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            9101
+                        )
+                    } catch (_: Exception) {}
+                }
+            }
+        }
     }
 
     /** Sends an update event to src/ts/update/androidUpdate.ts. */
@@ -326,6 +388,201 @@ class MainActivity : TauriActivity() {
             val session = sessions.remove(id) ?: return
             try { session.stream.close() } catch (_: Exception) {}
             session.temp.delete()
+        }
+
+        private fun insideData(path: String): File? {
+            if (path.isEmpty()) return null
+            val file = File(path).canonicalFile
+            return if (file.path.startsWith(dataRoot.path + File.separator)) file else null
+        }
+    }
+
+    /**
+     * Downloads missing Risu account assets straight to AppData/assets in parallel native threads
+     * (window.MINIRisuAssetSync), bypassing WebView memory, Base64 conversion, and CORS limits.
+     */
+    inner class AssetSync {
+        private val dataRoot: File by lazy { File(applicationInfo.dataDir).canonicalFile }
+        private val running = AtomicBoolean(false)
+        private val cancelled = AtomicBoolean(false)
+        private val totalCount = AtomicInteger(0)
+        private val downloadedCount = AtomicInteger(0)
+        private val skippedCount = AtomicInteger(0)
+        private val failedCount = AtomicInteger(0)
+        private val failedKeys = ConcurrentLinkedQueue<String>()
+        private val coordinator = Executors.newSingleThreadExecutor()
+
+        @JavascriptInterface
+        fun start(baseDir: String, hubUrl: String, authToken: String, keysJson: String): Boolean {
+            if (!running.compareAndSet(false, true)) return false
+            val rootDir = insideDataDir(baseDir)
+            if (rootDir == null) {
+                running.set(false)
+                return false
+            }
+            val keys = try {
+                val arr = org.json.JSONArray(keysJson)
+                List(arr.length()) { arr.optString(it, "") }.filter { it.startsWith("assets/") && !it.contains("..") }
+            } catch (_: Exception) {
+                running.set(false)
+                return false
+            }
+
+            cancelled.set(false)
+            totalCount.set(keys.size)
+            downloadedCount.set(0)
+            skippedCount.set(0)
+            failedCount.set(0)
+            failedKeys.clear()
+
+            if (keys.isEmpty()) {
+                running.set(false)
+                return true
+            }
+
+            val cleanHub = hubUrl.trimEnd('/')
+            keepAlive.acquire("asset-sync", "에셋 내려받는 중… (0/${keys.size})")
+
+            coordinator.execute {
+                val pool = Executors.newFixedThreadPool(8)
+                try {
+                    val queue = ConcurrentLinkedQueue(keys)
+                    val workers = List(8) {
+                        pool.submit {
+                            while (!cancelled.get()) {
+                                val key = queue.poll() ?: break
+                                processOne(rootDir, cleanHub, authToken, key)
+                            }
+                        }
+                    }
+                    for (w in workers) {
+                        try { w.get() } catch (_: Exception) {}
+                    }
+                } finally {
+                    pool.shutdownNow()
+                    keepAlive.release("asset-sync")
+                    running.set(false)
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun cancel() {
+            cancelled.set(true)
+        }
+
+        @JavascriptInterface
+        fun status(): String {
+            val failedArr = org.json.JSONArray()
+            for (k in failedKeys) failedArr.put(k)
+            return org.json.JSONObject()
+                .put("running", running.get())
+                .put("cancelled", cancelled.get())
+                .put("total", totalCount.get())
+                .put("downloaded", downloadedCount.get())
+                .put("skipped", skippedCount.get())
+                .put("failed", failedCount.get())
+                .put("failedKeys", failedArr)
+                .toString()
+        }
+
+        private fun processOne(rootDir: File, hubUrl: String, authToken: String, key: String) {
+            val target = insideData(File(rootDir, key).path)
+            if (target == null) {
+                recordFailure(key)
+                return
+            }
+            if (target.exists() && target.length() > 0L) {
+                skippedCount.incrementAndGet()
+                return
+            }
+            target.parentFile?.mkdirs()
+
+            val primaryUrl = "$hubUrl/rs/$key"
+            var ok = downloadWithRetry(primaryUrl, emptyMap(), target)
+            if (!ok && !cancelled.get() && authToken.isNotBlank()) {
+                val hexKey = key.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
+                val fallbackUrl = "$hubUrl/api/account/read/$hexKey"
+                val headers = mapOf(
+                    "x-risu-auth" to authToken,
+                    "x-risu-key" to key,
+                    "x-risu-save-date" to "0"
+                )
+                ok = downloadWithRetry(fallbackUrl, headers, target)
+            }
+
+            if (ok) {
+                downloadedCount.incrementAndGet()
+            } else if (!cancelled.get()) {
+                recordFailure(key)
+            }
+        }
+
+        private fun downloadWithRetry(urlStr: String, headers: Map<String, String>, target: File): Boolean {
+            for (attempt in 0..1) {
+                if (cancelled.get()) return false
+                if (downloadOnce(urlStr, headers, target)) return true
+                if (attempt == 0 && !cancelled.get()) {
+                    try { Thread.sleep(800) } catch (_: InterruptedException) { return false }
+                }
+            }
+            return false
+        }
+
+        private fun downloadOnce(urlStr: String, headers: Map<String, String>, target: File): Boolean {
+            val temp = File(target.parentFile, ".${target.name}.${UUID.randomUUID()}.part")
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    instanceFollowRedirects = true
+                    for ((k, v) in headers) setRequestProperty(k, v)
+                }
+                val code = conn.responseCode
+                if (code != HttpURLConnection.HTTP_OK) {
+                    return false
+                }
+                var written = 0L
+                conn.inputStream.use { input ->
+                    temp.outputStream().buffered(65536).use { output ->
+                        val buf = ByteArray(65536)
+                        while (!cancelled.get()) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            written += n
+                        }
+                    }
+                }
+                if (cancelled.get() || written <= 0L) {
+                    temp.delete()
+                    return false
+                }
+                if (!temp.renameTo(target)) {
+                    temp.delete()
+                    return false
+                }
+                true
+            } catch (_: Exception) {
+                temp.delete()
+                false
+            } finally {
+                try { conn?.disconnect() } catch (_: Exception) {}
+            }
+        }
+
+        private fun recordFailure(key: String) {
+            failedCount.incrementAndGet()
+            failedKeys.add(key)
+        }
+
+        private fun insideDataDir(path: String): File? {
+            if (path.isEmpty()) return null
+            val dir = File(path).canonicalFile
+            return if (dir.path == dataRoot.path || dir.path.startsWith(dataRoot.path + File.separator)) dir else null
         }
 
         private fun insideData(path: String): File? {

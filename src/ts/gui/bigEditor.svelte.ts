@@ -30,6 +30,10 @@ export function saveBigEditorSettings() {
 
 function isEditableBox(el: Element | null): el is EditableBox {
     if (!el) return false
+    // MINIRisu: never cover the chat input box (or auto-translate input) with the expand button
+    if (el.classList.contains('text-input-area') || el.id === 'messageInputTranslate' || el.hasAttribute('data-minirisu-no-big-editor')) {
+        return false
+    }
     if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled
     return el instanceof HTMLElement && el.isContentEditable && el.getAttribute('role') === 'textbox'
 }

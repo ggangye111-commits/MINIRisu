@@ -11,7 +11,8 @@
     import { DBState } from 'src/ts/stores.svelte';
     import { getCharImage } from "../../ts/characters";
     import { chatProcessStage, doingChat, sendChat } from "../../ts/process/index.svelte";
-    import { chatKey, runForChat, viewedTarget } from "../../ts/process/chatTarget";
+    import { chatKey, hasAnyGenerating, isGenerating, runForChat, viewedTarget, type ChatTarget } from "../../ts/process/chatTarget";
+    import { cancelQueuedChatSend, chatQueueState, clearChatQueueNotice, enqueueChatSend, notifyChatGenerationFinished, setChatQueueRunner } from "../../ts/process/chatQueue.svelte";
     import { sleep } from "../../ts/util";
     import { language } from "../../lang";
     import { isExpTranslator, translate } from "../../ts/translator/translator";
@@ -314,22 +315,45 @@
         }
     }
 
-    // MINIRisu: one stop button per chat room, since several chats can be writing replies at once.
+    // MINIRisu: one stop button per chat room, and a sequential send queue so bot B waits
+    // until bot A finishes cleanly (and holds back if bot A errors/aborts).
     const abortControllers = new Map<string, AbortController>()
 
-    async function sendChatMain(continued:boolean = false) {
-        // The chat this reply is for; Jeongmin may open another chat before it finishes.
-        const target = viewedTarget()
+    let viewedChatKey = $derived.by(() => {
+        const idx = $selectedCharID
+        if (idx < 0) return ''
+        const char = DBState.db.characters?.[idx]
+        return chatKey({ charIndex: idx, chatIndex: char?.chatPage ?? 0 })
+    })
+    let viewedQueuePos = $derived.by(() => {
+        if (!viewedChatKey) return 0
+        const pos = chatQueueState.items.findIndex((item) => item.key === viewedChatKey)
+        return pos === -1 ? 0 : pos + 1
+    })
+
+    $effect(() => {
+        setChatQueueRunner((item) => {
+            void runSendForTarget(item.target, item.continued)
+        })
+        return () => setChatQueueRunner(null)
+    })
+
+    async function runSendForTarget(target: ChatTarget, continued: boolean = false) {
         const key = chatKey(target)
         const chat = () => DBState.db.characters[target.charIndex]?.chats?.[target.chatIndex]
-        let previousLength = chat().message.length
-        messageInput = ''
+        const currentChat = chat()
+        if (!currentChat) {
+            notifyChatGenerationFinished(false, false)
+            return
+        }
+        let previousLength = currentChat.message.length
         const controller = new AbortController()
         abortControllers.set(key, controller)
+        let succeeded = false
         try {
-            await sendChat(-1, {
-                signal:controller.signal,
-                continue:continued,
+            succeeded = await sendChat(-1, {
+                signal: controller.signal,
+                continue: continued,
                 target
             })
             // Rerolls belong to the chat on screen; only keep them if this reply was for it.
@@ -339,16 +363,29 @@
                 rerollid = rerolls.length - 1
             }
         } catch (error) {
+            succeeded = false
             console.error(error)
             alertError(error)
         } finally {
             if(abortControllers.get(key) === controller) abortControllers.delete(key)
+            notifyChatGenerationFinished(succeeded, controller.signal.aborted)
         }
         lastCharId = target.charIndex
         if(DBState.db.playMessage){
             const audio = new Audio(sendSound);
             audio.play().catch(() => {});
         }
+    }
+
+    async function sendChatMain(continued:boolean = false) {
+        // The chat this reply is for; Jeongmin may open another chat before it finishes.
+        const target = viewedTarget()
+        messageInput = ''
+        if (hasAnyGenerating() && !isGenerating(target)) {
+            enqueueChatSend(target, continued)
+            return
+        }
+        await runSendForTarget(target, continued)
     }
 
     function abortChat(){
@@ -917,6 +954,25 @@
                     </div>
                 {/if}
             </div>
+            {#if viewedQueuePos > 0}
+                <div class="mx-4 mt-2 px-3 py-2 rounded-md border border-darkborderc bg-darkbg text-textcolor text-xs flex items-center justify-between gap-2">
+                    <span>앞선 응답이 끝나면 자동 전송해요 (대기 {viewedQueuePos}번)</span>
+                    <button
+                        type="button"
+                        class="px-2 py-0.5 rounded border border-darkborderc hover:border-textcolor text-textcolor2 hover:text-textcolor shrink-0"
+                        onclick={() => cancelQueuedChatSend(viewedChatKey)}
+                    >대기 취소</button>
+                </div>
+            {:else if chatQueueState.holdNotice}
+                <div class="mx-4 mt-2 px-3 py-2 rounded-md border border-amber-500/40 bg-darkbg text-textcolor text-xs flex items-center justify-between gap-2">
+                    <span>{chatQueueState.holdNotice}</span>
+                    <button
+                        type="button"
+                        class="px-2 py-0.5 rounded border border-darkborderc hover:border-textcolor text-textcolor2 hover:text-textcolor shrink-0"
+                        onclick={clearChatQueueNotice}
+                    >닫기</button>
+                </div>
+            {/if}
             {#if DBState.db.useAutoTranslateInput && DBState.db.characters[$selectedCharID]?.chaId !== '§playground'}
                 <div class="flex items-center mt-2 mb-2">
                     <label for='messageInputTranslate' class="text-textcolor ml-4">

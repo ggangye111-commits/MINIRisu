@@ -20,6 +20,7 @@ import { requestClaude } from './anthropic';
 import { requestGoogleCloudVertex } from './google';
 import { requestOpenAI, requestOpenAILegacyInstruct, requestOpenAIResponseAPI } from "./openAI/requests";
 import { applyAdditionalParameters, applyParameters, getAdditionalParameters, type ModelModeExtended } from './shared';
+import { outsideChatForSignal } from '../chatTarget';
 
 export type ToolCall = {
     name: string;
@@ -880,7 +881,9 @@ async function requestPlugin(arg:RequestDataArgumentExtended):Promise<requestDat
             }
         }
     
-        const d = v2Function ? (await v2Function(applyParameters({
+        // MINIRisu: release the chatTarget lock while a plugin provider (e.g. Provider Manager)
+        // waits on the network, so screen rendering and other bots do not stall behind it.
+        const d = await outsideChatForSignal(arg.abortSignal, () => v2Function ? v2Function(applyParameters({
             prompt_chat: formated,
             mode: arg.mode,
             bias: [],
@@ -889,14 +892,14 @@ async function requestPlugin(arg:RequestDataArgumentExtended):Promise<requestDat
             'frequency_penalty','min_p','presence_penalty','repetition_penalty','top_k','top_p','temperature'
         ], {}, arg.mode, {
             modelId: arg.aiModel
-        }) as any, arg.abortSignal)) : await pluginProcess({
+        }) as any, arg.abortSignal) : pluginProcess({
             bias: bias,
             prompt_chat: formated,
             temperature: (db.temperature / 100),
             max_tokens: maxTokens,
             presence_penalty: (db.PresensePenalty / 100),
             frequency_penalty: (db.frequencyPenalty / 100)
-        })
+        }))
     
         if(!d){
             return {

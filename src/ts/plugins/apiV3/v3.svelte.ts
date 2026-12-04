@@ -21,6 +21,7 @@ import { hasher, risuChatParser, type CbsConditions } from "src/ts/parser/parser
 import localforage from "localforage";
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "src/ts/model/types";
 import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
+import { workingCharIndex, workingChatIndex } from "src/ts/process/chatTarget";
 import { processScriptFull } from "src/ts/process/scripts";
 import { getModelInfo } from "src/ts/model/modellist";
 import type { ModelModeExtended } from "src/ts/process/request/shared";
@@ -1022,12 +1023,14 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
         }),
         getCurrentCharacterIndex: () => {
-            return get(selectedCharID)
+            return workingCharIndex()
         },
         getCurrentChatIndex: () => {
-            const db = DBState.db
-            const charId = get(selectedCharID)
-            return db.characters[charId].chatPage
+            const charId = workingCharIndex()
+            if (charId < 0 || !DBState.db.characters?.[charId]) {
+                return -1
+            }
+            return workingChatIndex()
         },
         getCurrentLorebookEntries: () => {
             const charId = get(selectedCharID)

@@ -23,7 +23,9 @@ export default defineConfig(({command, mode}) => {
       tailwindcss(),
       wasm(),
       command === 'build' ? strip({
-        include: '**/*.(mjs|js|svelte|ts)'
+        include: '**/*.(mjs|js|svelte|ts)',
+        // MINIRisu: keep console.warn and console.error so the developer window records failure reasons
+        functions: ['console.log', 'console.debug', 'console.info', 'assert.*']
       }) : null
     ],
 

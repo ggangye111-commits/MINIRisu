@@ -1,13 +1,14 @@
 <script lang="ts">
     // Settings → MINIRisu: the tools and options that exist only in this app.
-    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon } from "@lucide/svelte";
+    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon, ImageDownIcon } from "@lucide/svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { chatNavigatorSettings as nav, chatNavigatorMove as navMove, DOT_COLORS, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
     import { settingsOpen } from "src/ts/stores.svelte";
     import { bigEditorSettings, saveBigEditorSettings } from "src/ts/gui/bigEditor.svelte";
-    import { isTauriMobile } from "src/ts/platform";
+    import { isTauri, isTauriMobile } from "src/ts/platform";
     import { checkAndroidUpdate } from "src/ts/update/androidUpdate";
     import { devLogState } from "src/ts/devlog.svelte";
+    import { assetSyncState, cancelAccountAssetSync, startAccountAssetSync } from "src/ts/android/accountAssetSync.svelte";
 
     let errorCount = $derived(devLogState.entries.filter(e => e.level === 'error').length)
 </script>
@@ -25,6 +26,38 @@
     <button class="mr-tool" onclick={() => { minirisuPanels.devConsole = true }}>
         <BugIcon size={20} /><span><b>개발자 창</b><small>오류·멈춤 기록, 지난번에 꺼진 이유{errorCount ? ` · 오류 ${errorCount}개` : ''}</small></span>
     </button>
+    {#if isTauri}
+        <button class="mr-tool" disabled={assetSyncState.scanning || assetSyncState.running} onclick={() => startAccountAssetSync(false)}>
+            <ImageDownIcon size={20} /><span><b>빠진 에셋 채우기 (웹리스 계정)</b><small>부분 백업 후 깨진 봇·모듈 에셋을 서버에서 바로 내려받아요</small></span>
+        </button>
+        {#if assetSyncState.scanning || assetSyncState.running || assetSyncState.message || assetSyncState.error}
+            <div class="mr-sync-box">
+                {#if assetSyncState.totalReferenced > 0}
+                    <div class="text-xs text-textcolor2">
+                        전체 참조 {assetSyncState.totalReferenced.toLocaleString()}장 · 이미 있음 {assetSyncState.alreadyLocal.toLocaleString()}장
+                    </div>
+                {/if}
+                {#if assetSyncState.totalToFetch > 0}
+                    {@const done = assetSyncState.downloaded + assetSyncState.skipped + assetSyncState.failed}
+                    {@const pct = Math.min(100, Math.round((done / assetSyncState.totalToFetch) * 100))}
+                    <div class="mr-bar"><div class="mr-bar-fill" style="width: {pct}%"></div></div>
+                {/if}
+                {#if assetSyncState.message}
+                    <div class="text-xs">{assetSyncState.message}</div>
+                {/if}
+                {#if assetSyncState.error}
+                    <div class="text-xs text-red-400">{assetSyncState.error}</div>
+                {/if}
+                <div class="flex gap-2 mt-1">
+                    {#if assetSyncState.running}
+                        <button class="mr-plain text-xs" onclick={cancelAccountAssetSync}>중단</button>
+                    {:else if assetSyncState.failed > 0}
+                        <button class="mr-plain text-xs" onclick={() => startAccountAssetSync(true)}>실패한 {assetSyncState.failed.toLocaleString()}장 다시 받기</button>
+                    {/if}
+                </div>
+            </div>
+        {/if}
+    {/if}
     {#if isTauriMobile}
         <button class="mr-tool" onclick={() => checkAndroidUpdate(true)}>
             <DownloadCloudIcon size={20} /><span><b>앱 업데이트 확인</b><small>새 버전이 있으면 받아서 설치해요</small></span>
@@ -80,4 +113,11 @@
     .mr-step { min-width: 36px; padding: 6px 0; border-radius: 10px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
     .mr-on { background: var(--risu-theme-selected); }
     .mr-tool small { color: var(--risu-theme-textcolor2); font-size: 12px; }
+    .mr-tool:disabled { opacity: 0.6; }
+    .mr-sync-box {
+        display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px;
+        background: var(--risu-theme-darkbg); border: 1px solid var(--risu-theme-darkborderc);
+    }
+    .mr-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--risu-theme-darkborderc); overflow: hidden; }
+    .mr-bar-fill { height: 100%; background: var(--risu-theme-selected); transition: width 0.2s ease; }
 </style>

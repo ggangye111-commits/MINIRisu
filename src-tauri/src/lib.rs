@@ -24,6 +24,17 @@ use futures::future::{AbortHandle, Abortable};
 use tauri::{Listener, Manager};
 use tauri::{AppHandle, Emitter};
 
+// Shared HTTP client with TCP keep-alive for native_request / streamed_fetch
+static SHARED_HTTP_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .tcp_keepalive(Duration::from_secs(30))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+});
+
+// Retry transient connect/DNS errors (e.g. brief Android background transition) before any body is sent
+const CONNECT_RETRY_DELAYS_MS: [u64; 2] = [1000, 2000];
+
 #[tauri::command]
 async fn native_request(url: String, body: String, header: String, method: String) -> String {
     let headers_json: Value = match serde_json::from_str(&header) {
@@ -49,25 +60,31 @@ async fn native_request(url: String, body: String, header: String, method: Strin
         return format!(r#"{{"success":false,"body":"Invalid header JSON"}}"#);
     }
 
-    let client = reqwest::Client::new();
-    let response: Result<reqwest::Response, reqwest::Error>;
-
-    if method == "POST" {
-        response = client
-            .post(&url)
-            .headers(headers)
-            .timeout(Duration::from_secs(120))
-            .body(body)
-            .send()
-            .await;
-    } else {
-        response = client
-            .get(&url)
-            .headers(headers)
-            .timeout(Duration::from_secs(120))
-            .send()
-            .await;
-    }
+    let client = &*SHARED_HTTP_CLIENT;
+    let mut attempt = 0usize;
+    let response: Result<reqwest::Response, reqwest::Error> = loop {
+        let req = if method == "POST" {
+            client
+                .post(&url)
+                .headers(headers.clone())
+                .timeout(Duration::from_secs(120))
+                .body(body.clone())
+        } else {
+            client
+                .get(&url)
+                .headers(headers.clone())
+                .timeout(Duration::from_secs(120))
+        };
+        match req.send().await {
+            Ok(resp) => break Ok(resp),
+            Err(e) if e.is_connect() && attempt < CONNECT_RETRY_DELAYS_MS.len() => {
+                let delay = CONNECT_RETRY_DELAYS_MS[attempt];
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+            Err(e) => break Err(e),
+        }
+    };
 
     match response {
         Ok(resp) => {
@@ -297,54 +314,45 @@ async fn streamed_fetch_inner(
         return format!(r#"{{"success":false,"body":"Invalid header JSON"}}"#);
     }
 
-    let client = reqwest::Client::new();
-    let builder: reqwest::RequestBuilder;
-    if method == "POST" {
-
-        let body_decoded = general_purpose::STANDARD.decode(body.as_bytes()).unwrap();
-
-        builder = client
-        .post(&url)
-        .headers(headers)
-        .body(body_decoded)
-    }
-    else if method == "GET" {
-        builder = client
-        .get(&url)
-        .headers(headers);
-    }
-    else if method == "PUT" {
-
-        let body_decoded = general_purpose::STANDARD.decode(body.as_bytes()).unwrap();
-
-        builder = client
-        .put(&url)
-        .headers(headers)
-        .body(body_decoded)
-    }
-    else if method == "DELETE" {
-
-        let body_decoded = general_purpose::STANDARD.decode(body.as_bytes()).unwrap();
-
-        builder = client
-        .delete(&url)
-        .headers(headers)
-        .body(body_decoded)
-    }
-    else {
-        return streamed_fetch_failure("Invalid method");
-    }
+    let client = &*SHARED_HTTP_CLIENT;
+    let body_decoded = match method.as_str() {
+        "POST" | "PUT" | "DELETE" => Some(general_purpose::STANDARD.decode(body.as_bytes()).unwrap()),
+        "GET" => None,
+        _ => return streamed_fetch_failure("Invalid method"),
+    };
 
     // Local Network Timeout is a total limit, as on the Node server. Otherwise only
     // give up when no data arrives for a while, so long generations are not cut off.
-    let (builder, idle_timeout) = match timeout_secs {
-        Some(secs) => (builder.timeout(Duration::from_secs(secs)), None),
-        None => (builder, Some(Duration::from_secs(STREAMED_FETCH_IDLE_TIMEOUT_SECS))),
+    let idle_timeout = match timeout_secs {
+        Some(_) => None,
+        None => Some(Duration::from_secs(STREAMED_FETCH_IDLE_TIMEOUT_SECS)),
     };
 
-    let response = match with_idle_timeout(idle_timeout, builder.send()).await {
-        Ok(response) => response,
-        Err(e) => return e,
+    let mut connect_attempt = 0usize;
+    let response = loop {
+        let mut builder = match method.as_str() {
+            "POST" => client.post(&url).headers(headers.clone()).body(body_decoded.clone().unwrap()),
+            "GET" => client.get(&url).headers(headers.clone()),
+            "PUT" => client.put(&url).headers(headers.clone()).body(body_decoded.clone().unwrap()),
+            "DELETE" => client.delete(&url).headers(headers.clone()).body(body_decoded.clone().unwrap()),
+            _ => return streamed_fetch_failure("Invalid method"),
+        };
+        if let Some(secs) = timeout_secs {
+            builder = builder.timeout(Duration::from_secs(secs));
+        }
+        let sent = match with_idle_timeout(idle_timeout, builder.send()).await {
+            Ok(res) => res,
+            Err(e) => return e,
+        };
+        match sent {
+            Ok(resp) => break Ok(resp),
+            Err(e) if e.is_connect() && connect_attempt < CONNECT_RETRY_DELAYS_MS.len() => {
+                let delay = CONNECT_RETRY_DELAYS_MS[connect_attempt];
+                connect_attempt += 1;
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+            Err(e) => break Err(e),
+        }
     };
 
     match response {

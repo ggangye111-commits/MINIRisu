@@ -9,6 +9,7 @@ import { loadData } from "./ts/bootstrap";
 import { initHotkey } from "./ts/hotkey";
 import { installAndroidBackHandler } from "./ts/gui/androidBack";
 import { installNativeDownloads } from "./ts/android/nativeFiles";
+import { installKeepAlive } from "./ts/android/keepAlive";
 import { installSystemBarSync } from "./ts/android/systemBars";
 import { installBigEditorButton } from "./ts/gui/bigEditor.svelte";
 import { preLoadCheck } from "./preload";
@@ -30,6 +31,7 @@ loadData()
 initHotkey()
 installAndroidBackHandler()
 installNativeDownloads()
+installKeepAlive()
 installSystemBarSync()
 installBigEditorButton()
 installSaveOnHide()

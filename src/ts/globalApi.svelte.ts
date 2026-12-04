@@ -1241,7 +1241,18 @@ export function getUncleanablesSync(db: Database, uptype: 'basename' | 'pure' = 
             if (typeof item === 'object' && 'imgFile' in item) {
                 addUncleanable(item.imgFile);
             }
+            if (typeof item === 'object' && 'img' in item && typeof item.img === 'string') {
+                addUncleanable(item.img);
+            }
         })
+    }
+
+    if (db.botPresets) {
+        for (const preset of db.botPresets) {
+            if (preset?.image) {
+                addUncleanable(preset.image);
+            }
+        }
     }
     return Array.from(uncleanable);
 }

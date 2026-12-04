@@ -64,17 +64,24 @@ Maven Central sometimes answers 429; just retry.
   (`<bot>.__am__.chat.<uuid>`, repo ggangye111-commits/asset-maid-mini). `exportCharacterCard` leaves them out of
   exports and shares unless `keepChatIllustrations` (bot manager backups, which also carry the chats).
   If Asset Maid changes that naming, change this file too.
-- Several chats at once: `src/ts/process/chatTarget.ts`. A reply claims its chat room with a re-entrant lock;
-  while held, `getCurrentCharacter/getCurrentChat`, chat variables and `workingCharIndex()` (used instead of
-  `get(selectedCharID)` in chat logic) mean the reply's chat. Network waits (globalFetch/fetchNative via the
-  reply's AbortSignal, stream reads, hypa/supa memory) release it so other chats can reply. Screen code uses
-  `withViewedChat` (sync) or `runForViewedChat` (async: ParseMarkdown, message buttons/forms, send-time input
-  triggers). `doingChat` now means "the chat on screen is busy". A busy bot cannot change its chat room
-  (`changeChatTo`). New chat logic must not read `get(selectedCharID)` directly; UI code must not rely on
-  `getCurrentCharacter()` meaning the screen while a reply may hold the lock. Known gap: plugins that keep
-  working after a reply ends (e.g. image generation) and then ask for "the current character" get the screen's.
+- Several chats at once & sequential send queue: `src/ts/process/chatTarget.ts`, `src/ts/process/chatQueue.svelte.ts`.
+  A reply claims its chat room with a re-entrant lock; while held, `getCurrentCharacter/getCurrentChat`,
+  `getCurrentCharacterIndex/getCurrentChatIndex` (v3 plugin API), chat variables and `workingCharIndex()`
+  mean the reply's chat. Network waits (including custom plugin providers in `request.ts`, globalFetch/fetchNative,
+  stream reads, hypa/supa memory) release the lock so screen rendering (`ParseMarkdown`) and other chats stay
+  responsive. Sending in bot B while bot A is replying places the message in bot B's chat and queues the model
+  call; it starts automatically right after bot A finishes cleanly (after output hooks), and holds back on error/abort.
+- Background keep-alive: `KeepAliveService.kt` + `MainActivity.KeepAlive` (`window.MINIRisuKeepAlive`) +
+  `src/ts/android/keepAlive.ts`. Runs a silent `dataSync` foreground service with partial WakeLock only while a
+  reply or asset sync is active, plus TCP keep-alive & connect-error retry in `src-tauri/src/lib.rs`, so Android
+  does not cut DNS/sockets on brief background switches.
+- Direct web-account asset fill: `MainActivity.AssetSync` (`window.MINIRisuAssetSync`) +
+  `src/ts/android/accountAssetSync.svelte.ts` (Settings → MINIRisu → 빠진 에셋 채우기). Scans DB-referenced
+  `assets/*` against local `AppData/assets`, downloads missing files in 8 native parallel threads straight to disk
+  (`/rs/...` with `/api/account/read/...` auth fallback, `.part` temp + rename, resumable).
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
+  `vite.config.ts` keeps `console.warn`/`console.error` in production builds so `devlog.svelte.ts` captures them.
 
 ## Patched Tauri (important)
 `src-tauri/vendor/tauri` is Tauri 2.13.0 with a deadlock fix (Android launch freeze, upstream

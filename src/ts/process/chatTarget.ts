@@ -139,6 +139,16 @@ export function isGenerating(target: ChatTarget): boolean {
     return generating.has(chatKey(target))
 }
 
+/** Whether any chat room is currently writing a reply. */
+export function hasAnyGenerating(): boolean {
+    return generating.size > 0
+}
+
+/** Number of chat rooms currently writing a reply. */
+export function activeGeneratingCount(): number {
+    return generating.size
+}
+
 /** Is any chat room of this character writing a reply? (Its chat room must not change meanwhile.) */
 export function isCharacterGenerating(charIndex: number): boolean {
     const chaId = DBState.db.characters?.[charIndex]?.chaId ?? charIndex
