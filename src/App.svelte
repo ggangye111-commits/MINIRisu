@@ -34,6 +34,8 @@
     import EasyPanel from './lib/Others/ProTools/EasyPanel.svelte';
     import { createKeepAliveAudio } from './ts/keepAliveAudio';
     import PopupEditor from './lib/Others/PopupEditor.svelte';
+    import BigTextEditor from './lib/Others/BigTextEditor.svelte';
+    import { bigEditor, closeBigEditor } from './ts/gui/bigEditor.svelte';
     import LoadoutModal from './lib/Others/LoadoutModal.svelte';
     import OnboardingModal from './lib/Others/OnboardingModal.svelte';
     import IrisModal from './lib/Others/IrisModal.svelte';
@@ -319,6 +321,10 @@
     {#if popUpEditorStore.open}
         <PopupEditor />
         <BackLayer onback={() => {popUpEditorStore.open = false}} />
+    {/if}
+    {#if bigEditor.open}
+        <BigTextEditor />
+        <BackLayer onback={closeBigEditor} />
     {/if}
     {#if loadoutModalStore.open}
         <LoadoutModal />

@@ -1,3 +1,4 @@
+import { hasNativeDownloads, saveToDownloads } from './android/nativeFiles';
 import {
     writeFile,
     BaseDirectory,
@@ -81,7 +82,12 @@ export async function downloadFile(name: string, dat: Uint8Array | ArrayBuffer |
         a.remove()
     }
 
-    if (isTauri) {
+    if (hasNativeDownloads()) {
+        // MINIRisu Android: the Tauri Download folder is not the phone's Download folder,
+        // so save through the app's own bridge into the public one.
+        await saveToDownloads(name, data)
+    }
+    else if (isTauri) {
         await writeFile(name, data, { baseDir: BaseDirectory.Download })
     }
     else {

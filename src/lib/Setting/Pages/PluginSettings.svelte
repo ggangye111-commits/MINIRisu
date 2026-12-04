@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { PlusIcon, TrashIcon, LinkIcon, CodeXmlIcon, PowerIcon, PowerOffIcon } from "@lucide/svelte";
+    import { PlusIcon, TrashIcon, LinkIcon, CodeXmlIcon, PowerIcon, PowerOffIcon, DownloadIcon, ArchiveIcon, ArchiveRestoreIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { alertConfirm, alertMd, alertSelect } from "src/ts/alert";
+    import { alertConfirm, alertError, alertMd, alertSelect } from "src/ts/alert";
     import { TriangleAlert } from '@lucide/svelte';
 
     import { DBState, hotReloading } from "src/ts/stores.svelte";
@@ -13,6 +13,7 @@
     import CheckInput from "src/lib/UI/GUI/CheckInput.svelte";
     import TextAreaInput from "src/lib/UI/GUI/TextAreaInput.svelte";
     import { hotReloadPluginFiles } from "src/ts/plugins/apiV3/developMode";
+    import { backupAllPlugins, exportPlugin, restorePluginBackup } from "src/ts/plugins/pluginBackup";
 
     let showParams = $state([])
 </script>
@@ -108,6 +109,18 @@
                 {:else}
                     <PowerOffIcon />
                 {/if}
+            </button>
+
+            <button
+                class="textcolor2 hover:gray-200 cursor-pointer"
+                title={language.pluginExport}
+                aria-label={language.pluginExport}
+                onclick={(e) => {
+                    e.stopPropagation()
+                    exportPlugin(plugin).catch(alertError)
+                }}
+            >
+                <DownloadIcon />
             </button>
 
             <!--Also, remove button.-->
@@ -249,6 +262,24 @@
         class="hover:text-textcolor cursor-pointer"
     >
         <PlusIcon />
+    </button>
+
+    <button
+        onclick={() => { backupAllPlugins().catch(alertError) }}
+        class="hover:text-textcolor cursor-pointer"
+        title={language.pluginBackupAll}
+        aria-label={language.pluginBackupAll}
+    >
+        <ArchiveIcon />
+    </button>
+
+    <button
+        onclick={() => { restorePluginBackup().catch(alertError) }}
+        class="hover:text-textcolor cursor-pointer"
+        title={language.pluginRestoreBackup}
+        aria-label={language.pluginRestoreBackup}
+    >
+        <ArchiveRestoreIcon />
     </button>
 
     <button

@@ -1,4 +1,6 @@
+import { hasNativeDownloads, installDownloadInterceptor, saveToDownloads } from '../../android/nativeFiles';
 type MsgType =
+    | 'MINIRISU_DOWNLOAD'
     | 'CALL_ROOT'
     | 'CALL_INSTANCE'
     | 'INVOKE_CALLBACK'
@@ -17,6 +19,8 @@ interface RpcMessage {
     result?: any;
     error?: string;
     abortId?: string;
+    name?: string;
+    blob?: Blob;
 }
 
 interface RemoteRef {
@@ -838,6 +842,15 @@ export class SandboxHost {
                 return;
             }
 
+            if (data.type === 'MINIRISU_DOWNLOAD') {
+                // A plugin clicked <a download> (see guestDownloadScript below). The WebView would drop it.
+                if (data.blob instanceof Blob && hasNativeDownloads()) {
+                    const fileName = typeof data.name === 'string' && data.name ? data.name : 'download';
+                    saveToDownloads(fileName, data.blob).catch(error => console.error('[MINIRisu] plugin download failed:', fileName, error));
+                }
+                return;
+            }
+
             if (data.type === 'ABORT_SIGNAL') {
                 const controller = this.abortControllers.get(data.abortId!);
                 if (controller) {
@@ -921,6 +934,11 @@ export class SandboxHost {
         this.messageHandlerRef = messageHandler;
         window.addEventListener('message', this.messageHandlerRef);
 
+        // MINIRisu Android: the WebView drops <a download>, so the plugin frame passes the file up instead.
+        const guestDownloadScript = hasNativeDownloads()
+            ? `(${installDownloadInterceptor.toString()})(window, (name, blob) => window.parent.postMessage({ type: 'MINIRISU_DOWNLOAD', name, blob }, '*'));`
+            : '';
+
 
         const html = `
       <!DOCTYPE html>
@@ -937,6 +955,7 @@ export class SandboxHost {
         </style>
         <script nonce="${this.nonce}">
             document.querySelector('meta#csp-meta')?.remove();
+            ${guestDownloadScript}
             (async () => {
                 ${GUEST_BRIDGE_SCRIPT}
                     

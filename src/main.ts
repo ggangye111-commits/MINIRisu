@@ -7,6 +7,9 @@ import App from "./App.svelte";
 import { loadData } from "./ts/bootstrap";
 import { initHotkey } from "./ts/hotkey";
 import { installAndroidBackHandler } from "./ts/gui/androidBack";
+import { installNativeDownloads } from "./ts/android/nativeFiles";
+import { installSystemBarSync } from "./ts/android/systemBars";
+import { installBigEditorButton } from "./ts/gui/bigEditor.svelte";
 import { preLoadCheck } from "./preload";
 import { mount } from "svelte";
 
@@ -22,6 +25,9 @@ let app = mount(App, {
 loadData()
 initHotkey()
 installAndroidBackHandler()
+installNativeDownloads()
+installSystemBarSync()
+installBigEditorButton()
 document.getElementById('preloading').remove()
 
 export default app;

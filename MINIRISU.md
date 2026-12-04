@@ -17,6 +17,9 @@ Read this before changing anything; the general RisuAI layout is in AGENTS.md.
   A stable version goes to the `stable` branch (`git push origin HEAD:stable`), not a tag.
 
 ## Releasing a new APK
+Jeongmin prefers several fixes per build (a build takes ~8 min): commit and push freely, but only bump the
+version (which triggers the release build) when she asks for a build.
+
 1. Bump `version` in `src-tauri/tauri.android.conf.json` (versionCode is derived from it).
 2. Write the user-facing notes (Korean) in `src-tauri/android-release-notes.md`.
 3. Commit and push to `main`. `.github/workflows/android-release.yml` builds, signs and publishes
@@ -37,6 +40,15 @@ Maven Central sometimes answers 429; just retry.
 - `src/ts/platform.ts`: `isTauriMobile` / `isTauriDesktop`. Desktop-only features
   (updater, deep links, single instance, fullscreen, relaunch) must stay behind them.
 - Back stack: `src/ts/gui/backNavigation.ts`, `BackLayer.svelte`, `src/ts/gui/androidBack.ts`.
+- Downloads: the WebView drops `<a download>` and blob: URLs. `MainActivity.Files` (JS `window.MINIRisuFiles`)
+  writes into the public Download folder via MediaStore in base64 pieces; `src/ts/android/nativeFiles.ts`
+  streams files to it, `downloadFile` uses it, and `installDownloadInterceptor` catches `<a download>` in the
+  main window and (stringified) in plugin frames, which post the Blob up as `MINIRISU_DOWNLOAD` (apiV3/factory.ts).
+- System bars: `src/ts/android/systemBars.ts` reads the color at the page's top/bottom edge and sends it to
+  `MainActivity.SystemBars` (`window.MINIRisuSystemBars`).
+- Big text editor: `src/ts/gui/bigEditor.svelte.ts` + `src/lib/Others/BigTextEditor.svelte`; any focused textarea
+  or contenteditable textbox gets an expand button (phones only); edits go back via input/change events.
+- Plugin backup: `src/ts/plugins/pluginBackup.ts` (Settings → Plugins: download one, back up all, restore).
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
 
