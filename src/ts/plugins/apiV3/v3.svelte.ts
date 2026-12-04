@@ -22,6 +22,7 @@ import localforage from "localforage";
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "src/ts/model/types";
 import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
 import { workingCharIndex, workingChatIndex } from "src/ts/process/chatTarget";
+import { hydrateAllLazyChats, hydrateCharacterChats, hydrateChat } from "src/ts/storage/lazyChats.svelte";
 import { processScriptFull } from "src/ts/process/scripts";
 import { getModelInfo } from "src/ts/model/modellist";
 import type { ModelModeExtended } from "src/ts/process/request/shared";
@@ -831,6 +832,9 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 return null;
             }
             const db = DBState.db
+            if (includeOnly === 'all' || includeOnly.includes('characters')) {
+                await hydrateAllLazyChats(db);
+            }
             let liteDB = {}
             for(const key of allowedDbKeys){
                 if(includeOnly !== 'all' && !includeOnly.includes(key)){
@@ -939,11 +943,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
             return await createInlayFromData(data, options?.name)
         },
-        getCharacterFromIndex: (index:number) => {
+        getCharacterFromIndex: async (index:number) => {
             const db = DBState.db
             const charIds = Object.keys(db.characters);
             const charId = charIds[index];
             if(charId){
+                await hydrateCharacterChats(db.characters[charId]);
                 return $state.snapshot(db.characters[charId]);
             }
             return null;
@@ -956,13 +961,14 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 DBState.db.characters[charId] = char
             }
         }),
-        getChatFromIndex: (characterIndex:number, chatIndex:number) => {
+        getChatFromIndex: async (characterIndex:number, chatIndex:number) => {
             const db = DBState.db
             const charIds = Object.keys(db.characters);
             const charId = charIds[characterIndex];
             if(charId){
                 const chats = db.characters[charId].chats;
                 if(chats && chats[chatIndex]){
+                    await hydrateChat(chats[chatIndex]);
                     return $state.snapshot(chats[chatIndex]);
                 }
             }

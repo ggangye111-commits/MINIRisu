@@ -7,6 +7,7 @@ import {
     readDir
 } from "@tauri-apps/plugin-fs"
 import { readAppData, writeAppData } from '../storage/appDataFs';
+import { hydrateChat, touchChatRoom } from '../storage/lazyChats.svelte';
 import { forageStorage, requiresFullEncoderReload } from "../globalApi.svelte"
 import { isTauri, isNodeServer } from "src/ts/platform"
 import { DBState } from "../stores.svelte"
@@ -627,6 +628,9 @@ export async function preLoadChat(characterIndex:number, chatIndex:number){
     if(!chat){
         return
     }
+
+    touchChatRoom(characterIndex, chatIndex)
+    await hydrateChat(chat)
 
     if(chat.message?.[0]?.data?.startsWith(coldStorageHeader)){
         //bring back from cold storage

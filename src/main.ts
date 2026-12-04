@@ -11,6 +11,7 @@ import { installAndroidBackHandler } from "./ts/gui/androidBack";
 import { installNativeDownloads } from "./ts/android/nativeFiles";
 import { installKeepAlive } from "./ts/android/keepAlive";
 import { installMemoryTrim } from "./ts/android/memoryTrim";
+import { installLazyChats } from "./ts/storage/lazyChats.svelte";
 import { installSystemBarSync } from "./ts/android/systemBars";
 import { installBigEditorButton } from "./ts/gui/bigEditor.svelte";
 import { preLoadCheck } from "./preload";
@@ -34,6 +35,7 @@ installAndroidBackHandler()
 installNativeDownloads()
 installKeepAlive()
 installMemoryTrim()
+installLazyChats()
 installSystemBarSync()
 installBigEditorButton()
 installSaveOnHide()

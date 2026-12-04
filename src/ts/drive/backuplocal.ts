@@ -13,6 +13,7 @@ import { hubURL } from "../characterCards";
 import { language } from "src/lang";
 import { collectColdStorageBackupPayloads, confirmIncompleteColdStorageOperation, getColdStorageBackupKey, getColdStorageItem, isColdStorageBackupData, isValidColdStorageItem, listColdDataKeys, listPluginStorageColdKeys, pluginStorage, setColdStorageItem } from "../process/coldstorage.svelte";
 import { getPluginStorageIndexPointer } from "../process/coldstorageData";
+import { hydrateAllLazyChats } from "../storage/lazyChats.svelte";
 import { DBState } from "../stores.svelte";
 
 function getBasename(data:string){
@@ -25,6 +26,7 @@ function getBasename(data:string){
 export async function SaveLocalBackup(){
     alertWait("Saving local backup...")
     const db = getDatabase()
+    await hydrateAllLazyChats(db)
     const coldStoragePayloads = await collectColdStorageBackupPayloads(db)
     const unavailableColdStorageKeys = [...coldStoragePayloads.missingKeys, ...coldStoragePayloads.invalidKeys]
     if(!await confirmIncompleteColdStorageOperation(db, unavailableColdStorageKeys, 'backup')){
@@ -220,6 +222,7 @@ export async function SavePartialLocalBackup(){
     
     alertWait("Saving partial local backup...")
     const db = getDatabase()
+    await hydrateAllLazyChats(db)
     const coldStoragePayloads = await collectColdStorageBackupPayloads(db)
     const unavailableColdStorageKeys = [...coldStoragePayloads.missingKeys, ...coldStoragePayloads.invalidKeys]
     if(!await confirmIncompleteColdStorageOperation(db, unavailableColdStorageKeys, 'backup')){

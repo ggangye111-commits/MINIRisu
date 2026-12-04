@@ -79,6 +79,11 @@ Maven Central sometimes answers 429; just retry.
   `src/ts/android/accountAssetSync.svelte.ts` (Settings → MINIRisu → 빠진 에셋 채우기). Scans DB-referenced
   `assets/*` against local `AppData/assets`, downloads missing files in 8 native parallel threads straight to disk
   (`/rs/...` with `/api/account/read/...` auth fallback, `.part` temp + rename, resumable).
+- Memory & lag diet: `src/ts/android/memoryTrim.ts` (`MainActivity.onTrimMemory` → `window.__minirisuTrimMemory`) +
+  `src/ts/storage/lazyChats.svelte.ts`. Android splits characters into `remotes/<chaId>.local.bin` by default
+  (`risuSave.ts`, skipping duplicate IndexedDB cache on Tauri), releases plugin RPC callbacks via `FinalizationRegistry`
+  (`factory.ts`), and offloads inactive chats (`>= 4` messages, untouched 5 min or on `onTrimMemory`) to
+  `AppData/lazychats/<key>.json` after write+read verification, transparently hydrating on open, backup, or plugin API reads.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
   `vite.config.ts` keeps `console.warn`/`console.error` in production builds so `devlog.svelte.ts` captures them.
