@@ -3,6 +3,8 @@
 MINIRisu is Jeongmin's personal Android build of RisuAI (fork: ggangye111-commits/MINIRisu).
 Read this before changing anything; the general RisuAI layout is in AGENTS.md.
 
+> **플러그인 · 모듈 · 봇 제작자 필독 가이드**: [`docs/MINIRISU_DEV_GUIDE.md`](./docs/MINIRISU_DEV_GUIDE.md) — 웹리스와 달라진 점, MINIRisu 전용 고속·안전 API v3 목록, SVG/최신 CSS 그리기 규칙, 새 API 추가 절차가 한곳에 정리되어 있습니다.
+
 ## Why this fork exists
 - Back button must never close the app by accident (back stack, exit confirm).
 - Trusted plugins should be able to draw freely outside the iframe sandbox (planned, stage 2).

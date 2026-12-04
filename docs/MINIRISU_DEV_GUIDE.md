@@ -1,0 +1,161 @@
+# MINIRisu 플러그인 · 모듈 · 봇 제작 가이드 (`MINIRISU_DEV_GUIDE.md`)
+
+> **대상**: 정민의 전용 안드로이드 RisuAI 포크 **MINIRisu**(`ggangye111-commits/MINIRisu`, 기준 `v0.3.10+`)용 플러그인, 모듈(`.risum`), 테마, 채팅봇(`.charx`)을 제작·수정하는 AI 에이전트 및 개발자.
+>
+> 이 문서를 먼저 읽으면 **"웹리스와 무엇이 다른지"**, **"어떤 전용 API와 화면 그리기 기능을 바로 쓸 수 있는지"**, **"없는 기능은 억지 우회 대신 어떻게 MINIRisu에 추가 제안하면 되는지"** 한눈에 파악할 수 있습니다.
+
+---
+
+## 1. 작업 철학 — 웹리스 우회 금지, MINIRisu에 직접 확장
+
+1. **기준 환경은 웹리스가 아니라 MINIRisu다.**
+   - 웹리스의 샌드박스·DOMPurify·저장소 제약을 피하려고 지저분한 우회(숨은 주석 밀반입, 0.5초 폴링, `readImage`로 수 MB 복사 등)를 만들지 않는다.
+2. **필요한 API·기능이 없으면 자유롭게 제안하고 MINIRisu에 추가한다.**
+   - 플러그인·모듈·봇을 만들다가 *"MINIRisu 쪽에 이런 API나 파서 기능이 하나만 있으면 훨씬 깔끔하고 예쁘겠다!"* 싶으면, **억지로 우회하지 말고 먼저 정민에게 아이디어를 쉽게 설명해 허락을 받은 뒤** `src/ts/plugins/apiV3/v3.svelte.ts` · `minirisuPluginBridge.svelte.ts` · `parser.svelte.ts`에 정식 기능으로 추가한다.
+   - MINIRisu에 새 API를 추가했으면 **이 문서(`docs/MINIRISU_DEV_GUIDE.md`)도 같은 커밋에서 함께 갱신**한다.
+3. **치명 안전 수칙 (DB·플러그인 보호)**
+   - 전체 DB를 통째로 덮어쓰는 `setDatabase` / `setDatabaseLite`는 되도록 쓰지 않는다. (MINIRisu가 `plugins` 키 삭제를 막는 안전장치를 두고 있지만, 데이터 경합 방지를 위해 아래 **핀셋 수정 API**를 우선 사용한다.)
+   - 비밀 키·토큰·`.env`·서명 키(`*.jks`, `*.keystore`)는 절대 커밋하거나 노출하지 않는다.
+
+---
+
+## 2. 웹리스(공식 RisuAI) vs MINIRisu 핵심 차이 한눈에 보기
+
+| 영역 | 공식 웹리스 (RisuAI Web) | MINIRisu (`v0.3.10+`, Android) | 제작 시 얻는 이점 |
+| :--- | :--- | :--- | :--- |
+| **플러그인 권한 팝업** | 3일마다·해시 바뀔 때마다 `alertConfirm` 반복 | **설치된 모든 플러그인 자동 승인** (팝업 0회) | 초기화 시 권한 팝업 충돌로 DOM/CSS 주입이 깨지지 않음 |
+| **플러그인 창 모드** | `fullscreen` 단일 모드, 뒤로가기 미연동 | **`fullscreen` / `sheet`(바텀시트) / `popup` 지원** + **안드로이드 뒤로가기 자동 닫기** | 작은 설정·요약 창을 반창/팝업으로 쾌적하게 띄움 |
+| **DB 읽기·수정** | `getDatabase` 전체 복사(느림·OOM), `setCharacter` 통째 덮어쓰기 | **`getCharacterListLite` + 핀셋 수정(`patchMessage`, `patchChatVar`, `upsertLorebookEntry`)** | 지연 로딩된 채팅을 깨우지 않고 0.01초 만에 안전하게 1칸만 수정 |
+| **에셋 이미지 표시** | `readImage`로 바이트 복사 후 Blob 생성 (메모리 폭탄) | **`getAssetUrl(path)` / `getCharacterAssetsLite(idx)`** (`asset.localhost` 직통 URL) | **추가 RAM 0바이트**로 수천 장 에셋·삽화 즉시 렌더링 |
+| **실시간 이벤트** | 없음 (0.5초마다 DOM/DB 폴링) | **`addMinirisuEventListener('roomChanged' \| 'messageUpdated' ...)`** | 방 이동·메시지 변경 시 즉시 반응, 배터리·RAM 절약 |
+| **프로바이더 모델 호출** | `pluginmodel:::` 메인/보조 모델 호출 차단 | **`runLLMModel` / `sendChat`에서 프로바이더 플러그인 모델 기본 허용** | 에셋메이드·기억 노트·TTS가 프로바이더 매니저 프록시를 바로 사용 |
+| **채팅 HTML/SVG** | SVG·`data-*` 대부분 제거 | **인라인 `<svg>` 도형·그라데이션·필터 + `data-*` 속성 허용** | 봇·모듈·상태창·테마에서 선명한 벡터 아이콘·장식 자유 제작 |
+| **채팅 CSS (`<style>`)** | `@adobe/css-tools`가 구글 폰트 `;` 자름, `@property`·중첩 CSS 시 `<style>` 통째 삭제, `* { font-family }` 강제 | **구글 폰트 `;` 자동 보호, `@property` 유지, 최신 CSS 폴백 보존, `font-family` 정상 상속** | 최신 CSS 애니메이션·커스텀 폰트가 깨지지 않고 자연스럽게 적용 |
+| **채팅 이미지 저장/줌** | WebView 기본 꾹 누르기 메뉴 없음 | **사진 꾹 누르기 → 0초 초경량 줌인 + 네이티브 무손실 원본 복사 (`Download`)** | NAI PNG 메타데이터 100% 보존. 플러그인은 짧은 탭(클릭)만 쓰면 충돌 없음 |
+| **동시 채팅 안전** | 백그라운드 응답 중 다른 방 가면 방 번호 꼬임 | **`workingCharIndex` / `workingChatIndex` + 순차 전송 대기열** | `getCurrentCharacterIndex()` 등이 응답 중인 실제 방을 정확히 가리킴 |
+| **초기 채팅 표시 수** | 30개 한꺼번에 렌더링 | **모바일 기본 6개 렌더링** (위로 스크롤 시 6개씩 자동 로드) | DOM이 가벼움. 단, 플러그인은 화면에 최근 6개만 마운트돼 있을 수 있음을 전제할 것 |
+
+---
+
+## 3. MINIRisu 전용 플러그인 API v3 레퍼런스
+
+모든 메서드는 `risuai.*`에서 비동기(`await`)로 호출합니다. 먼저 기능 지원 여부를 확인해 두면 웹리스 호환 코드도 깔끔하게 분기할 수 있습니다.
+
+### 3.1 기능 감지 (`getMinirisuCapabilities`)
+```js
+const caps = typeof risuai.getMinirisuCapabilities === 'function'
+  ? await risuai.getMinirisuCapabilities()
+  : null;
+const isMinirisu = caps?.app === 'MINIRisu';
+```
+반환값 예시:
+```json
+{
+  "app": "MINIRisu",
+  "apiExtensionVersion": 1,
+  "features": [
+    "autoPermissions",
+    "containerSheetPopup",
+    "containerBackKey",
+    "characterListLite",
+    "characterAssetsLite",
+    "assetUrl",
+    "surgicalPatch",
+    "realtimeEvents",
+    "providerModelAllowed"
+  ]
+}
+```
+
+### 3.2 창 표시 모드 (`showContainer` + 뒤로가기 자동 연동)
+```js
+await risuai.showContainer('sheet');      // 모바일 바텀시트 (하단 74vh, 배경 탭·뒤로가기 닫기)
+await risuai.showContainer('popup');      // 중앙 둥근 팝업 (배경 탭·뒤로가기 닫기)
+await risuai.showContainer('fullscreen'); // 전체 화면 (뒤로가기 닫기 지원)
+await risuai.hideContainer();
+```
+
+### 3.3 초경량 목록·에셋 읽기 (`0ms` / 지연 채팅 깨우지 않음)
+```js
+// 전체 캐릭터 요약 목록 (채팅 본문을 메모리에 올리지 않음)
+const chars = await risuai.getCharacterListLite();
+// [{ index, chaId, name, type, image, trashTime, chatCount, chatPage, lastInteraction }, ...]
+
+// 특정 캐릭터의 에셋 목록만 읽기
+const assets = await risuai.getCharacterAssetsLite(charIndex);
+// { chaId, name, image, additionalAssets, emotionImages }
+
+// AppData 에셋 경로를 즉시 렌더링 가능한 URL로 변환 (readImage 복사 불필요!)
+const imgUrl = await risuai.getAssetUrl(assets.additionalAssets[0][1]);
+```
+
+### 3.4 핀셋 수정 API (통째 덮어쓰기 금지!)
+```js
+// 1) 특정 메시지 1개만 안전하게 수정 (허용 필드: data, disabled, role, saying, time, name, generationInfo, isComment)
+await risuai.patchMessage(charIndex, chatIndex, msgIndex, { data: newText });
+
+// 2) 채팅 변수(scriptstate) 읽기 & 1개만 수정 (접두사 '$' 자동 처리, null/undefined면 삭제)
+const vars = await risuai.getChatVars(charIndex, chatIndex);
+await risuai.patchChatVar(charIndex, chatIndex, 'mood', 'happy');
+
+// 3) 로어북 1칸 추가 또는 갱신 (comment 우선 일치, 없으면 key 일치로 덮어쓰기; 없으면 새 항목 추가)
+await risuai.upsertLorebookEntry(
+  'chat', // 'chat' | 'character'
+  { characterIndex: charIndex, chatIndex },
+  { comment: '현재 상황 메모', key: 'status_memo', content: '...', alwaysActive: true }
+);
+```
+
+### 3.5 실시간 이벤트 구독 (폴링 대체)
+```js
+const subId = await risuai.addMinirisuEventListener('roomChanged', (ev) => {
+  // ev = { characterIndex, chatIndex, chaId, chatId }
+  console.log('방 이동:', ev);
+});
+
+// 해제 (플러그인 언로드 시 자동 정리됨)
+await risuai.removeMinirisuEventListener(subId);
+```
+지원 이벤트: `'roomChanged'`, `'messageUpdated'`, `'streamingTick'`, `'chatSent'`.
+
+### 3.6 프로바이더 매니저 모델 호출
+- `risuai.runLLMModel({ mode: 'otherAx', messages })`는 MINIRisu에서 기본적으로 `allowPlugins: true`로 동작해 프로바이더 매니저 모델을 바로 호출할 수 있습니다. (명시적으로 막고 싶을 때만 `allowPlugins: false` 전달)
+- `risuai.sendChat(message)`도 메인 모델이 `pluginmodel:::`이어도 차단되지 않습니다.
+
+---
+
+## 4. 봇 · 모듈 · 테마 화면 그리기(HTML / CSS / SVG) 가이드
+
+1. **인라인 `<svg>` 적극 활용 가능**
+   - `svg`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon`, `g`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `use`, `symbol`, `text`, `tspan`, `filter`, `feGaussianBlur`, `feDropShadow` 및 주요 SVG 속성이 모두 허용됩니다.
+   - `data-*` 속성도 `ALLOW_DATA_ATTR: true`로 보존됩니다.
+2. **모던 CSS & 웹폰트 안전 지원**
+   - `@import url('https://fonts.googleapis.com/css2?family=...:wght@400;500;600&display=swap');`의 `;`가 자동으로 `%3B` 보호되어 글꼴 주소가 잘리지 않습니다.
+   - `@property --var { ... }` 블록이 파서에서 지워지지 않고 유지됩니다.
+   - `styles.css`의 전체 글꼴 강제(`* { font-family }`)가 제거되어 `html, body` 상속 방식으로 동작하므로, 테마/상태창 컨테이너에 `font-family`를 지정하면 내부 문단·버튼에 자연스럽게 상속됩니다.
+3. **여전히 주의할 점**
+   - 채팅 본문 클래스는 RisuAI 기본 규칙상 `x-risu-` 접두사가 붙고, `<style>` 선택자는 `.chattext ` 아래로 스코핑됩니다. (스파크 테마처럼 앱 기본 기능으로 편입되는 기능은 이 제약을 전혀 받지 않습니다.)
+   - 모바일 기본 초기 렌더링 대화 수는 **6개**입니다. DOM에 없는 옛날 메시지는 `getChatFromIndex` 또는 `patchMessage`로 데이터 레벨에서 다루세요.
+
+---
+
+## 5. MINIRisu 내장 UI와의 공존 규칙 (화면 겹침 방지)
+
+새 플러그인 UI·플로팅 버튼을 배치할 때 아래 MINIRisu 기본 요소와 겹치지 않게 피하세요:
+- **오른쪽 상단 (`top: 12px~85px, right: 12px`)**: 프로바이더 매니저 상태 팝업 자리.
+- **오른쪽 벽 상단 아래 (`top: 108px, right: 2px`)**: MINIRisu **읽던 자리 꽃 책갈피** 아이콘 (`24×24px`, 패딩 없음).
+- **오른쪽 벽 중앙**: MINIRisu **네비의 신 점 4개** (`ChatNavigator.svelte`).
+- **채팅 이미지 터치 규칙**:
+  - **짧은 탭(클릭)**: 플러그인 자유 사용 (예: Asset Maid 재생성 버튼).
+  - **길게 누르기(0.42초)**: MINIRisu 초경량 줌인 & 무손실 원본 저장(`ImageQuickZoom.svelte`)이 사용.
+- **에셋메이드 삽화 네이밍 규칙**: `<bot>.__am__.chat.<uuid>` 패턴의 에셋은 MINIRisu가 봇 내보내기·공유에서 자동 제외합니다(`src/ts/assetMaidAssets.ts`).
+
+---
+
+## 6. MINIRisu에 새 API를 추가하고 싶을 때 체크리스트
+
+자료(플러그인·모듈·봇) 제작 중 새 API가 필요해지면:
+1. 정민에게 *"이 기능은 MINIRisu에 `risuai.xxx()` 하나만 열어 두면 훨씬 깔끔하고 빠르게 만들 수 있어! 추가해도 될까?"* 하고 쉽게 설명해 허락을 받는다.
+2. `src/ts/plugins/apiV3/minirisuPluginBridge.svelte.ts`와 `src/ts/plugins/apiV3/v3.svelte.ts`에 추가하고 `getMinirisuCapabilities().features`에 기능명을 등록한다.
+3. 단위 테스트(`src/ts/plugins/apiV3/minirisuPluginBridge.test.ts`)를 추가해 `vitest` + `tauribuild`를 검증한다.
+4. **이 문서(`docs/MINIRISU_DEV_GUIDE.md`)의 2·3장을 같은 커밋에서 함께 갱신**한다.
