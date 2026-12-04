@@ -86,3 +86,15 @@ describe('buildCharacterDirectory', () => {
         expect(dir[0].chats[0]).toEqual({ id: 'room1', name: '방', modules: ['m'], bindedPersona: 'p' })
     })
 })
+
+import { sliceChatMessages } from './minirisuPluginBridge.svelte'
+
+describe('sliceChatMessages', () => {
+    const list = [{ data: 'a' }, { data: 'b' }, { data: 'c' }]
+    it('slices like Array.slice and reports the chat length', () => {
+        expect(sliceChatMessages(list, 1, 2)).toEqual({ length: 3, start: 1, messages: [{ data: 'b' }] })
+        expect(sliceChatMessages(list, -2)).toEqual({ length: 3, start: 1, messages: [{ data: 'b' }, { data: 'c' }] })
+        expect(sliceChatMessages(list, 5, 9)).toEqual({ length: 3, start: 3, messages: [] })
+        expect(sliceChatMessages(undefined)).toEqual({ length: 0, start: 0, messages: [] })
+    })
+})

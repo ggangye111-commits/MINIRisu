@@ -16,6 +16,7 @@ import {
     applyMessagePatch,
     buildCharacterListLite,
     buildCharacterDirectory,
+    sliceChatMessages,
     cleanupMinirisuPluginEventListeners,
     clearOpenPluginContainer,
     emitMinirisuPluginEvent,
@@ -1186,6 +1187,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'chatLorebookReplace',
                 'replyEndedEvent',
                 'characterDirectory',
+                'chatMessageSlice',
             ],
         }),
         getCharacterListLite: () => {
@@ -1221,6 +1223,13 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 emitMinirisuPluginEvent('messageUpdated', { characterIndex, chatIndex, messageIndex, source: 'plugin' });
             }
             return ok;
+        },
+        // A few messages of a chat (like Array.slice) plus its length, without copying the whole chat.
+        getChatMessages: async (characterIndex: number, chatIndex: number, start?: number, end?: number) => {
+            const chat = DBState.db?.characters?.[characterIndex]?.chats?.[chatIndex];
+            if (!chat) return null;
+            await hydrateChat(chat);
+            return { chatId: chat.id ?? '', ...sliceChatMessages(chat.message, start, end, (value) => $state.snapshot(value) as typeof value) };
         },
         getChatVars: async (characterIndex: number, chatIndex: number) => {
             const chat = DBState.db?.characters?.[characterIndex]?.chats?.[chatIndex];

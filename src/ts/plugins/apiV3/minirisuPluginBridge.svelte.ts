@@ -186,6 +186,18 @@ export function buildCharacterDirectory(characters: any[] | undefined, snapshot:
     })
 }
 
+/**
+ * Messages [start, end) of a chat, with the chat's length, like Array.slice (negative start counts from the end).
+ * For plugins that only need a message or two: getChatFromIndex copies the whole chat on every call.
+ */
+export function sliceChatMessages(messages: any[] | undefined, start?: number, end?: number, snapshot: <T>(value: T) => T = (v) => v) {
+    const list = Array.isArray(messages) ? messages : []
+    const length = list.length
+    const from = Number.isInteger(start) ? (start! < 0 ? Math.max(0, length + start!) : Math.min(start!, length)) : 0
+    const to = Number.isInteger(end) ? (end! < 0 ? Math.max(0, length + end!) : Math.min(end!, length)) : length
+    return { length, start: from, messages: to > from ? list.slice(from, to).map((m) => snapshot(m)) : [] }
+}
+
 export interface CharacterLiteSummary {
     index: number
     chaId: string

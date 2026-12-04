@@ -47,6 +47,8 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 `src-tauri/android-release-notes.md` and empties this list.
 - Plugin API `getCharacterDirectory` (feature `characterDirectory`): every character, chats without messages/heavy data,
   no hydration of offloaded chats; Asset Maid r84 uses it (`docs/PLUGINS.md`).
+- Plugin API `getChatMessages(ci, chi, start?, end?)` (feature `chatMessageSlice`): a slice of a chat's messages plus its
+  length, instead of copying the whole chat; TTS 4.3.1 and provider manager r024 use it.
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -133,6 +135,17 @@ authorizations on the phone, toggle USB debugging, replug.
 ## Later — only when Jeongmin asks
 - Build plugins into MINIRisu as app features: Spark theme (스파크 개인판), 정리의 신 (OrganizeGod), 에셋의 신 (AssetGod).
   She will say when; Claude usage is limited, so do not start these on your own.
+- Memory traps to remove when building these in (found 2026-12-05; not fixed in the plugins on purpose, since the
+  built-in versions read the DB directly instead of copying it through the plugin bridge):
+  - 정리의 신 (organize-god `OrganizeGod.js`): "다른 캐릭터의 로어 가져오기" reads `getDatabase(['characters'])` (every
+    chat of every bot) but only needs names and `globalLore`; it also writes `setDatabase({ modules })` and whole chats
+    with `setChatToIndex`. Built in: read `DBState.db.characters[i].globalLore` directly, never `hydrateAllLazyChats`.
+  - 에셋의 신 (assetgod `AssetGod.js`): the bot list calls `getCharacterFromIndex(i)` for every bot (hydrates and copies
+    every chat) only to summarize assets; "module → character" reads all characters and writes the whole `characters`
+    key back. Built in: summarize `additionalAssets`/`emotionImages` in place, add a character with the app's own
+    add-character code, never touch chats.
+  - 스파크 테마 (spark-theme): only reads the current bot (`getCharacter`) — no trap found.
+  - Rule: built-in features must not call `hydrateAllLazyChats` or snapshot whole characters to read assets, names or lore.
 - Asset Maid illustrations in their own storage instead of the bot's additional assets. Today they stay in
   `additionalAssets` (Asset Maid reads and verifies that list in many places) and MINIRisu only separates them in
   the UI and in exports (`src/ts/assetMaidAssets.ts`). A real move needs Asset Maid changes in step with MINIRisu.

@@ -66,7 +66,8 @@ const isMinirisu = caps?.app === 'MINIRisu';
     "keepAliveHold",
     "chatLorebookReplace",
     "replyEndedEvent",
-    "characterDirectory"
+    "characterDirectory",
+    "chatMessageSlice"
   ]
 }
 ```
@@ -101,6 +102,10 @@ const imgUrl = await risuai.getAssetUrl(assets.additionalAssets[0][1]);
 ```js
 // 1) 특정 메시지 1개만 안전하게 수정 (허용 필드: data, disabled, role, saying, time, name, generationInfo, isComment)
 await risuai.patchMessage(charIndex, chatIndex, msgIndex, { data: newText });
+
+// 1-1) 메시지 몇 개만 읽기 (Array.slice와 같음, 음수면 끝에서부터). getChatFromIndex는 채팅 전체를 복사하므로
+//      메시지 하나를 반복해서 확인할 때(번역 기다리기 등)는 이걸 쓴다.
+const { chatId, length, start, messages } = await risuai.getChatMessages(charIndex, chatIndex, -5);
 
 // 2) 채팅 변수(scriptstate) 읽기 & 1개만 수정 (접두사 '$' 자동 처리, null/undefined면 삭제)
 const vars = await risuai.getChatVars(charIndex, chatIndex);
