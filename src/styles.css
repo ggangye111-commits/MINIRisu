@@ -348,8 +348,16 @@ body {
   opacity: 1;
 }
 
-* {
+html,
+body {
   font-family: var(--risu-font-family);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
 }
 
 .chattext p:first-child {

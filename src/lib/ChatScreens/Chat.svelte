@@ -26,6 +26,7 @@
     import PopupButton from "../UI/PopupButton.svelte";
     import PartialEditController from './PartialEditController.svelte';
     import { getLLMCache, setLLMCache } from "../../ts/translator/translator"
+    import { bubbleActionConfig, type BubbleActionPlacement } from "src/ts/gui/chatBubbleActions.svelte"
 
     let translating = $state(false)
     let editMode = $state(false)
@@ -596,6 +597,18 @@
 {/snippet}
 
 {#snippet iconButtons(options:{applyTextColors?:boolean} = {})}
+    {@const hasChar = !!DBState.db.characters[selIdState.selId]}
+    {@const showMenuPopup = hasChar && (
+        (bubbleActionConfig.translate === 'menu' && DBState.db.translator !== '' && !blankMessage && !isOptimizedStreamingMessage) ||
+        (bubbleActionConfig.edit === 'menu' && idx > -1 && !isOptimizedStreamingMessage) ||
+        (bubbleActionConfig.copy === 'menu' && DBState.db.useChatCopy && !blankMessage) ||
+        (bubbleActionConfig.tts === 'menu' && idx > -1 && DBState.db.characters[selIdState.selId]?.type !== 'group' && DBState.db.characters[selIdState.selId]?.ttsMode !== 'none' && !!DBState.db.characters[selIdState.selId]?.ttsMode) ||
+        (bubbleActionConfig.remove === 'menu' && idx > -1 && !$ConnectionOpenStore) ||
+        (bubbleActionConfig.bookmark === 'menu' && DBState.db.enableBookmark) ||
+        bubbleActionConfig.branch === 'menu' ||
+        bubbleActionConfig.disable === 'menu' ||
+        bubbleActionConfig.disableAbove === 'menu'
+    )}
     <div class="grow flex items-center justify-end" class:text-textcolor2={options?.applyTextColors !== false}>
         {#if isComment}
             <button
@@ -610,23 +623,17 @@
         {:else}
             <span class="text-xs">{statusMessage}</span>
             <div class="flex items-center ml-2 gap-3 sm:gap-2 [&>button]:min-w-9 [&>button]:min-h-9 [&>button]:justify-center sm:[&>button]:min-w-0 sm:[&>button]:min-h-0">
-                {@render translationButton()}
-                {#if window.innerWidth >= 640}
-                    {@render majorIconButtonsBody(false)}
-                    {#if DBState.db.characters[selIdState.selId]}
-                        <PopupButton>
-                            {@render minorIconButtonsBody(true)}
-                        </PopupButton>
-                    {/if}
-                {:else}
-                    {#if DBState.db.characters[selIdState.selId]}
-                        <PopupButton>
-                            {@render majorIconButtonsBody(true)}
-                            {@render minorIconButtonsBody(true)}
-                        </PopupButton>
-                    {:else}
-                        {@render majorIconButtonsBody(false)}
-                    {/if}
+                {@render translationButton(false, 'bar')}
+                {@render majorIconButtonsBody(false, 'bar')}
+                {#if hasChar}
+                    {@render minorIconButtonsBody(false, 'bar')}
+                {/if}
+                {#if showMenuPopup}
+                    <PopupButton>
+                        {@render translationButton(true, 'menu')}
+                        {@render majorIconButtonsBody(true, 'menu')}
+                        {@render minorIconButtonsBody(true, 'menu')}
+                    </PopupButton>
                 {/if}
                 {@render rerolls()}
 
@@ -636,8 +643,8 @@
 {/snippet}
 
 
-{#snippet majorIconButtonsBody(showNames:boolean)}
-    {#if DBState.db.useChatCopy && !blankMessage}
+{#snippet majorIconButtonsBody(showNames:boolean, placement:BubbleActionPlacement = 'menu')}
+    {#if DBState.db.useChatCopy && !blankMessage && bubbleActionConfig.copy === placement}
     <button class="flex items-center hover:text-blue-500 transition-colors button-icon-copy" onclick={async ()=>{
         const copyText = renderRawStreaming
             ? withViewedChat(() => risuChatParser(rawStreamingText, {chara: name, chatID: idx, rmVar: true, visualize: true, cbsConditions: getCbsCondition()}))
@@ -871,7 +878,7 @@
     </button>    
 {/if}
 {#if idx > -1}
-    {#if DBState.db.characters[selIdState.selId].type !== 'group' && DBState.db.characters[selIdState.selId].ttsMode !== 'none' && (DBState.db.characters[selIdState.selId].ttsMode)}
+    {#if bubbleActionConfig.tts === placement && DBState.db.characters[selIdState.selId].type !== 'group' && DBState.db.characters[selIdState.selId].ttsMode !== 'none' && (DBState.db.characters[selIdState.selId].ttsMode)}
         <button class="flex items-center hover:text-blue-500 transition-colors button-icon-tts" onclick={()=>{
             return sayTTS(null, isOptimizedStreamingMessage ? rawStreamingText : message)
         }}>
@@ -881,7 +888,7 @@
             {/if}
         </button>
     {/if}
-    {#if !$ConnectionOpenStore}
+    {#if !$ConnectionOpenStore && bubbleActionConfig.remove === placement}
         <button class="flex items-center hover:text-blue-500 transition-colors button-icon-remove" onclick={(e) => rm(e, false)} use:longpress={(e) => rm(e, true)}>
             <TrashIcon size={20}/>
 
@@ -893,8 +900,8 @@
 {/if}
 {/snippet}
 
-{#snippet translationButton(showNames = false)}
-    {#if DBState.db.translator !== '' && !blankMessage && !isOptimizedStreamingMessage}
+{#snippet translationButton(showNames = false, placement:BubbleActionPlacement = 'bar')}
+    {#if DBState.db.translator !== '' && !blankMessage && !isOptimizedStreamingMessage && bubbleActionConfig.translate === placement}
         <button
             class={"flex items-center transition-colors button-icon-translate " + (translationViewControlsDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:text-blue-500') + (translated ? ' text-blue-400' : '')}
             class:translating={translating}
@@ -907,7 +914,7 @@
             {/if}
         </button>
     {/if}
-    {#if idx > -1 && !isOptimizedStreamingMessage}
+    {#if idx > -1 && !isOptimizedStreamingMessage && bubbleActionConfig.edit === placement}
         <button
             class={"flex items-center transition-colors button-icon-edit " + (editMode ? 'text-blue-400 hover:text-blue-500' : originalEditControlDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:text-blue-500')}
             disabled={originalEditControlDisabled}
@@ -942,9 +949,9 @@
     {/if}
 {/snippet}
 
-{#snippet minorIconButtonsBody(showNames:boolean)}
+{#snippet minorIconButtonsBody(showNames:boolean, placement:BubbleActionPlacement = 'menu')}
     
-    {#if DBState.db.enableBookmark}
+    {#if DBState.db.enableBookmark && bubbleActionConfig.bookmark === placement}
         <button class="flex items-center hover:text-blue-500 transition-colors button-icon-bookmark {isBookmarked ? 'text-yellow-400' : ''}" onclick={async () => {
             await sleep(1)
             toggleBookmark()
@@ -956,6 +963,7 @@
         </button>
     {/if}
 
+    {#if bubbleActionConfig.branch === placement}
     <button class="flex items-center hover:text-blue-500 transition-colors" onclick={async () => {
         await sleep(1)
         const currentChat = DBState.db.characters[selIdState.selId].chats[DBState.db.characters[selIdState.selId].chatPage]
@@ -992,7 +1000,9 @@
             <span class="ml-1">{language.branch}</span>
         {/if}
     </button>
+    {/if}
 
+    {#if bubbleActionConfig.disable === placement}
     <button class="flex items-center hover:text-blue-500 transition-colors" onclick={async () => {
         await sleep(1)
         const currentMessage = DBState.db.characters[selIdState.selId].chats[DBState.db.characters[selIdState.selId].chatPage].message[idx]
@@ -1003,7 +1013,9 @@
             <span class="ml-1">{language.disableMessage}</span>
         {/if}
     </button>
+    {/if}
 
+    {#if bubbleActionConfig.disableAbove === placement}
     <button class="flex items-center hover:text-blue-500 transition-colors" onclick={async () => {
         await sleep(1)
         const currentMessage = DBState.db.characters[selIdState.selId].chats[DBState.db.characters[selIdState.selId].chatPage].message[idx]
@@ -1014,6 +1026,7 @@
             <span class="ml-1">{language.disableAbove}</span>
         {/if}
     </button>
+    {/if}
 {/snippet}
 
 {#snippet senderIcon(options:{rounded?:boolean,styleFix?:string} = {})}

@@ -48,6 +48,7 @@
     import Legal from './lib/Others/Legal.svelte';
     import CustomSidebarConfig from './lib/Others/CustomSidebarConfig.svelte';
     import ImageQuickZoom from './lib/Others/ImageQuickZoom.svelte';
+    import { pluginContainerState } from './ts/plugins/apiV3/minirisuPluginBridge.svelte';
     import { RISU_APP_INTERNAL_DRAG_TYPE, RISU_SIDEBAR_DRAG_TYPE } from './ts/dragTypes';
     import { startAuroraArt } from './ts/gui/auroraArt';
     import { ColorSchemeTypeStore } from './ts/gui/colorscheme';
@@ -279,6 +280,9 @@
         <BackLayer onback={() => { minirisuPanels.devConsole = false }} />
     {/if}
     <ImageQuickZoom />
+    {#if pluginContainerState.open}
+        <BackLayer onback={() => { pluginContainerState.close?.() }} />
+    {/if}
     {#if bigEditor.open}
         <BigTextEditor />
         <BackLayer onback={requestCloseBigEditor} />

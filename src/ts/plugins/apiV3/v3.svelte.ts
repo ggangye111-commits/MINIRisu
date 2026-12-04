@@ -9,7 +9,20 @@ import { v4 } from "uuid";
 import { sleep } from "src/ts/util";
 import { alertConfirm, alertError, alertNormal } from "src/ts/alert";
 import { language } from "src/lang";
-import { checkCharOrder, forageStorage, getFetchLogs } from "src/ts/globalApi.svelte";
+import { checkCharOrder, forageStorage, getFetchLogs, getFileSrc } from "src/ts/globalApi.svelte";
+import {
+    addMinirisuPluginEventListener,
+    applyMessagePatch,
+    buildCharacterListLite,
+    cleanupMinirisuPluginEventListeners,
+    clearOpenPluginContainer,
+    emitMinirisuPluginEvent,
+    ensureMinirisuRoomWatcher,
+    registerOpenPluginContainer,
+    removeMinirisuPluginEventListener,
+    upsertLorebookEntryInList,
+    type MinirisuPluginEventName,
+} from "./minirisuPluginBridge.svelte";
 import { changeColorScheme, updateColorScheme, updateTextThemeAndCSS, type ColorScheme } from "src/ts/gui/colorscheme";
 import { isNodeServer, isTauri } from "src/ts/platform";
 import { get } from "svelte/store";
@@ -612,6 +625,12 @@ const permissionConsentTexts: Record<PluginPermission, () => string> = {
 }
 
 const getPluginPermission = async (pluginName: string, scriptHash: string, permissionDesc: PluginPermission, reconfirm: boolean|'periodically' = false) => {
+    // MINIRisu is Jeongmin's personal local Android app: installed plugins are trusted by default
+    // so 3-day permission nag popups never interrupt chatting or break plugin initialization.
+    if (isTauri) {
+        return true;
+    }
+
     const cachedPermission = permissionSessionCache.get(scriptHash, permissionDesc)
     if(cachedPermission !== undefined){
         return cachedPermission;
@@ -688,6 +707,20 @@ const authorizationHeaders = [
 ]
 
 const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
+    ensureMinirisuRoomWatcher();
+    let containerBackdrop: HTMLDivElement | null = null;
+    const closeContainer = () => {
+        iframe.style.display = "none";
+        if (containerBackdrop) {
+            containerBackdrop.remove();
+            containerBackdrop = null;
+        }
+        clearOpenPluginContainer(closeContainer);
+    };
+    addPluginUnloadCallback(plugin.name, () => {
+        closeContainer();
+        cleanupMinirisuPluginEventListeners(plugin.name);
+    });
 
     const oldApis = getV2PluginAPIs();
     const getPluginScriptHash = createPluginScriptHashGetter(plugin.script, hasher)
@@ -814,7 +847,15 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 
             return oldApis.setDatabaseLite(newDb);
         }),
-        setDatabase: withDbWrite(oldApis.setDatabase),
+        setDatabase: withDbWrite((newDb: any) => {
+            // Safety guard: never allow a plugin to wipe the installed plugins list.
+            if(newDb && Object.hasOwn(newDb, 'plugins')){
+                const safeDb = {...newDb};
+                delete safeDb.plugins;
+                return oldApis.setDatabase(safeDb);
+            }
+            return oldApis.setDatabase(newDb);
+        }),
         loadPlugins: oldApis.loadPlugins,
         readImage: oldApis.readImage,
         readInlay: async (id: string) => {
@@ -1055,35 +1096,158 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         setCharacter: withDbWrite(oldApis.setChar),
 
         showContainer: (
-            //more types may be added in future
-            type: 'fullscreen' = 'fullscreen'
+            type: 'fullscreen' | 'sheet' | 'popup' = 'fullscreen'
         ) => {
-            iframe.style.display = "block";
-            
-            switch(type) {
-                case 'fullscreen': {
-                    //move iframe to body if not already there
-                    if(iframe.parentElement !== document.body) {
-                        document.body.appendChild(iframe);
-                    }
+            if(iframe.parentElement !== document.body) {
+                document.body.appendChild(iframe);
+            }
+            if (containerBackdrop) {
+                containerBackdrop.remove();
+                containerBackdrop = null;
+            }
 
-                    //Make iframe cover whole screen
-                    iframe.style.position = "fixed";
+            iframe.style.display = "block";
+            iframe.style.position = "fixed";
+            iframe.style.border = "none";
+            iframe.style.zIndex = "1001";
+            iframe.style.transform = "";
+            iframe.style.borderRadius = "0";
+            iframe.style.boxShadow = "";
+            iframe.style.bottom = "";
+            iframe.style.right = "";
+
+            if (type === 'sheet' || type === 'popup') {
+                const backdrop = document.createElement('div');
+                backdrop.style.position = 'fixed';
+                backdrop.style.inset = '0';
+                backdrop.style.background = 'rgba(0,0,0,0.55)';
+                backdrop.style.zIndex = '1000';
+                backdrop.addEventListener('click', closeContainer);
+                document.body.insertBefore(backdrop, iframe);
+                containerBackdrop = backdrop;
+            }
+
+            switch(type) {
+                case 'sheet': {
+                    iframe.style.top = "auto";
+                    iframe.style.left = "0";
+                    iframe.style.bottom = "0";
+                    iframe.style.width = "100%";
+                    iframe.style.height = "74vh";
+                    iframe.style.borderRadius = "18px 18px 0 0";
+                    iframe.style.boxShadow = "0 -8px 32px rgba(0,0,0,0.45)";
+                    break;
+                }
+                case 'popup': {
+                    iframe.style.top = "50%";
+                    iframe.style.left = "50%";
+                    iframe.style.transform = "translate(-50%, -50%)";
+                    iframe.style.width = "min(92vw, 560px)";
+                    iframe.style.height = "min(80vh, 640px)";
+                    iframe.style.borderRadius = "16px";
+                    iframe.style.boxShadow = "0 12px 40px rgba(0,0,0,0.55)";
+                    break;
+                }
+                case 'fullscreen':
+                default: {
                     iframe.style.top = "0";
                     iframe.style.left = "0";
                     iframe.style.width = "100%";
                     iframe.style.height = "100%";
-                    iframe.style.border = "none";
-                    iframe.style.zIndex = "1000";
                     break;
                 }
-                default: {
-                    return
-                }
             }
+
+            registerOpenPluginContainer(plugin.name, closeContainer);
         },
         hideContainer: () => {
-            iframe.style.display = "none";
+            closeContainer();
+        },
+        // --- MINIRisu Fast & Safe Plugin Extension APIs ---
+        getMinirisuCapabilities: () => ({
+            app: 'MINIRisu',
+            apiExtensionVersion: 1,
+            features: [
+                'autoPermissions',
+                'containerSheetPopup',
+                'containerBackKey',
+                'characterListLite',
+                'characterAssetsLite',
+                'assetUrl',
+                'surgicalPatch',
+                'realtimeEvents',
+                'providerModelAllowed',
+            ],
+        }),
+        getCharacterListLite: () => {
+            return buildCharacterListLite(DBState.db?.characters);
+        },
+        getCharacterAssetsLite: (characterIndex: number) => {
+            const char = DBState.db?.characters?.[characterIndex];
+            if (!char) return null;
+            return {
+                chaId: char.chaId ?? '',
+                name: char.name ?? '',
+                image: char.image ?? '',
+                additionalAssets: $state.snapshot((char as any).additionalAssets ?? []),
+                emotionImages: $state.snapshot((char as any).emotionImages ?? []),
+            };
+        },
+        getAssetUrl: async (assetPath: string) => {
+            if (!assetPath || typeof assetPath !== 'string') return '';
+            return await getFileSrc(assetPath);
+        },
+        patchMessage: async (characterIndex: number, chatIndex: number, messageIndex: number, patch: Record<string, any>) => {
+            const chat = DBState.db?.characters?.[characterIndex]?.chats?.[chatIndex];
+            if (!chat) return false;
+            await hydrateChat(chat);
+            const ok = applyMessagePatch(chat.message, messageIndex, patch ?? {});
+            if (ok) {
+                emitMinirisuPluginEvent('messageUpdated', { characterIndex, chatIndex, messageIndex });
+            }
+            return ok;
+        },
+        getChatVars: async (characterIndex: number, chatIndex: number) => {
+            const chat = DBState.db?.characters?.[characterIndex]?.chats?.[chatIndex];
+            if (!chat) return {};
+            await hydrateChat(chat);
+            return $state.snapshot(chat.scriptstate ?? {});
+        },
+        patchChatVar: async (characterIndex: number, chatIndex: number, key: string, value: any) => {
+            const chat = DBState.db?.characters?.[characterIndex]?.chats?.[chatIndex];
+            if (!chat || typeof key !== 'string' || !key) return false;
+            await hydrateChat(chat);
+            chat.scriptstate ??= {};
+            const stateKey = key.startsWith('$') ? key : `$${key}`;
+            if (value === undefined || value === null) {
+                delete chat.scriptstate[stateKey];
+            } else {
+                chat.scriptstate[stateKey] = value;
+            }
+            return true;
+        },
+        upsertLorebookEntry: async (
+            scope: 'character' | 'chat',
+            target: { characterIndex: number; chatIndex?: number },
+            entry: Record<string, any>
+        ) => {
+            const char = DBState.db?.characters?.[target?.characterIndex];
+            if (!char) return null;
+            if (scope === 'chat') {
+                const chat = char.chats?.[target.chatIndex ?? char.chatPage ?? 0];
+                if (!chat) return null;
+                await hydrateChat(chat);
+                chat.localLore ??= [];
+                return upsertLorebookEntryInList(chat.localLore, entry ?? {});
+            }
+            char.globalLore ??= [];
+            return upsertLorebookEntryInList(char.globalLore, entry ?? {});
+        },
+        addMinirisuEventListener: (eventName: MinirisuPluginEventName, callback: (payload: any) => void) => {
+            return addMinirisuPluginEventListener(plugin.name, eventName, callback);
+        },
+        removeMinirisuEventListener: (id: string) => {
+            removeMinirisuPluginEventListener(id);
         },
         getRootDocument: async () => {
             const conf = await getPermission('mainDom');
@@ -1420,14 +1584,9 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 bias: {},
                 staticModel: options.staticModel,
 
-                // Calls into plugin-provided models are blocked by default to
-                // guard against accidental IPC loops between provider plugins.
-                // Plugin authors who need to reach the user's plugin-supplied
-                // main or auxiliary model (e.g. a TTS preprocessor that
-                // rewrites text with the configured otherAx model) can opt in
-                // explicitly with `allowPlugins: true`, accepting responsibility
-                // for avoiding provider-to-provider call loops.
-                blockPlugins: !options.allowPlugins,
+                // MINIRisu: allow calling plugin-provided models (e.g. Provider Manager) by default
+                // unless explicitly opted out with `allowPlugins: false`.
+                blockPlugins: isTauri ? (options.allowPlugins === false) : !options.allowPlugins,
             }, options.mode)
         },
         sendChat: async (message: string) => {
@@ -1444,7 +1603,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 throw new Error("A chat is already in progress");
             }
 
-            if(getModelInfo(DBState.db.aiModel).id.startsWith('pluginmodel:::')){
+            if(!isTauri && getModelInfo(DBState.db.aiModel).id.startsWith('pluginmodel:::')){
                 // Executing plugin provider is block because it can be used for loopholes for ipc right now.
                 throw new Error("Sending chat with plugin-based model is currently blocked");
             }

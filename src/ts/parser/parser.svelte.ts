@@ -21,6 +21,7 @@ import katex from 'katex'
 import { getModelInfo } from '../model/modellist';
 import { registerCBS, type matcherArg, type RegisterCallback } from '../cbs';
 import cssSelectorParser from 'postcss-selector-parser'
+import { preprocessModernChatCss } from './modernChatCss';
 
 const markdownItOptions = {
     html: true,
@@ -796,8 +797,23 @@ async function parseMarkdownOnScreen(
 }
 
 const trimPurifyConfig = {
-    ADD_TAGS: ["iframe", "style", "risu-style", "x-em", 'annotation', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'mfrac', 'msqrt'],
-    ADD_ATTR: ["allow", "allowfullscreen", "frameborder", "scrolling", "risu-btn", "risu-ctrl", 'risu-form', 'risu-trigger', 'risu-mark', 'risu-id', 'x-hl-lang', 'x-hl-text'],
+    ADD_TAGS: [
+        "iframe", "style", "risu-style", "x-em",
+        'annotation', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'mfrac', 'msqrt',
+        'svg', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'g', 'defs',
+        'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'use', 'symbol', 'text',
+        'tspan', 'filter', 'feGaussianBlur', 'feDropShadow',
+    ],
+    ADD_ATTR: [
+        "allow", "allowfullscreen", "frameborder", "scrolling",
+        "risu-btn", "risu-ctrl", 'risu-form', 'risu-trigger', 'risu-mark', 'risu-id', 'x-hl-lang', 'x-hl-text',
+        'viewBox', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap',
+        'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'd', 'cx', 'cy', 'r', 'rx', 'ry',
+        'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'transform', 'opacity', 'points',
+        'offset', 'stop-color', 'stop-opacity', 'gradientUnits', 'gradientTransform', 'clip-path',
+        'mask', 'preserveAspectRatio', 'xmlns', 'stdDeviation', 'dx', 'dy', 'flood-color', 'flood-opacity',
+    ],
+    ALLOW_DATA_ATTR: true,
 }
 
 // Onboarding HTML can bind clicks/inputs to chat variables, so it gets the
@@ -1018,10 +1034,12 @@ function decodeStyleRule(rule:CssAtRuleAST){
  * takes its place.
  */
 function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
+    let text = ''
     try {
-        let text = Buffer.from(hexText, 'hex').toString('utf-8')
+        text = Buffer.from(hexText, 'hex').toString('utf-8')
         text = risuChatParser(text)
-        const ast = css.parse(text)
+        const { cssForParser, preservedAtRules } = preprocessModernChatCss(text)
+        const ast = css.parse(cssForParser)
         const rules = ast?.stylesheet?.rules
         if(rules){
             for(let i=0;i<rules.length;i++){
@@ -1029,15 +1047,22 @@ function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
             }
             ast.stylesheet.rules = rules
         }
+        const scoped = css.stringify(ast, {
+            indent: '',
+            compress: true,
+        })
         return {
-            css: css.stringify(ast, {
-                indent: '',
-                compress: true,
-            })
+            css: preservedAtRules.length > 0 ? preservedAtRules.join('') + scoped : scoped
         }
     } catch (error) {
         if(DBState.db.returnCSSError){
             return { fallback: `CSS ERROR: ${error}` }
+        }
+        // On MINIRisu, preserve modern CSS (e.g. CSS nesting / @layer) instead of silently dropping it.
+        if (isTauri && text.trim()) {
+            const { cssForParser, preservedAtRules } = preprocessModernChatCss(text)
+            const sanitized = cssForParser.replaceAll(/<\/(?=style)/gi, '<\\/')
+            return { css: preservedAtRules.join('') + sanitized }
         }
         return { fallback: "" }
     }

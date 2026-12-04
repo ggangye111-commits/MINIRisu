@@ -1,0 +1,187 @@
+import { v4 } from 'uuid'
+import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+import { get } from 'svelte/store'
+
+export type MinirisuPluginEventName =
+    | 'roomChanged'
+    | 'messageUpdated'
+    | 'streamingTick'
+    | 'chatSent'
+
+export const pluginContainerState = $state<{
+    open: boolean
+    pluginName: string
+    close: (() => void) | null
+}>({
+    open: false,
+    pluginName: '',
+    close: null,
+})
+
+export function registerOpenPluginContainer(pluginName: string, close: () => void) {
+    if (pluginContainerState.open && pluginContainerState.close && pluginContainerState.close !== close) {
+        try {
+            pluginContainerState.close()
+        } catch {
+            // Ignore close errors from previous container
+        }
+    }
+    pluginContainerState.open = true
+    pluginContainerState.pluginName = pluginName
+    pluginContainerState.close = close
+}
+
+export function clearOpenPluginContainer(close?: () => void) {
+    if (close && pluginContainerState.close !== close) return
+    pluginContainerState.open = false
+    pluginContainerState.pluginName = ''
+    pluginContainerState.close = null
+}
+
+type ListenerRecord = {
+    id: string
+    pluginName: string
+    eventName: MinirisuPluginEventName
+    callback: (payload: any) => void
+}
+
+const listeners: ListenerRecord[] = []
+
+export function addMinirisuPluginEventListener(
+    pluginName: string,
+    eventName: MinirisuPluginEventName,
+    callback: (payload: any) => void
+): string {
+    const id = v4()
+    listeners.push({ id, pluginName, eventName, callback })
+    return id
+}
+
+export function removeMinirisuPluginEventListener(id: string): void {
+    const idx = listeners.findIndex((item) => item.id === id)
+    if (idx !== -1) listeners.splice(idx, 1)
+}
+
+export function cleanupMinirisuPluginEventListeners(pluginName: string): void {
+    for (let i = listeners.length - 1; i >= 0; i--) {
+        if (listeners[i].pluginName === pluginName) {
+            listeners.splice(i, 1)
+        }
+    }
+}
+
+export function emitMinirisuPluginEvent(eventName: MinirisuPluginEventName, payload: any): void {
+    for (const record of [...listeners]) {
+        if (record.eventName !== eventName) continue
+        try {
+            record.callback(payload)
+        } catch (err) {
+            console.warn(`[MINIRisu Plugin Event] ${record.pluginName} (${eventName}) error:`, err)
+        }
+    }
+}
+
+let roomWatcherInstalled = false
+export function ensureMinirisuRoomWatcher(): void {
+    if (roomWatcherInstalled) return
+    roomWatcherInstalled = true
+    let lastKey = ''
+    $effect.root(() => {
+        $effect(() => {
+            const charIndex = get(selectedCharID)
+            const char = charIndex >= 0 ? DBState.db?.characters?.[charIndex] : null
+            const chatIndex = char ? (char.chatPage ?? 0) : -1
+            const chatId = char?.chats?.[chatIndex]?.id ?? ''
+            const key = `${charIndex}:${chatIndex}:${chatId}`
+            if (key !== lastKey) {
+                lastKey = key
+                emitMinirisuPluginEvent('roomChanged', {
+                    characterIndex: charIndex,
+                    chatIndex,
+                    chaId: char?.chaId ?? '',
+                    chatId,
+                })
+            }
+        })
+    })
+}
+
+export interface CharacterLiteSummary {
+    index: number
+    chaId: string
+    name: string
+    type: string
+    image: string
+    trashTime?: number
+    chatCount: number
+    chatPage: number
+    lastInteraction: number
+}
+
+export function buildCharacterListLite(characters: any[] | undefined): CharacterLiteSummary[] {
+    if (!Array.isArray(characters)) return []
+    return characters.map((c, index) => ({
+        index,
+        chaId: c?.chaId ?? '',
+        name: c?.name ?? '',
+        type: c?.type ?? 'character',
+        image: c?.image ?? '',
+        trashTime: c?.trashTime,
+        chatCount: Array.isArray(c?.chats) ? c.chats.length : 0,
+        chatPage: typeof c?.chatPage === 'number' ? c.chatPage : 0,
+        lastInteraction: typeof c?.lastInteraction === 'number' ? c.lastInteraction : 0,
+    }))
+}
+
+export function applyMessagePatch(
+    messages: any[],
+    messageIndex: number,
+    patch: Record<string, any>
+): boolean {
+    if (!Array.isArray(messages) || messageIndex < 0 || messageIndex >= messages.length) {
+        return false
+    }
+    const target = messages[messageIndex]
+    if (!target || typeof target !== 'object') return false
+    const allowedFields = ['data', 'disabled', 'role', 'saying', 'time', 'name', 'generationInfo', 'isComment']
+    for (const key of allowedFields) {
+        if (Object.hasOwn(patch, key)) {
+            target[key] = patch[key]
+        }
+    }
+    return true
+}
+
+export function upsertLorebookEntryInList(
+    list: any[],
+    entry: Record<string, any>
+): { action: 'updated' | 'inserted'; index: number } {
+    const matchComment = typeof entry.comment === 'string' && entry.comment.trim() !== '' ? entry.comment.trim() : null
+    const matchKey = typeof entry.key === 'string' && entry.key.trim() !== '' ? entry.key.trim() : null
+
+    const existingIdx = list.findIndex((item) => {
+        if (!item || typeof item !== 'object') return false
+        if (matchComment && item.comment === matchComment) return true
+        if (!matchComment && matchKey && item.key === matchKey) return true
+        return false
+    })
+
+    if (existingIdx !== -1) {
+        list[existingIdx] = { ...list[existingIdx], ...entry }
+        return { action: 'updated', index: existingIdx }
+    }
+
+    const newEntry = {
+        key: '',
+        comment: '',
+        content: '',
+        mode: 'normal',
+        insertorder: 100,
+        alwaysActive: false,
+        secondkey: '',
+        selective: false,
+        ...entry,
+    }
+    list.push(newEntry)
+    return { action: 'inserted', index: list.length - 1 }
+}

@@ -5,6 +5,7 @@
     import { chatNavigatorSettings as nav, chatNavigatorMove as navMove, DOT_COLORS, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
     import { settingsOpen } from "src/ts/stores.svelte";
     import { bigEditorSettings, saveBigEditorSettings } from "src/ts/gui/bigEditor.svelte";
+    import { BUBBLE_ACTION_LIST, bubbleActionConfig, resetBubbleActionConfig, setBubbleActionPlacement } from "src/ts/gui/chatBubbleActions.svelte";
     import { isTauri, isTauriMobile } from "src/ts/platform";
     import { checkAndroidUpdate } from "src/ts/update/androidUpdate";
     import { devLogState } from "src/ts/devlog.svelte";
@@ -96,6 +97,39 @@
     <button class="mr-plain" onclick={() => { nav.position = null; saveChatNavigatorSettings() }}>위치 초기화</button>
 </div>
 
+<h3 class="mt-6 mb-2 font-semibold">말풍선 위 버튼 정리</h3>
+<div class="flex flex-col gap-2 max-w-md text-sm">
+    <p class="text-xs text-textcolor2 leading-relaxed">
+        말풍선 오른쪽 위 버튼들을 <b>바깥에 꺼내 둘지</b>, <b>≡ 메뉴 안에 넣을지</b>, <b>아예 숨길지</b> 골라요. (화살표 ← → 는 항상 바깥에 남아요.)
+    </p>
+    {#each BUBBLE_ACTION_LIST as item (item.id)}
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-darkbg border border-darkborderc">
+            <span class="text-textcolor text-sm">{item.label}</span>
+            <div class="flex gap-1">
+                <button
+                    type="button"
+                    class="mr-seg"
+                    class:mr-on={bubbleActionConfig[item.id] === 'bar'}
+                    onclick={() => setBubbleActionPlacement(item.id, 'bar')}
+                >바깥</button>
+                <button
+                    type="button"
+                    class="mr-seg"
+                    class:mr-on={bubbleActionConfig[item.id] === 'menu'}
+                    onclick={() => setBubbleActionPlacement(item.id, 'menu')}
+                >≡ 안</button>
+                <button
+                    type="button"
+                    class="mr-seg"
+                    class:mr-on={bubbleActionConfig[item.id] === 'hidden'}
+                    onclick={() => setBubbleActionPlacement(item.id, 'hidden')}
+                >숨김</button>
+            </div>
+        </div>
+    {/each}
+    <button type="button" class="mr-plain mt-1" onclick={resetBubbleActionConfig}>기본 배치로 되돌리기</button>
+</div>
+
 <h3 class="mt-6 mb-2 font-semibold">큰 글쓰기 창</h3>
 <label class="flex items-center gap-2 text-sm max-w-md">
     <input type="checkbox" bind:checked={bigEditorSettings.button} onchange={saveBigEditorSettings} />
@@ -111,6 +145,8 @@
     .mr-tool span { display: flex; flex-direction: column; }
     .mr-plain { align-self: flex-start; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
     .mr-step { min-width: 36px; padding: 6px 0; border-radius: 10px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
+    .mr-seg { padding: 4px 10px; border-radius: 8px; font-size: 12px; border: 1px solid var(--risu-theme-darkborderc); background: transparent; color: var(--risu-theme-textcolor2); }
+    .mr-seg.mr-on { color: var(--risu-theme-textcolor); border-color: var(--risu-theme-borderc); }
     .mr-on { background: var(--risu-theme-selected); }
     .mr-tool small { color: var(--risu-theme-textcolor2); font-size: 12px; }
     .mr-tool:disabled { opacity: 0.6; }
