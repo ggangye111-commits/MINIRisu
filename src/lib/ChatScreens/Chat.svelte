@@ -549,25 +549,26 @@
             style:font-size="{0.875 * (DBState.db.zoomsize / 100)}rem"
             style:line-height="{(DBState.db.lineHeight ?? 1.25) * (DBState.db.zoomsize / 100)}rem"
         >
-            {#key `${totalLengthPointer}|${chatReloadPointer}`}
-                <ChatBody
-                    {character}
-                    {firstMessage}
-                    {idx}
-                    {msgDisplay}
-                    {name}
-                    {bodyRoot}
-                    renderRevision={chatBodyRevision}
-                    modelShortName={
-                        messageGenerationInfo ? getModelInfo(messageGenerationInfo?.model).shortName : ''
-                    }
-                    role={role ?? null}
-                    bind:translated={translated}
-                    bind:translating={translating}
-                    bind:retranslate={retranslate}
-                    {renderRawStreaming}
-                    {rawStreamingText} />
-            {/key}
+            <!-- MINIRisu: re-parse in place when the chat length or a reload pointer changes, instead of
+                 re-creating the body with a key block. A new body starts empty and grows back, which made the
+                 chat scroll jump; the same body keeps showing the old text until the new one is ready. -->
+            <ChatBody
+                {character}
+                {firstMessage}
+                {idx}
+                {msgDisplay}
+                {name}
+                {bodyRoot}
+                renderRevision={`${chatBodyRevision}|${totalLengthPointer}|${chatReloadPointer}`}
+                modelShortName={
+                    messageGenerationInfo ? getModelInfo(messageGenerationInfo?.model).shortName : ''
+                }
+                role={role ?? null}
+                bind:translated={translated}
+                bind:translating={translating}
+                bind:retranslate={retranslate}
+                {renderRawStreaming}
+                {rawStreamingText} />
         </span>
         {#if idx >= 0 && !editMode && !editTranslationMode && !isOptimizedStreamingMessage && partialEditEnabled && (DBState.db.enableBlockPartialEdit || DBState.db.enableDragPartialEdit)}
             <PartialEditController

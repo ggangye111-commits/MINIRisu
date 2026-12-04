@@ -6,6 +6,8 @@
     import { createSimpleCharacter, DBState, selectedCharID, ReloadChatPointer } from 'src/ts/stores.svelte';
     import { chatFoldedStateMessageIndex } from 'src/ts/globalApi.svelte';
     import { get } from 'svelte/store';
+    import isEqual from 'lodash/isEqual';
+    import { createScrollAnchorKeeper } from 'src/ts/gui/scrollAnchor';
     
     const getCurrentChatRoomId = () => {
         const charId = get(selectedCharID);
@@ -38,28 +40,28 @@
     } = $props();
 
     let chatBody: HTMLDivElement;
-    let hashes: Set<number> = new Set();
-    type ChatInstance = {
-        updateStreamingDisplay?: (state: {
-            isOptimizedStreamingMessage: boolean
-            streamingOptimizationMode: StreamingDisplayOptimizationMode
-            rawStreamingText: string
-        }) => void
+    type ChatProps = Record<string, any>
+    type MountedMessage = {
+        element: HTMLDivElement
+        instance: ReturnType<typeof mount>
+        /** Reactive props the bubble reads. Only written here, never read, so this effect does not depend on them. */
+        props: ChatProps
+        /** Plain copy of what was last given, for spotting changes. */
+        last: ChatProps
     }
-    let mountInstances: Map<number, ChatInstance> = new Map();
+    // One mounted Chat per message, kept for as long as that message is on screen.
+    // MINIRisu: messages used to be keyed by a hash of their text, so any change (an edit, an
+    // inlay image, a trigger) threw the bubble away and mounted a new, empty one that only grew
+    // back after parsing. That shrink-and-grow is what made the chat scroll jump. Now a message
+    // keeps its bubble and only its props change; the body keeps showing the old text until the
+    // new one is parsed.
+    let mounted: Map<string, MountedMessage> = new Map();
 
-    //Non-cryptographic hash function to generate a unique hash for each message
-    function hashCode(str:string):number {
-        let hash = 0;
-        for (let i = 0, len = str.length; i < len; i++) {
-            let chr = str.charCodeAt(i);
-            hash = (hash << 5) - hash + chr;
-            hash |= 0; // Convert to 32bit integer
-        }
-        if(hash == 0){
-            hash = 1; // Ensure hash is not zero
-        }
-        return hash;
+    const anchorKeeper = createScrollAnchorKeeper(() => chatBody?.closest('.default-chat-screen') as HTMLElement | null)
+
+    /** A message's identity: its chatId, or its position for old messages that have none. */
+    function messageKey(message: Message, index: number): string {
+        return message.chatId ? `id:${message.chatId}` : `idx:${index}`
     }
 
     const updateChatBody = () => {
@@ -67,8 +69,6 @@
             return
         }
 
-        let nextHash = 0;
-        let currentHashes: Set<number> = new Set();
         const charImage = getCharImage(currentCharacter.image, 'css')
         const userImage = getCharImage(userIcon, 'css')
         const simpleChar = createSimpleCharacter(currentCharacter);
@@ -88,91 +88,89 @@
             loadEnd = Math.max(0, chatFoldedStateMessageIndex.index - loadPages)
         }
 
-        const reloadPointerMap = get(ReloadChatPointer);
+        const seen: Set<string> = new Set();
+        // Newest first: the container is column-reverse, so its first child shows at the bottom.
+        let previous: Element | null = null;
 
         for(let i=loadStart ; i >= loadEnd; i--){
             if(i < 0) break; // Prevent out of bounds
             const message = messages[i];
+            let key = messageKey(message, i)
+            if(seen.has(key)) key = `idx:${i}` // two messages sharing a chatId: fall back to position
+            seen.add(key)
             const messageLargePortrait = message.role === 'user' ? (userIconPortrait ?? false) : ((currentCharacter as character).largePortrait ?? false);
-            const reloadPointer = reloadPointerMap[i] ?? 0;
             const activeStreamingMessage = i === activeStreamingIndex && message.role === 'char';
-            const hashMessageData = activeStreamingMessage ? '' : message.data;
-            let hashd = hashMessageData + (message.chatId ?? '') + i.toString() + messageLargePortrait.toString() + message.disabled?.toString() + reloadPointer.toString();
-            const currentHash = hashCode(hashd);
-            currentHashes.add(currentHash);
-            if(!hashes.has(currentHash)){
-                const b = document.createElement('div');
-                b.setAttribute('x-hashed', currentHash.toString());
-                b.classList.add('chat-message-container');
-                const inst = mount(Chat, {
-                    target: b,
-                    props: {
-                        message: message.data,
-                        isLastMemory: false,
-                        idx: i,
-                        totalLength: messages.length,
-                        img: message.role === 'user' ? userImage : charImage,
-                        onReroll: onReroll,
-                        unReroll: unReroll,
-                        rerollIcon: 'dynamic',
-                        character: simpleChar,
-                        largePortrait: messageLargePortrait,
-                        messageGenerationInfo: message.generationInfo,
-                        role: message.role,
-                        name: message.role === 'user' ? currentUsername : currentCharacter.name,
-                        isComment: message.isComment ?? false,
-                        disabled: message.disabled ?? false,
-                        isOptimizedStreamingMessage: activeStreamingMessage,
-                        streamingOptimizationMode: performanceMode,
-                        rawStreamingText: message.data,
-                    },
+            const next: ChatProps = {
+                message: message.data,
+                isLastMemory: false,
+                idx: i,
+                totalLength: messages.length,
+                img: message.role === 'user' ? userImage : charImage,
+                onReroll: onReroll,
+                unReroll: unReroll,
+                rerollIcon: 'dynamic',
+                character: simpleChar,
+                largePortrait: messageLargePortrait,
+                messageGenerationInfo: message.generationInfo,
+                role: message.role,
+                name: message.role === 'user' ? currentUsername : currentCharacter.name,
+                isComment: message.isComment ?? false,
+                disabled: message.disabled ?? false,
+                isOptimizedStreamingMessage: activeStreamingMessage,
+                streamingOptimizationMode: performanceMode,
+                rawStreamingText: message.data,
+            }
 
-                })
-                mountInstances.set(currentHash, inst);
-                const nextElement = nextHash === 0 ? null : chatBody.querySelector(`[x-hashed="${nextHash}"]`);
-                if(nextElement){
-                    chatBody.insertBefore(b, nextElement?.nextSibling);
-                }
-                else{
-                    chatBody.prepend(b);
-                }
+            let entry = mounted.get(key)
+            if(!entry){
+                const element = document.createElement('div');
+                element.classList.add('chat-message-container');
+                element.setAttribute('x-message-key', key);
+                const props = $state({ ...next })
+                entry = { element, props, last: next, instance: mount(Chat, { target: element, props }) }
+                mounted.set(key, entry)
+                anchorKeeper.observe(element)
             }
             else{
-                mountInstances.get(currentHash)?.updateStreamingDisplay?.({
-                    isOptimizedStreamingMessage: activeStreamingMessage,
-                    streamingOptimizationMode: performanceMode,
-                    rawStreamingText: message.data,
-                })
+                // Only assign what changed, so unchanged props do not wake up the bubble.
+                // Objects (the character summary, generation info) are rebuilt on every update,
+                // so they are compared by content; otherwise every bubble would re-parse each time.
+                for(const name in next){
+                    const before = entry.last[name]
+                    const after = next[name]
+                    const same = (before && after && typeof before === 'object' && typeof after === 'object')
+                        ? isEqual(before, after)
+                        : Object.is(before, after)
+                    if(!same){
+                        entry.props[name] = after
+                    }
+                }
+                entry.last = next
             }
-            nextHash = currentHash;
-            
+
+            const wanted: ChildNode | null = previous ? previous.nextSibling : chatBody.firstChild
+            if(entry.element !== wanted){
+                chatBody.insertBefore(entry.element, wanted)
+            }
+            previous = entry.element
         }
 
-        //@ts-expect-error Set<T> requires type arg, and Set.difference needs 'esnext' lib (polyfilled by Core-js)
-        const toRemove:Set = hashes.difference(currentHashes);
-        toRemove.forEach((hash) => {
-            const inst = mountInstances.get(hash);
-            if(inst){
-                unmount(inst);
-                mountInstances.delete(hash);
-            }
-            const element = chatBody.querySelector(`[x-hashed="${hash}"]`);
-            if(element){
-                chatBody.removeChild(element);
-            }
-        });
-
-        hashes = currentHashes;
-        
+        for(const [key, entry] of mounted){
+            if(seen.has(key)) continue
+            anchorKeeper.unobserve(entry.element)
+            unmount(entry.instance)
+            entry.element.remove()
+            mounted.delete(key)
+        }
     };
 
     onDestroy(() => {
         console.log('Unmounting Chats');
-        hashes.clear();
-        mountInstances.forEach((inst) => {
-            unmount(inst);
+        anchorKeeper.destroy();
+        mounted.forEach((entry) => {
+            unmount(entry.instance);
         });
-        mountInstances.clear();
+        mounted.clear();
     })
 
     function checkIfAtBottom() {

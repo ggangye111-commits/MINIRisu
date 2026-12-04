@@ -19,7 +19,7 @@
         translated: boolean
         translating: boolean
         retranslate: boolean
-        renderRevision?: number
+        renderRevision?: number|string
         bodyRoot?: HTMLElement|null
         modelShortName: string
         renderRawStreaming?: boolean
@@ -46,7 +46,7 @@
     let lastParsed = ''
     let lastCharArg:string|simpleCharacterArgument = null
     let lastChatId = -10
-    let lastRenderedRevision: number | null = null
+    let lastRenderedRevision: number | string | null = null
 
     function getCbsCondition(){
         try{
@@ -66,7 +66,7 @@
 
     let shouldRenderRawStreaming = $derived(renderRawStreaming && !translated && !retranslate)
 
-    const markParsing = async (data: string, charArg: string | simpleCharacterArgument, chatID: number, requestedRevision: number, tries?:number) => {
+    const markParsing = async (data: string, charArg: string | simpleCharacterArgument, chatID: number, requestedRevision: number | string, tries?:number) => {
         // track 'translated' and 'retranslate' state
         translated;
         retranslate;
