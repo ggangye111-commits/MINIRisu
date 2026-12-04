@@ -78,3 +78,10 @@ Jeongmin's phone can be connected to her Windows PC by USB; adb lives in
 For freezes, `adb bugreport` and read `FS/data/anr/` thread dumps; `adb logcat` for crashes.
 If adb says "unauthorized": close chrome://inspect, `adb kill-server`, revoke USB debugging
 authorizations on the phone, toggle USB debugging, replug.
+
+## Later — only when Jeongmin asks
+- Build plugins into MINIRisu as app features: Spark theme (스파크 개인판), 정리의 신 (OrganizeGod), 에셋의 신 (AssetGod).
+  She will say when; Claude usage is limited, so do not start these on your own.
+- Asset Maid illustrations in their own storage instead of the bot's additional assets. Today they stay in
+  `additionalAssets` (Asset Maid reads and verifies that list in many places) and MINIRisu only separates them in
+  the UI and in exports (`src/ts/assetMaidAssets.ts`). A real move needs Asset Maid changes in step with MINIRisu.

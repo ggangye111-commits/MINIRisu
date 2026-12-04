@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isAssetMaidChatIllustration } from 'src/ts/assetMaidAssets';
     import { FileMusicIcon, PlusIcon } from "@lucide/svelte";
     import { type character, type groupChat } from "src/ts/storage/database.svelte";
     import { getFileSrc, saveAsset } from "src/ts/globalApi.svelte";
@@ -17,6 +18,7 @@
         if(currentCharacter.type ==='character'){
             if(currentCharacter.additionalAssets){
                 for(let i = 0; i < currentCharacter.additionalAssets.length; i++){
+                    if(isAssetMaidChatIllustration(currentCharacter.additionalAssets[i][0])) continue
                     // console.log('check content type ...', currentCharacter.additionalAssets[i][0], currentCharacter.additionalAssets[i][1]);
                     if(currentCharacter.additionalAssets[i].length > 2 && currentCharacter.additionalAssets[i][2]) {
                         assetFileExtensions[i] = currentCharacter.additionalAssets[i][2]
@@ -53,6 +55,8 @@
     </button>
     {#if currentCharacter.additionalAssets}
         {#each currentCharacter.additionalAssets as additionalAsset, i}
+            <!-- MINIRisu: Asset Maid chat illustrations are not bot assets to insert by hand -->
+            {#if !isAssetMaidChatIllustration(additionalAsset[0])}
                 <button onclick={()=>{
                     onSelect(additionalAsset)
                 }}>
@@ -71,6 +75,7 @@
                         {/if}
                     {/if}
                 </button>
+            {/if}
         {/each}
     {/if}
 {/if}

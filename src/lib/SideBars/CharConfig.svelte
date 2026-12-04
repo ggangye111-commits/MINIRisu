@@ -3,6 +3,9 @@
     import { tokenizeAccurate } from "../../ts/tokenizer";
     import { getCurrentCharacter, saveImage as saveAsset, type character, type groupChat } from "../../ts/storage/database.svelte";
     import { DBState } from 'src/ts/stores.svelte';
+    import { isAssetMaidChatIllustration } from 'src/ts/assetMaidAssets';
+    // MINIRisu: Asset Maid chat illustrations are shown apart from the bot's own assets.
+    let assetSection: 'bot' | 'am' = $state('bot')
     import { untrack } from 'svelte';
     import { CharConfigSubMenu, MobileGUI, ShowRealmFrameStore, selectedCharID, hypaV3ModalOpen } from "../../ts/stores.svelte";
     import { PlusIcon, SmileIcon, TrashIcon, UserIcon, ActivityIcon, BookIcon, User, Braces, Volume2Icon, DownloadIcon, HardDriveUploadIcon, Share2Icon, ImageIcon, ImageOffIcon, ArrowUp, ArrowDown } from '@lucide/svelte'
@@ -97,6 +100,8 @@
         if(DBState.db.characters[$selectedCharID].type ==='character' && DBState.db.useAdditionalAssetsPreview){
             if((DBState.db.characters[$selectedCharID] as character).additionalAssets){
                 for(let i = 0; i < (DBState.db.characters[$selectedCharID] as character).additionalAssets.length; i++){
+                    // MINIRisu: only load previews for the tab being shown (bot assets or Asset Maid illustrations)
+                    if(isAssetMaidChatIllustration((DBState.db.characters[$selectedCharID] as character).additionalAssets[i][0]) !== (assetSection === 'am')) continue
                     if((DBState.db.characters[$selectedCharID] as character).additionalAssets[i].length > 2 && (DBState.db.characters[$selectedCharID] as character).additionalAssets[i][2]) {
                         assetFileExtensions[i] = (DBState.db.characters[$selectedCharID] as character).additionalAssets[i][2]
                     } else
@@ -244,6 +249,12 @@
         }
     }
 
+
+    let amIllustrationCount = $derived.by(() => {
+        const char = DBState.db.characters[$selectedCharID]
+        if (!char || char.type !== 'character') return 0
+        return (char.additionalAssets ?? []).filter(asset => isAssetMaidChatIllustration(asset[0])).length
+    })
 </script>
 
 {#if licensed !== 'private' && !$MobileGUI}
@@ -601,12 +612,24 @@
                 <OptionInput value="dynamic">{language.dynamic}</OptionInput>
             </SelectInput>
             {/if}
+            {#if amIllustrationCount > 0}
+                <!-- MINIRisu: Asset Maid chat illustrations get their own tab so they don't mix with the bot's assets. -->
+                <div class="flex gap-2 mt-2">
+                    <button class="px-3 py-1 rounded-full border border-darkborderc" class:bg-selected={assetSection === 'bot'} onclick={() => { assetSection = 'bot' }}>
+                        봇 에셋 {(DBState.db.characters[$selectedCharID].additionalAssets?.length ?? 0) - amIllustrationCount}
+                    </button>
+                    <button class="px-3 py-1 rounded-full border border-darkborderc" class:bg-selected={assetSection === 'am'} onclick={() => { assetSection = 'am' }}>
+                        에셋메이드 삽화 {amIllustrationCount}
+                    </button>
+                </div>
+            {/if}
             <div class="w-full max-w-full border border-selected rounded-md p-2 mt-2 risu-panel">
                 <table class="contain w-full max-w-full tabler mt-2">
                 <tbody>
                     <tr>
                         <th class="font-medium">{language.value}</th>
                         <th class="font-medium cursor-pointer w-10">
+                            {#if assetSection === 'bot'}
                             <button class="hover:text-green-500" onclick={async () => {
                                 if(DBState.db.characters[$selectedCharID].type === 'character'){
                                     const da = await selectMultipleFile(['png', 'webp', 'mp4', 'mp3', 'gif', 'jpeg', 'jpg', 'ttf', 'otf', 'css', 'webm', 'woff', 'woff2', 'svg', 'avif'])
@@ -626,6 +649,7 @@
                             }}>
                                 <PlusIcon />
                             </button>
+                            {/if}
                         </th>
                     </tr>
                     {#if (!DBState.db.characters[$selectedCharID].additionalAssets) || DBState.db.characters[$selectedCharID].additionalAssets.length === 0}
@@ -634,6 +658,7 @@
                         </tr>
                     {:else}
                         {#each DBState.db.characters[$selectedCharID].additionalAssets as assets, i}
+                            {#if isAssetMaidChatIllustration(assets[0]) === (assetSection === 'am')}
                             <tr>
                                 <td class="font-medium truncate">
                                     {#if assetFilePath[i] && DBState.db.useAdditionalAssetsPreview}
@@ -679,6 +704,7 @@
                                     {/if}
                                 </th>
                             </tr>
+                            {/if}
                         {/each}
                     {/if}
                 </tbody>
