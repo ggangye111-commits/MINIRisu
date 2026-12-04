@@ -1,4 +1,5 @@
 import { allowedDbKeys, customProviderStore, getV2PluginAPIs, handlePluginInstallViaPlugin, pluginV2, type PluginV2ProviderArgument, type PluginV2ProviderOptions, type RisuPlugin } from "../plugins.svelte";
+import { holdKeepAliveForPlugin, releaseAllPluginKeepAlives, releasePluginKeepAlive, updatePluginKeepAlive } from 'src/ts/android/keepAlive';
 import { SandboxHost } from "./factory";
 import { createPluginScriptHashGetter, getPluginPermissionKey, PluginPermissionSessionCache, runWithPluginPermission, type PluginPermission } from "./pluginPermissionCache";
 import { getDatabase } from "src/ts/storage/database.svelte";
@@ -722,6 +723,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
     addPluginUnloadCallback(plugin.name, () => {
         closeContainer();
         cleanupMinirisuPluginEventListeners(plugin.name);
+        releaseAllPluginKeepAlives(plugin.name);
     });
 
     const oldApis = getV2PluginAPIs();
@@ -1179,6 +1181,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'surgicalPatch',
                 'realtimeEvents',
                 'providerModelAllowed',
+                'keepAliveHold',
             ],
         }),
         getCharacterListLite: () => {
@@ -1250,6 +1253,16 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         },
         removeMinirisuEventListener: (id: string) => {
             removeMinirisuPluginEventListener(id);
+        },
+        // Keep Android from cutting the network while this plugin works in the background (illustration, TTS...).
+        holdKeepAlive: (label?: string, timeoutMs?: number) => {
+            return holdKeepAliveForPlugin(plugin.name, label, timeoutMs);
+        },
+        updateKeepAlive: (id: string, label?: string, timeoutMs?: number) => {
+            return updatePluginKeepAlive(plugin.name, id, label, timeoutMs);
+        },
+        releaseKeepAlive: (id: string) => {
+            return releasePluginKeepAlive(plugin.name, id);
         },
         getRootDocument: async () => {
             const conf = await getPermission('mainDom');

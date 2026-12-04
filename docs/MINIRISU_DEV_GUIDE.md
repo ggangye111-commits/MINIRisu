@@ -62,7 +62,8 @@ const isMinirisu = caps?.app === 'MINIRisu';
     "assetUrl",
     "surgicalPatch",
     "realtimeEvents",
-    "providerModelAllowed"
+    "providerModelAllowed",
+    "keepAliveHold"
   ]
 }
 ```
@@ -127,6 +128,23 @@ await risuai.removeMinirisuEventListener(subId);
 - 답장이 실패하거나 중단되면 `messageUpdated`(`source: 'reply'`)는 오지 않습니다.
 - 동시 채팅 중엔 화면에 없는 방의 이벤트도 옵니다. 항상 `characterIndex`/`chatIndex`로 어느 방인지 확인하세요.
 - 이 이벤트들은 `src/ts/process/replyProgress.ts` 한 곳의 기록에서 나옵니다. 답장 진행에 반응하는 새 기능이 필요하면 거기에 연결하세요.
+
+### 3.5-1 백그라운드 작업 유지 (`holdKeepAlive`)
+리스를 닫아 둔 사이에 플러그인이 일을 하면(삽화·TTS·요약), 안드로이드가 네트워크를 끊을 수 있습니다. 일하는 동안 유지 장치를 잡아 두세요.
+```js
+const id = await risuai.holdKeepAlive('삽화 그리는 중…', 5 * 60_000); // 알림 글자, 시간 제한(ms, 기본 10분, 최대 30분)
+try {
+  await risuai.updateKeepAlive(id, '삽화 2/3 그리는 중…');           // 글자 바꾸기 (세 번째 인자로 시간 제한 연장)
+  // ... 작업 ...
+} finally {
+  await risuai.releaseKeepAlive(id);                                   // 꼭 풀기 (안 풀어도 시간 제한·플러그인 종료 때 자동으로 풀림)
+}
+```
+- ⚠️ **안드로이드 12+는 앱이 꺼져 있을 때 유지 장치를 *새로* 켜는 걸 막습니다.** 그래서 이미 켜져 있을 때 잡아야 합니다:
+  - 가장 확실: `chatSent` 때 잡고, 일이 끝나면 풀기.
+  - 또는 `messageUpdated`(`source: 'reply'`)를 받자마자 잡기 — 답장이 끝나도 유지 장치가 **10초** 더 켜져 있어서(`REPLY_HANDOFF_MS`) 그 사이에 이어받을 수 있습니다.
+- 알림에는 가장 최근에 바뀐 작업의 글자가 보입니다. 웹리스·데스크톱에서는 `''`를 돌려주고 아무 일도 하지 않습니다.
+- 코드: `src/ts/android/keepAlive.ts`, `MainActivity.KeepAlive`.
 
 ### 3.6 프로바이더 매니저 모델 호출
 - `risuai.runLLMModel({ mode: 'otherAx', messages })`는 MINIRisu에서 기본적으로 `allowPlugins: true`로 동작해 프로바이더 매니저 모델을 바로 호출할 수 있습니다. (명시적으로 막고 싶을 때만 `allowPlugins: false` 전달)

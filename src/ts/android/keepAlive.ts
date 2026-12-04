@@ -72,6 +72,88 @@ function progressNotification(replies: ReplyProgress[]): { title: string; text: 
     }
 }
 
+// ------------------------------------------------------------------ plugin holds
+//
+// A plugin that keeps working after a reply (illustration, TTS, summary) asks for a hold, so Android does not cut
+// its network when Jeongmin has left the app. Android 12+ refuses to *start* the foreground service from the
+// background, so plugins should take the hold while the service is already running: at `chatSent`, or within
+// REPLY_HANDOFF_MS after the reply ends (the chat hold lingers that long so a `messageUpdated` listener can take over).
+
+/** How long the chat hold stays after a reply ends, so a plugin reacting to it can take over the keep-alive. */
+export const REPLY_HANDOFF_MS = 10_000
+/** A plugin hold ends by itself after this long unless released or renewed (guards against a plugin that forgets). */
+export const PLUGIN_HOLD_DEFAULT_MS = 10 * 60_000
+export const PLUGIN_HOLD_MAX_MS = 30 * 60_000
+
+interface PluginHold {
+    pluginName: string
+    reason: string
+    timer: ReturnType<typeof setTimeout>
+}
+
+const pluginHolds = new Map<string, PluginHold>()
+let holdCounter = 0
+
+function holdLabel(pluginName: string, label: string | undefined): string {
+    const text = (label ?? '').trim()
+    return text || `${pluginName} 작업 중…`
+}
+
+function holdTimeout(timeoutMs: number | undefined): number {
+    const ms = Number(timeoutMs)
+    if (!Number.isFinite(ms) || ms <= 0) return PLUGIN_HOLD_DEFAULT_MS
+    return Math.min(ms, PLUGIN_HOLD_MAX_MS)
+}
+
+/** Start keeping the app alive for `pluginName`'s work. Returns the hold id ('' when not on Android). */
+export function holdKeepAliveForPlugin(pluginName: string, label?: string, timeoutMs?: number): string {
+    if (!bridge()) return ''
+    const id = `${pluginName}#${++holdCounter}`
+    const reason = `plugin:${id}`
+    const timer = setTimeout(() => dropHold(id), holdTimeout(timeoutMs))
+    pluginHolds.set(id, { pluginName, reason, timer })
+    acquireKeepAlive(reason, holdLabel(pluginName, label))
+    return id
+}
+
+/** Change a hold's notification text and/or extend its time limit. */
+export function updatePluginKeepAlive(pluginName: string, id: string, label?: string, timeoutMs?: number): boolean {
+    const hold = pluginHolds.get(id)
+    if (!hold || hold.pluginName !== pluginName) return false
+    if (timeoutMs !== undefined) {
+        clearTimeout(hold.timer)
+        hold.timer = setTimeout(() => dropHold(id), holdTimeout(timeoutMs))
+    }
+    if (label !== undefined) {
+        try {
+            bridge()?.update?.(hold.reason, hold.pluginName, holdLabel(hold.pluginName, label))
+        } catch {}
+    }
+    return true
+}
+
+export function releasePluginKeepAlive(pluginName: string, id: string): boolean {
+    const hold = pluginHolds.get(id)
+    if (!hold || hold.pluginName !== pluginName) return false
+    return dropHold(id)
+}
+
+function dropHold(id: string): boolean {
+    const hold = pluginHolds.get(id)
+    if (!hold) return false
+    clearTimeout(hold.timer)
+    pluginHolds.delete(id)
+    releaseKeepAlive(hold.reason)
+    return true
+}
+
+/** Plugin unloaded: drop every hold it still has. */
+export function releaseAllPluginKeepAlives(pluginName: string) {
+    for (const [id, hold] of [...pluginHolds]) {
+        if (hold.pluginName === pluginName) dropHold(id)
+    }
+}
+
 let installed = false
 
 export function installKeepAlive() {
@@ -80,6 +162,7 @@ export function installKeepAlive() {
 
     let chatHeld = false
     let refreshTimer: ReturnType<typeof setInterval> | null = null
+    let handoffTimer: ReturnType<typeof setTimeout> | null = null
 
     const refreshNotification = () => {
         const replies = activeReplies()
@@ -95,13 +178,22 @@ export function installKeepAlive() {
         if (active === chatHeld) return
         chatHeld = active
         if (active) {
+            if (handoffTimer !== null) clearTimeout(handoffTimer)
+            handoffTimer = null
             acquireKeepAlive('chat', '응답 받아오는 중…')
             refreshNotification()
             refreshTimer ??= setInterval(refreshNotification, NOTIFICATION_REFRESH_MS)
         } else {
             if (refreshTimer !== null) clearInterval(refreshTimer)
             refreshTimer = null
-            releaseKeepAlive('chat')
+            // Keep the service up a little longer so a plugin reacting to the finished reply can take over.
+            try {
+                bridge()?.update?.('chat', '답장 완료', '이어서 할 일이 있는지 확인하는 중…')
+            } catch {}
+            handoffTimer = setTimeout(() => {
+                handoffTimer = null
+                if (!chatHeld) releaseKeepAlive('chat')
+            }, REPLY_HANDOFF_MS)
         }
     }
     onGeneratingChange(syncChatKeepAlive)

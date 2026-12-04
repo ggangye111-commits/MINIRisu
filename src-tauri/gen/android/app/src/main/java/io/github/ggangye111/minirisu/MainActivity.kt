@@ -106,36 +106,43 @@ class MainActivity : TauriActivity() {
      * (src/ts/android/keepAlive.ts), and notifyReply tells her a reply arrived while she was away.
      */
     inner class KeepAlive {
-        private inner class Shown(val title: String, val text: String)
+        /** `seq` orders entries by last change: the notification shows whatever changed most recently. */
+        private inner class Shown(val title: String, val text: String, val seq: Long)
         private val activeReasons = ConcurrentHashMap<String, Shown>()
+        private val changeCounter = java.util.concurrent.atomic.AtomicLong(0)
         @Volatile private var askedNotificationPermission = false
 
-        /** The chat reply's progress wins over other work (asset sync) when both run. */
-        private fun current(): Shown? = activeReasons[CHAT_REASON] ?: activeReasons.values.firstOrNull()
+        private fun current(): Shown? = activeReasons.values.maxByOrNull { it.seq }
+
+        private fun show() {
+            val shown = current() ?: return
+            // Android 12+ refuses to *start* a foreground service from the background, so while the service
+            // already runs (a reply just ended, a plugin takes over) only its notification is rewritten.
+            KeepAliveService.update(this@MainActivity, shown.title, shown.text)
+        }
 
         @JavascriptInterface
         fun acquire(reason: String, label: String) {
             val key = reason.ifBlank { "default" }
-            activeReasons[key] = Shown(KeepAliveService.DEFAULT_TITLE, label.ifBlank { KeepAliveService.DEFAULT_LABEL })
+            activeReasons[key] = Shown(KeepAliveService.DEFAULT_TITLE, label.ifBlank { KeepAliveService.DEFAULT_LABEL }, changeCounter.incrementAndGet())
             maybeRequestNotificationPermission()
-            current()?.let { KeepAliveService.start(this@MainActivity, it.title, it.text) }
+            show()
         }
 
         @JavascriptInterface
         fun update(reason: String, title: String, text: String) {
             val key = reason.ifBlank { "default" }
             if (!activeReasons.containsKey(key)) return
-            activeReasons[key] = Shown(title.ifBlank { KeepAliveService.DEFAULT_TITLE }, text)
-            current()?.let { KeepAliveService.update(this@MainActivity, it.title, it.text) }
+            activeReasons[key] = Shown(title.ifBlank { KeepAliveService.DEFAULT_TITLE }, text, changeCounter.incrementAndGet())
+            show()
         }
 
         @JavascriptInterface
         fun release(reason: String) {
             val key = reason.ifBlank { "default" }
             activeReasons.remove(key)
-            val remaining = current()
-            if (remaining != null) {
-                KeepAliveService.update(this@MainActivity, remaining.title, remaining.text)
+            if (current() != null) {
+                show()
             } else {
                 KeepAliveService.stop(this@MainActivity)
             }
@@ -864,8 +871,6 @@ class MainActivity : TauriActivity() {
         private const val APK_MIME = "application/vnd.android.package-archive"
         private const val MAX_EXIT_RECORDS = 8
         private const val MAX_TRACE_BYTES = 60_000
-        /** Reason name src/ts/android/keepAlive.ts uses for chat replies. */
-        private const val CHAT_REASON = "chat"
         /** Shortest gap between two asset-sync notification updates (Android drops faster updates anyway). */
         private const val ASSET_PROGRESS_INTERVAL_MS = 1000L
     }

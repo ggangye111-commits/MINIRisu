@@ -47,6 +47,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   in the background; asset sync count moves. Kotlin was not compiled when written (no Android SDK in that
   session): if the build fails, look at `KeepAliveService.kt` / `MainActivity.KeepAlive` first.
 - Plugin events `chatSent`, `streamingTick`, `messageUpdated` (`source: 'reply'`) now really fire.
+- Plugin keep-alive holds (`holdKeepAlive`), 10 s hand-off after each reply.
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -99,6 +100,12 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   `onReplyProgress`: the Android notification (`android/keepAlive.ts`) and plugin events
   (`ensureMinirisuReplyEvents` in `plugins/apiV3/minirisuPluginBridge.svelte.ts`: `chatSent`, `streamingTick`,
   `messageUpdated`). Anything new that needs to know how a reply is going should listen here, not poll the DB.
+- Plugin keep-alive holds: `risuai.holdKeepAlive/updateKeepAlive/releaseKeepAlive` (feature `keepAliveHold`) →
+  `holdKeepAliveForPlugin` etc. in `src/ts/android/keepAlive.ts`; each hold is its own reason `plugin:<name>#<n>` in
+  `MainActivity.KeepAlive`, with a time limit (default 10 min, max 30) and release on plugin unload. Android 12+ refuses
+  to start the service from the background, so the chat hold lingers `REPLY_HANDOFF_MS` (10 s) after a reply and
+  `MainActivity.KeepAlive` only rewrites the notification (never restarts the service) while it runs; the notification
+  shows the most recently changed reason.
 - Direct web-account asset fill: `MainActivity.AssetSync` (`window.MINIRisuAssetSync`) +
   `src/ts/android/accountAssetSync.svelte.ts` (Settings → MINIRisu → 빠진 에셋 채우기). Scans DB-referenced
   `assets/*` against local `AppData/assets`, downloads missing files in 8 native parallel threads straight to disk
