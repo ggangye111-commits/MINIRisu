@@ -1,4 +1,6 @@
 import { hasNativeDownloads, saveToDownloads } from './android/nativeFiles';
+import { readAppData, writeAppData } from './storage/appDataFs';
+import { devLog } from './devlog.svelte';
 import {
     writeFile,
     BaseDirectory,
@@ -220,7 +222,7 @@ export async function readImage(data: string) {
             if (appDataDirPath === '') {
                 appDataDirPath = await appDataDir();
             }
-            return await readFile(await join(appDataDirPath, data))
+            return await readAppData(data)
         }
         return await readFile(data)
     }
@@ -254,9 +256,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
         fileExtension = fileName.split('.').pop()
     }
     if (isTauri) {
-        await writeFile(`assets/${id}.${fileExtension}`, data, {
-            baseDir: BaseDirectory.AppData
-        });
+        await writeAppData(`assets/${id}.${fileExtension}`, data);
         return `assets/${id}.${fileExtension}`
     }
     else {
@@ -277,7 +277,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
  */
 export async function loadAsset(id: string) {
     if (isTauri) {
-        return await readFile(id, { baseDir: BaseDirectory.AppData })
+        return await readAppData(id)
     }
     else {
         return await forageStorage.getItem(id) as unknown as Uint8Array
@@ -318,6 +318,21 @@ export async function flushPendingSave() {
     while (changed || saving.state || saveKV.hasDirty()) {
         await sleep(50)
     }
+}
+
+/**
+ * MINIRisu: save right away when the app goes to the background, instead of waiting for the
+ * change debounce. Android may kill a background app (for memory, e.g. split screen with a
+ * video app); this way the last changes are already on disk when that happens.
+ */
+export function installSaveOnHide() {
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && saveTimeout) {
+            clearTimeout(saveTimeout)
+            saveTimeout = null
+            changed = true
+        }
+    })
 }
 
 export async function saveDb() {
@@ -479,17 +494,21 @@ export async function saveDb() {
 
             kvDirty = saveKV.takeDirty()
             toSave.kv = kvDirty
+            const encodeStarted = performance.now()
             await encoder.set(db, toSave)
             const encoded = encoder.encode()
+            const encodeMs = performance.now() - encodeStarted
             if (!encoded) {
                 saveKV.markDirty(kvDirty)
                 await sleep(1000)
                 continue
             }
             const dbData = new Uint8Array(encoded)
+            const writeStarted = performance.now()
             if (isTauri) {
-                await writeFile('database/database.bin', dbData, { baseDir: BaseDirectory.AppData });
-                await writeFile(`database/dbbackup-${(Date.now() / 100).toFixed()}.bin`, dbData, { baseDir: BaseDirectory.AppData });
+                await writeAppData('database/database.bin', dbData, {
+                    copyTo: `database/dbbackup-${(Date.now() / 100).toFixed()}.bin`
+                });
             }
             else {
 
@@ -503,6 +522,11 @@ export async function saveDb() {
             }
             if (!forageStorage.isAccount) {
                 await getDbBackups()
+            }
+            // MINIRisu developer log: slow saves are a likely cause of freezes on the phone.
+            const writeMs = performance.now() - writeStarted
+            if (encodeMs + writeMs >= SLOW_SAVE_MS) {
+                devLog('warn', 'save', `저장이 오래 걸림: 정리 ${Math.round(encodeMs)}ms, 쓰기 ${Math.round(writeMs)}ms, 크기 ${(dbData.byteLength / 1048576).toFixed(1)}MB`)
             }
             savetrys = 0
             await saveDbKei()
@@ -522,6 +546,8 @@ export async function saveDb() {
         saving.state = false
     }
 }
+
+const SLOW_SAVE_MS = 1000
 
 const dbBackupPrefix = 'database/dbbackup-'
 const dbBackupSuffix = '.bin'
@@ -2303,7 +2329,7 @@ export async function loadInternalBackup() {
     const selectedBackup = internalBackups[alertResult]
 
     const data = isTauri ? (
-        await readFile('database/' + selectedBackup, { baseDir: BaseDirectory.AppData })
+        await readAppData('database/' + selectedBackup)
     ) : (await forageStorage.getItem(selectedBackup))
 
     const decoded = await decodeRisuSave(Buffer.from(data) as unknown as Uint8Array)

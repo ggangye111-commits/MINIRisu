@@ -1,5 +1,7 @@
 package io.github.ggangye111.minirisu
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.ContentValues
@@ -23,6 +25,7 @@ import java.io.File
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 class MainActivity : TauriActivity() {
     // Wry's default back handling goes back in the WebView history and closes the
@@ -54,6 +57,8 @@ class MainActivity : TauriActivity() {
         webView.addJavascriptInterface(Updater(), "MINIRisuUpdater")
         webView.addJavascriptInterface(Files(), "MINIRisuFiles")
         webView.addJavascriptInterface(SystemBars(), "MINIRisuSystemBars")
+        webView.addJavascriptInterface(Diagnostics(), "MINIRisuDiagnostics")
+        webView.addJavascriptInterface(AppFiles(), "MINIRisuAppFiles")
     }
 
     /** Sends an update event to src/ts/update/androidUpdate.ts. */
@@ -248,6 +253,89 @@ class MainActivity : TauriActivity() {
     }
 
     /**
+     * Writes files inside this app's own data folder (Risu's AppData: save file, chats, assets,
+     * plugin storage) for src/ts/storage/appDataFs.ts.
+     *
+     * Why: on Android, Tauri cannot use its binary IPC (the WebView does not give the request
+     * body to the app), so every Tauri writeFile turns the bytes into a JSON list of numbers -
+     * a 30MB save becomes a 100MB+ string built on the page's main thread. That froze the app
+     * on every save and used a lot of memory. Here the bytes come as base64 pieces instead.
+     *
+     * A file is written to a temporary name and renamed when complete, so a cut-off write never
+     * leaves a half file behind. `copyTo` makes an extra copy (the save backup) on a background
+     * thread, so the page does not wait for it.
+     */
+    inner class AppFiles {
+        private inner class Session(val target: File, val temp: File, val stream: OutputStream)
+
+        private val sessions = ConcurrentHashMap<String, Session>()
+        private val copier = Executors.newSingleThreadExecutor()
+        private val dataRoot: File by lazy { File(applicationInfo.dataDir).canonicalFile }
+
+        /** @return a session id, or "" when the path is outside the app's data folder or can't be created. */
+        @JavascriptInterface
+        fun begin(path: String): String {
+            val target = insideData(path) ?: return ""
+            return try {
+                target.parentFile?.mkdirs()
+                val id = UUID.randomUUID().toString()
+                val temp = File(target.parentFile, ".${target.name}.$id.part")
+                sessions[id] = Session(target, temp, temp.outputStream().buffered(1 shl 20))
+                id
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun append(id: String, base64: String): Boolean {
+            val session = sessions[id] ?: return false
+            return try {
+                session.stream.write(Base64.decode(base64, Base64.DEFAULT))
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        /** @return "" when saved, otherwise what went wrong. */
+        @JavascriptInterface
+        fun commit(id: String, copyTo: String): String {
+            val session = sessions.remove(id) ?: return "unknown session"
+            return try {
+                session.stream.close()
+                if (!session.temp.renameTo(session.target)) {
+                    session.temp.delete()
+                    return "could not replace ${session.target.name}"
+                }
+                val copyTarget = if (copyTo.isNotEmpty()) insideData(copyTo) else null
+                if (copyTarget != null) {
+                    copier.execute {
+                        try { session.target.copyTo(copyTarget, overwrite = true) } catch (_: Exception) {}
+                    }
+                }
+                ""
+            } catch (e: Exception) {
+                session.temp.delete()
+                e.message ?: e.javaClass.simpleName
+            }
+        }
+
+        @JavascriptInterface
+        fun abort(id: String) {
+            val session = sessions.remove(id) ?: return
+            try { session.stream.close() } catch (_: Exception) {}
+            session.temp.delete()
+        }
+
+        private fun insideData(path: String): File? {
+            if (path.isEmpty()) return null
+            val file = File(path).canonicalFile
+            return if (file.path.startsWith(dataRoot.path + File.separator)) file else null
+        }
+    }
+
+    /**
      * Paints the status bar and navigation bar with the colors at the top and bottom edge of the
      * page (src/ts/android/systemBars.ts), so they match whatever theme Risu or a plugin shows.
      */
@@ -278,6 +366,82 @@ class MainActivity : TauriActivity() {
         }
     }
 
+    /**
+     * For the developer window (src/lib/Others/DevConsole.svelte): why the app's earlier runs ended,
+     * as Android recorded it (crash, not responding, killed for memory, ...), plus memory figures.
+     */
+    inner class Diagnostics {
+        /** JSON array, newest first. Empty on Android 10 and older, which do not keep these records. */
+        @JavascriptInterface
+        fun getExitReasons(): String {
+            val list = org.json.JSONArray()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return list.toString()
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            for (info in manager.getHistoricalProcessExitReasons(packageName, 0, MAX_EXIT_RECORDS)) {
+                val item = org.json.JSONObject()
+                item.put("time", info.timestamp)
+                item.put("reason", exitReasonName(info.reason))
+                item.put("description", info.description ?: "")
+                item.put("status", info.status)
+                item.put("importance", info.importance)
+                item.put("pssKb", info.pss)
+                item.put("rssKb", info.rss)
+                if (info.reason == ApplicationExitInfo.REASON_ANR ||
+                    info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                    item.put("trace", readTrace(info))
+                }
+                list.put(item)
+            }
+            return list.toString()
+        }
+
+        /** Current memory: this app's use, and how much the phone has left. */
+        @JavascriptInterface
+        fun getMemoryInfo(): String {
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val system = ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(system)
+            val own = android.os.Debug.MemoryInfo()
+            android.os.Debug.getMemoryInfo(own)
+            return org.json.JSONObject()
+                .put("appTotalPssKb", own.totalPss)
+                .put("deviceAvailMb", system.availMem / 1048576)
+                .put("deviceTotalMb", system.totalMem / 1048576)
+                .put("lowMemory", system.lowMemory)
+                .put("android", Build.VERSION.RELEASE)
+                .put("model", Build.MODEL)
+                .toString()
+        }
+
+        private fun readTrace(info: ApplicationExitInfo): String {
+            return try {
+                info.traceInputStream?.use { stream ->
+                    val bytes = stream.readBytes()
+                    String(bytes, 0, minOf(bytes.size, MAX_TRACE_BYTES))
+                } ?: ""
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        private fun exitReasonName(reason: Int): String = when (reason) {
+            ApplicationExitInfo.REASON_ANR -> "ANR"
+            ApplicationExitInfo.REASON_CRASH -> "CRASH"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
+            ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
+            ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
+            ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+            ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
+            ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE"
+            ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INITIALIZATION_FAILURE"
+            ApplicationExitInfo.REASON_OTHER -> "OTHER"
+            else -> "UNKNOWN($reason)"
+        }
+    }
+
     private fun downloadSucceeded(manager: DownloadManager, id: Long): Boolean {
         manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
             if (!cursor.moveToFirst()) {
@@ -298,5 +462,7 @@ class MainActivity : TauriActivity() {
 
     companion object {
         private const val APK_MIME = "application/vnd.android.package-archive"
+        private const val MAX_EXIT_RECORDS = 8
+        private const val MAX_TRACE_BYTES = 60_000
     }
 }

@@ -21,6 +21,13 @@ export const bigEditor = $state({
 
 let target: EditableBox | null = null
 
+const SETTINGS_KEY = 'minirisu_big_editor_button'
+/** Settings → MINIRisu: show the expand button on focused text boxes (phones). */
+export const bigEditorSettings = $state({ button: localStorage.getItem(SETTINGS_KEY) !== '0' })
+export function saveBigEditorSettings() {
+    try { localStorage.setItem(SETTINGS_KEY, bigEditorSettings.button ? '1' : '0') } catch {}
+}
+
 function isEditableBox(el: Element | null): el is EditableBox {
     if (!el) return false
     if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled
@@ -95,7 +102,7 @@ export function installBigEditorButton() {
 
     let focused: EditableBox | null = null
     const place = () => {
-        if (!focused || !focused.isConnected || bigEditor.open) { button.style.display = 'none'; return }
+        if (!bigEditorSettings.button || !focused || !focused.isConnected || bigEditor.open) { button.style.display = 'none'; return }
         const rect = focused.getBoundingClientRect()
         if (rect.bottom < 0 || rect.top > window.innerHeight || rect.width < 60) { button.style.display = 'none'; return }
         button.style.display = 'flex'

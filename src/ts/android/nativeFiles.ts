@@ -23,7 +23,7 @@ export function hasNativeDownloads(): boolean {
     return typeof window !== 'undefined' && typeof window.MINIRisuFiles?.begin === 'function'
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
     let binary = ''
     const step = 0x8000
     for (let i = 0; i < bytes.length; i += step) {

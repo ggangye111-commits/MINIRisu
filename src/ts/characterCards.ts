@@ -1303,6 +1303,8 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
     password?:string
     writer?:LocalWriter|VirtualWriter,
     spec?:'v2'|'v3'
+    /** MINIRisu: more files to put inside a charx (for example the bot manager's chats.json). */
+    extraFiles?: Record<string, Uint8Array|string>
 } = {}) {
     let img = await readCardExportImage(char.image)
     const spec:'v2'|'v3' = arg.spec ?? 'v2' //backward compatibility
@@ -1561,6 +1563,9 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                     saveData: false
                 }))
                 await writer.write("card.json", Buffer.from(JSON.stringify(card, null, 4)))
+                for(const [name, data] of Object.entries(arg.extraFiles ?? {})){
+                    await writer.write(name, data)
+                }
             }
             else{
                 await writer.write("ccv3", Buffer.from(JSON.stringify(card)).toString('base64'))

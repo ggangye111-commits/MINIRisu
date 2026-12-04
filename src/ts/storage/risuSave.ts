@@ -1,4 +1,5 @@
 import { Packr, Unpackr, decode } from "msgpackr/index-no-eval";
+import { readAppData, writeAppData } from './appDataFs';
 import * as fflate from "fflate";
 import { getDatabase, presetTemplate, type Database } from "./database.svelte";
 import localforage from "localforage";
@@ -433,7 +434,7 @@ export class RisuSaveEncoder {
                 if(!(await exists('remotes', { baseDir: BaseDirectory.AppData }))){
                     await mkdir('remotes', { recursive: true, baseDir: BaseDirectory.AppData });
                 }
-                await writeFile(fileName, encoded!, { baseDir: BaseDirectory.AppData });
+                await writeAppData(fileName, encoded!);
             }
             else{
                 await forageStorage.setItem(fileName, encoded);
@@ -600,7 +601,7 @@ export class RisuSaveDecoder {
                         if(isTauri){
                             try {
                                 if(await exists(fileName, { baseDir: BaseDirectory.AppData })){
-                                    remoteData = await readFile(fileName, { baseDir: BaseDirectory.AppData });
+                                    remoteData = await readAppData(fileName);
                                 }
                             } catch (error) {
                                 console.error(`Error reading remote file ${fileName} in Tauri:`, error);

@@ -35,6 +35,10 @@
     import { createKeepAliveAudio } from './ts/keepAliveAudio';
     import PopupEditor from './lib/Others/PopupEditor.svelte';
     import BigTextEditor from './lib/Others/BigTextEditor.svelte';
+    import DevConsole from './lib/Others/DevConsole.svelte';
+    import BotManager from './lib/Others/BotManager.svelte';
+    import StorageViewer from './lib/Others/StorageViewer.svelte';
+    import { minirisuPanels } from './ts/gui/minirisuPanels.svelte';
     import { bigEditor, requestCloseBigEditor } from './ts/gui/bigEditor.svelte';
     import LoadoutModal from './lib/Others/LoadoutModal.svelte';
     import OnboardingModal from './lib/Others/OnboardingModal.svelte';
@@ -276,7 +280,11 @@
         {/if}
     {/if}
     {#if $alertStore.type !== 'none'}
-        <AlertComp />
+        <!-- MINIRisu: alerts sit above the full-screen MINIRisu windows (bot manager, big editor, ...),
+             which are opened over Risu's own popups; otherwise their confirm dialogs were hidden. -->
+        <div class="minirisu-alert-layer fixed inset-0 z-[10000] pointer-events-none">
+            <AlertComp />
+        </div>
         {#if $alertStore.type !== 'toast'}
             <!-- 'wait' alerts swallow back (dismissAlert ignores them) so the app is not left mid-task -->
             <BackLayer onback={dismissAlert} />
@@ -322,6 +330,18 @@
         <PopupEditor />
         <BackLayer onback={() => {popUpEditorStore.open = false}} />
     {/if}
+    {#if minirisuPanels.botManager}
+        <BotManager />
+        <BackLayer onback={() => { minirisuPanels.botManager = false }} />
+    {/if}
+    {#if minirisuPanels.storageViewer}
+        <StorageViewer />
+        <BackLayer onback={() => { minirisuPanels.storageViewer = false }} />
+    {/if}
+    {#if minirisuPanels.devConsole}
+        <DevConsole />
+        <BackLayer onback={() => { minirisuPanels.devConsole = false }} />
+    {/if}
     {#if bigEditor.open}
         <BigTextEditor />
         <BackLayer onback={requestCloseBigEditor} />
@@ -340,3 +360,7 @@
         <BackLayer onback={() => {customSideBarConfigDialogStore.open = false}} />
     {/if}
 </main>
+
+<style>
+    .minirisu-alert-layer > :global(*) { pointer-events: auto; }
+</style>

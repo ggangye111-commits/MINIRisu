@@ -1,4 +1,5 @@
 import { BaseDirectory, readFile, readDir, writeFile } from "@tauri-apps/plugin-fs";
+import { readAppData, writeAppData } from '../storage/appDataFs';
 import localforage from "localforage";
 import { alertError, alertNormal, alertStore, alertWait, alertMd, alertConfirm } from "../alert";
 import { LocalWriter, forageStorage, requiresFullEncoderReload } from "../globalApi.svelte";
@@ -98,7 +99,7 @@ export async function SaveLocalBackup(){
             if(!key || !key.endsWith('.png')){
                 continue
             }
-            const data = await readFile('assets/' + asset.name, {baseDir: BaseDirectory.AppData})
+            const data = await readAppData('assets/' + asset.name)
             if (data) {
                 await writer.writeBackup(key, data)
             } else {
@@ -320,7 +321,7 @@ export async function SavePartialLocalBackup(){
             }
             alertWait(message)
 
-            const data = await readFile(keyWithPrefix, {baseDir: BaseDirectory.AppData})
+            const data = await readAppData(keyWithPrefix)
             if (data) {
                 await writer.writeBackup(keyWithPrefix, data)
             } else {
@@ -513,7 +514,7 @@ export function LoadLocalBackup(){
 
                         if (!handledAsColdStorage) {
                             if (isTauri) {
-                                await writeFile(`assets/` + name, data, { baseDir: BaseDirectory.AppData });
+                                await writeAppData(`assets/` + name, data);
                             } else {
                                 await forageStorage.setItem('assets/' + name, data);
                             }
@@ -601,7 +602,7 @@ export function LoadLocalBackup(){
             saveKV.load(kvData);
             requiresFullEncoderReload.state = true;
             if (isTauri) {
-                await writeFile('database/database.bin', db, { baseDir: BaseDirectory.AppData });
+                await writeAppData('database/database.bin', db);
                 await restartApp();
                 alertStore.set({
                     type: "wait",

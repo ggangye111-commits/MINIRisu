@@ -1,5 +1,6 @@
 // must be first: records native calls from the very start (see the file for why)
 import "./ts/gui/loadingDiagnostics";
+import { installDevLog } from "./ts/devlog.svelte";
 import "./ts/polyfill";
 import "core-js/actual"
 import "./ts/storage/database.svelte"
@@ -11,6 +12,7 @@ import { installNativeDownloads } from "./ts/android/nativeFiles";
 import { installSystemBarSync } from "./ts/android/systemBars";
 import { installBigEditorButton } from "./ts/gui/bigEditor.svelte";
 import { preLoadCheck } from "./preload";
+import { installSaveOnHide } from "./ts/globalApi.svelte";
 import { mount } from "svelte";
 
 window.addEventListener('vite:preloadError', (event) => {
@@ -18,6 +20,8 @@ window.addEventListener('vite:preloadError', (event) => {
     alert("The server has been updated or the network connection has been lost. Please refresh the page.");
 });
 
+// MINIRisu developer log (Settings → MINIRisu → 개발자 창)
+installDevLog()
 preLoadCheck()
 let app = mount(App, {
     target: document.getElementById("app"),
@@ -28,6 +32,7 @@ installAndroidBackHandler()
 installNativeDownloads()
 installSystemBarSync()
 installBigEditorButton()
+installSaveOnHide()
 document.getElementById('preloading').remove()
 
 export default app;

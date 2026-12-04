@@ -428,6 +428,25 @@ export class PluginStorageStore {
         return this.listKeys()
     }
 
+    /**
+     * Every key with its stored size in characters of JSON, without reading values kept in their
+     * own cold storage item (size null). Used by the storage viewer to list keys instantly.
+     */
+    async describeKeys(): Promise<{ key: string, size: number | null }[]> {
+        await this.load()
+        const storage = this.getStorage()
+        return this.listKeys().map(key => {
+            const pending = this.pendingLarge.get(key)
+            if (pending) return { key, size: pending.json.length }
+            if (!this.shadowed.has(key) && hasInline(storage, key)) {
+                return { key, size: (JSON.stringify(storage[key]) ?? 'null').length }
+            }
+            const entry = this.entries.get(key)
+            if (entry && 'json' in entry) return { key, size: entry.json.length }
+            return { key, size: null }
+        })
+    }
+
     // ----------------------------------------------------------- persistence
 
     /** Writes pending changes now. Resolves once the database pointer points to an index containing them. */

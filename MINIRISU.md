@@ -49,6 +49,17 @@ Maven Central sometimes answers 429; just retry.
 - Big text editor: `src/ts/gui/bigEditor.svelte.ts` + `src/lib/Others/BigTextEditor.svelte`; any focused textarea
   or contenteditable textbox gets an expand button (phones only); edits go back via input/change events.
 - Plugin backup: `src/ts/plugins/pluginBackup.ts` (Settings → Plugins: download one, back up all, restore).
+- App data files (save, chats/remotes, assets, coldstorage): `src/ts/storage/appDataFs.ts`. On Android Tauri's IPC
+  sends bytes as a JSON number list (no request body on Android), which froze every save; writes go through
+  `MainActivity.AppFiles` (`window.MINIRisuAppFiles`, base64 pieces, temp file + rename, background backup copy)
+  and reads use the asset protocol. Use `writeAppData`/`readAppData`, not plugin-fs, for AppData files.
+- MINIRisu settings page (`src/lib/Setting/Pages/MINIRisuSettings.svelte`) opens full-screen windows from
+  `src/ts/gui/minirisuPanels.svelte.ts`: bot manager (`src/ts/botManager.svelte.ts`, reuses CharacterManager's
+  `cmv5_*` pluginStorage keys), plugin storage viewer (`StorageViewer.svelte`), developer window (`DevConsole.svelte`,
+  log in `src/ts/devlog.svelte.ts`, exit reasons from `MainActivity.Diagnostics`).
+- Alerts render in `.minirisu-alert-layer` (z 10000) so confirms show above these windows (z 9990) and the big editor.
+- Chat list: `Chats.svelte` keeps one Chat per message (props updated, not remounted) + `src/ts/gui/scrollAnchor.ts`;
+  navigation dots in `ChatNavigator.svelte`.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
 

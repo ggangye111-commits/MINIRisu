@@ -6,6 +6,7 @@ import {
     remove,
     readDir
 } from "@tauri-apps/plugin-fs"
+import { readAppData, writeAppData } from '../storage/appDataFs';
 import { forageStorage, requiresFullEncoderReload } from "../globalApi.svelte"
 import { isTauri, isNodeServer } from "src/ts/platform"
 import { DBState } from "../stores.svelte"
@@ -83,9 +84,7 @@ export async function getColdStorageItem(key:string, opts:{
     }
     else if(isTauri){
         try {
-            const f = await readFile('./coldstorage/'+key+'.json', {
-                baseDir: BaseDirectory.AppData
-            })
+            const f = await readAppData('./coldstorage/'+key+'.json')
             const text = new TextDecoder().decode(await decompress(new Uint8Array(f)))
             return JSON.parse(text)
         } catch (error) {
@@ -181,7 +180,7 @@ export async function setColdStorageItem(key:string, value:any):Promise<boolean>
     else if(isTauri){
         try {
             await mkdir('./coldstorage', { recursive: true, baseDir: BaseDirectory.AppData })
-            await writeFile('./coldstorage/'+key+'.json', compressed, { baseDir: BaseDirectory.AppData })
+            await writeAppData('./coldstorage/'+key+'.json', compressed)
             return true
         } catch (error) {
             console.error('Cold storage Tauri write failed:', error)
