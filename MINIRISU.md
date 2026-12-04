@@ -45,10 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- Plugin API `getCharacterDirectory` (feature `characterDirectory`): every character, chats without messages/heavy data,
-  no hydration of offloaded chats; Asset Maid r84 uses it (`docs/PLUGINS.md`).
-- Plugin API `getChatMessages(ci, chi, start?, end?)` (feature `chatMessageSlice`): a slice of a chat's messages plus its
-  length, instead of copying the whole chat; TTS 4.3.1 and provider manager r024 use it.
+- (empty — everything up to 0.3.12 is released)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
