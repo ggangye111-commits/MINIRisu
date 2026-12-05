@@ -39,6 +39,7 @@
     import BotManager from './lib/Others/BotManager.svelte';
     import StorageViewer from './lib/Others/StorageViewer.svelte';
     import ExecutionOrderManager from './lib/Others/ExecutionOrderManager.svelte';
+    import AssetGodPanel from './lib/Others/AssetGodPanel.svelte';
     import { minirisuPanels } from './ts/gui/minirisuPanels.svelte';
     import { bigEditor, requestCloseBigEditor } from './ts/gui/bigEditor.svelte';
     import LoadoutModal from './lib/Others/LoadoutModal.svelte';
@@ -283,6 +284,10 @@
     {#if minirisuPanels.executionOrder}
         <ExecutionOrderManager />
         <BackLayer onback={() => { minirisuPanels.executionOrder = false }} />
+    {/if}
+    {#if minirisuPanels.assetGod}
+        <AssetGodPanel fullscreen={true} />
+        <BackLayer onback={() => { minirisuPanels.assetGod = false }} />
     {/if}
     <ImageQuickZoom />
     {#if pluginContainerState.open}

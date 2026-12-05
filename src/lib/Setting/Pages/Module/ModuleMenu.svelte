@@ -18,6 +18,7 @@
     
     import { DBState } from 'src/ts/stores.svelte';
   import { v4 } from "uuid";
+  import AssetGodPanel from "src/lib/Others/AssetGodPanel.svelte";
 
     let submenu = $state(0)
     interface Props {
@@ -244,67 +245,8 @@
 {/if}
 
 {#if submenu === 5 && (Array.isArray(currentModule.assets))}
-    <div class="w-full max-w-full border border-selected rounded-md p-2">
-        <table class="contain w-full max-w-full tabler mt-2">
-            <tbody>
-            <tr>
-                <th class="font-medium">{language.value}</th>
-                <th class="font-medium cursor-pointer w-10">
-                    <button class="hover:text-green-500" onclick={async () => {
-                        const da = await selectMultipleFile(['png', 'webp', 'mp4', 'mp3', 'gif', 'jpeg', 'jpg', 'ttf', 'otf', 'css', 'webm', 'woff', 'woff2', 'svg', 'avif'])
-                        currentModule.assets = currentModule.assets ?? []
-                        if(!da){
-                            return
-                        }
-                        for(const f of da){
-                            const img = f.data
-                            const name = f.name
-                            const extension = name.split('.').pop().toLowerCase()
-                            const imgp = await saveAsset(img,'', extension)
-                            currentModule.assets.push([name, imgp, extension])
-                            currentModule.assets = currentModule.assets
-                        }
-                    }}>
-                        <PlusIcon />
-                    </button>
-                </th>
-            </tr>
-            {#if (!currentModule.assets) || currentModule.assets.length === 0}
-                <tr>
-                    <td colspan="3">{language.noData}</td>
-                </tr>
-            {:else}
-                {#each currentModule.assets as assets, i}
-                    <tr>
-                        <td class="font-medium truncate">
-                            {#if assetFilePath[i] && DBState.db.useAdditionalAssetsPreview}
-                                {#if assetFileExtensions[i] === 'mp4'}
-                                <!-- svelte-ignore a11y_media_has_caption -->
-                                    <video controls class="mt-2 px-2 w-full m-1 rounded-md"><source src={assetFilePath[i]} type="video/mp4"></video>
-                                {:else if assetFileExtensions[i] === 'mp3'}
-                                    <audio controls class="mt-2 px-2 w-full h-16 m-1 rounded-md" loop><source src={assetFilePath[i]} type="audio/mpeg"></audio>
-                                {:else}
-                                    <img src={assetFilePath[i]} class="w-16 h-16 m-1 rounded-md" alt={assets[0]}/>
-                                {/if}
-                            {/if}
-                            <TextInput fullwidth size="sm" marginBottom bind:value={currentModule.assets[i][0]} placeholder="..." />
-                        </td>
-                        
-                        <th class="font-medium cursor-pointer w-10">
-                            <button class="hover:text-green-500" onclick={() => {
-                                let additionalAssets = currentModule.assets
-                                additionalAssets.splice(i, 1)
-                                currentModule.assets = additionalAssets
-                            }}>
-                                <TrashIcon />
-                            </button>
-                        </th>
-                    </tr>
-                {/each}
-            {/if}
-            </tbody>
-        </table>
-    </div>
+    <!-- MINIRisu: Built-in AssetGod replaces the legacy module asset table. -->
+    <AssetGodPanel mode="module" moduleId={currentModule.id} />
 {/if}
 
 {#if submenu === 3 && (Array.isArray(currentModule.trigger))}

@@ -4,6 +4,7 @@
     import { getCurrentCharacter, saveImage as saveAsset, type character, type groupChat } from "../../ts/storage/database.svelte";
     import { DBState } from 'src/ts/stores.svelte';
     import { isAssetMaidChatIllustration } from 'src/ts/assetMaidAssets';
+    import AssetGodPanel from '../Others/AssetGodPanel.svelte';
     // MINIRisu: Asset Maid chat illustrations are shown apart from the bot's own assets.
     let assetSection: 'bot' | 'am' = $state('bot')
     import { untrack } from 'svelte';
@@ -619,103 +620,9 @@
                 <OptionInput value="dynamic">{language.dynamic}</OptionInput>
             </SelectInput>
             {/if}
-            {#if amIllustrationCount > 0}
-                <!-- MINIRisu: Asset Maid chat illustrations get their own tab so they don't mix with the bot's assets. -->
-                <div class="flex gap-2 mt-2">
-                    <button class="px-3 py-1 rounded-full border border-darkborderc" class:bg-selected={assetSection === 'bot'} onclick={() => { assetSection = 'bot' }}>
-                        봇 에셋 {(DBState.db.characters[$selectedCharID].additionalAssets?.length ?? 0) - amIllustrationCount}
-                    </button>
-                    <button class="px-3 py-1 rounded-full border border-darkborderc" class:bg-selected={assetSection === 'am'} onclick={() => { assetSection = 'am' }}>
-                        에셋메이드 삽화 {amIllustrationCount}
-                    </button>
-                </div>
-            {/if}
-            <div class="w-full max-w-full border border-selected rounded-md p-2 mt-2 risu-panel">
-                <table class="contain w-full max-w-full tabler mt-2">
-                <tbody>
-                    <tr>
-                        <th class="font-medium">{language.value}</th>
-                        <th class="font-medium cursor-pointer w-10">
-                            {#if assetSection === 'bot'}
-                            <button class="hover:text-green-500" onclick={async () => {
-                                if(DBState.db.characters[$selectedCharID].type === 'character'){
-                                    const da = await selectMultipleFile(['png', 'webp', 'mp4', 'mp3', 'gif', 'jpeg', 'jpg', 'ttf', 'otf', 'css', 'webm', 'woff', 'woff2', 'svg', 'avif'])
-                                    DBState.db.characters[$selectedCharID].additionalAssets = DBState.db.characters[$selectedCharID].additionalAssets ?? []
-                                    if(!da){
-                                        return
-                                    }
-                                    for(const f of da){
-                                        const img = f.data
-                                        const name = f.name
-                                        const extension = name.split('.').pop().toLowerCase()
-                                        const imgp = await saveAsset(img,'', extension)
-                                        DBState.db.characters[$selectedCharID].additionalAssets.push([name, imgp, extension])
-                                        DBState.db.characters[$selectedCharID].additionalAssets = DBState.db.characters[$selectedCharID].additionalAssets
-                                    }
-                                }
-                            }}>
-                                <PlusIcon />
-                            </button>
-                            {/if}
-                        </th>
-                    </tr>
-                    {#if (!DBState.db.characters[$selectedCharID].additionalAssets) || DBState.db.characters[$selectedCharID].additionalAssets.length === 0}
-                        <tr>
-                            <td class="text-textcolor2"> No Assets</td>
-                        </tr>
-                    {:else}
-                        {#each DBState.db.characters[$selectedCharID].additionalAssets as assets, i}
-                            {#if isAssetMaidChatIllustration(assets[0]) === (assetSection === 'am')}
-                            <tr>
-                                <td class="font-medium truncate">
-                                    {#if assetFilePath[i] && DBState.db.useAdditionalAssetsPreview}
-                                        {#if assetFileExtensions[i] === 'mp4'}
-                                        <!-- svelte-ignore a11y_media_has_caption -->
-                                            <video controls class="mt-2 px-2 w-full m-1 rounded-md"><source src={assetFilePath[i]} type="video/mp4"></video>
-                                        {:else if assetFileExtensions[i] === 'mp3'}
-                                            <audio controls class="mt-2 px-2 w-full h-16 m-1 rounded-md" loop><source src={assetFilePath[i]} type="audio/mpeg"></audio>
-                                        {:else if ['png', 'webp', 'jpeg', 'jpg', 'gif'].includes(assetFileExtensions[i])}
-                                            <img src={assetFilePath[i]} class="w-16 h-16 m-1 rounded-md" alt={assets[0]}/>
-                                        {/if}
-                                    {/if}
-                                    <TextInput size="sm" marginBottom bind:value={DBState.db.characters[$selectedCharID].additionalAssets[i][0]} placeholder="..." />
-                                </td>
-                                
-                                <th class="font-medium cursor-pointer w-10">
-                                    <button class="hover:text-blue-500" onclick={() => {
-                                        if(DBState.db.characters[$selectedCharID].type === 'character'){
-                                            DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].fmIndex = -1
-                                            let additionalAssets = DBState.db.characters[$selectedCharID].additionalAssets
-                                            additionalAssets.splice(i, 1)
-                                            DBState.db.characters[$selectedCharID].additionalAssets = additionalAssets
-                                        }
-                                    }}>
-                                        <TrashIcon />
-                                    </button>
-                                    {#if DBState.db.useAdditionalAssetsPreview}
-                                        <button class="hover:text-blue-500" class:text-textcolor2={DBState.db.characters[$selectedCharID].prebuiltAssetExclude?.includes?.(assets[1])} onclick={() => {
-                                            DBState.db.characters[$selectedCharID].prebuiltAssetExclude ??= []
-                                            if(DBState.db.characters[$selectedCharID].prebuiltAssetExclude.includes(assets[1])){
-                                                DBState.db.characters[$selectedCharID].prebuiltAssetExclude = DBState.db.characters[$selectedCharID].prebuiltAssetExclude.filter((e) => e !== assets[1])
-                                            }
-                                            else {
-                                                DBState.db.characters[$selectedCharID].prebuiltAssetExclude.push(assets[1])
-                                            }
-                                        }}>
-                                            {#if DBState.db.characters[$selectedCharID]?.prebuiltAssetExclude?.includes?.(assets[1])}
-                                                <ImageOffIcon />
-                                            {:else}
-                                                <ImageIcon />
-                                            {/if}
-                                        </button>
-                                    {/if}
-                                </th>
-                            </tr>
-                            {/if}
-                        {/each}
-                    {/if}
-                </tbody>
-                </table>
+            <!-- MINIRisu: Built-in AssetGod replaces the legacy asset table. -->
+            <div class="mt-2">
+                <AssetGodPanel mode="bot" charIndex={$selectedCharID} />
             </div>
     {/if}
 {:else if $CharConfigSubMenu === 3}
