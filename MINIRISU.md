@@ -45,7 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (empty — 0.3.13 released)
+- (empty — 0.3.14 released)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -131,6 +131,11 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   (`risuSave.ts`, skipping duplicate IndexedDB cache on Tauri), releases plugin RPC callbacks via `FinalizationRegistry`
   (`factory.ts`), and offloads inactive chats (`>= 4` messages, untouched 5 min or on `onTrimMemory`) to
   `AppData/lazychats/<key>.json` after write+read verification, transparently hydrating on open, backup, or plugin API reads.
+- Asset-only and add-one plugin writes (0.3.14): `setCharacterAssets(charIndex, assets, expectedChaId)` (feature
+  `characterAssetsWrite`, `replaceCharacterAssets`) replaces only a bot's `additionalAssets`; `addCharacter(character)`
+  (feature `addCharacter`, `prepareCharacterForAdd` + `createBlankChar`) appends one bot with a free chaId. Both in
+  `plugins/apiV3/minirisuPluginBridge.svelte.ts` / `v3.svelte.ts`, tests in `minirisuPluginBridge.test.ts`. Users: Asset
+  Maid r91 (illustration save), AssetGod r016 (module → character); see `docs/PLUGINS.md`.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
   `vite.config.ts` keeps `console.warn`/`console.error` in production builds so `devlog.svelte.ts` captures them.
@@ -150,15 +155,10 @@ authorizations on the phone, toggle USB debugging, replug.
 ## Later — only when Jeongmin asks
 - Build plugins into MINIRisu as app features: Spark theme (스파크 개인판), 정리의 신 (OrganizeGod), 에셋의 신 (AssetGod).
   She will say when; Claude usage is limited, so do not start these on your own.
-- Memory traps to remove when building these in (found 2026-12-05; not fixed in the plugins on purpose, since the
-  built-in versions read the DB directly instead of copying it through the plugin bridge):
-  - 정리의 신 (organize-god `OrganizeGod.js`): "다른 캐릭터의 로어 가져오기" reads `getDatabase(['characters'])` (every
-    chat of every bot) but only needs names and `globalLore`; it also writes `setDatabase({ modules })` and whole chats
-    with `setChatToIndex`. Built in: read `DBState.db.characters[i].globalLore` directly, never `hydrateAllLazyChats`.
-  - 에셋의 신 (assetgod `AssetGod.js`): the bot list calls `getCharacterFromIndex(i)` for every bot (hydrates and copies
-    every chat) only to summarize assets; "module → character" reads all characters and writes the whole `characters`
-    key back. Built in: summarize `additionalAssets`/`emotionImages` in place, add a character with the app's own
-    add-character code, never touch chats.
+- Memory traps found 2026-12-05 in the plugins were fixed in the plugins themselves the same day (Jeongmin asked):
+  정리의 신 reads `getCharacterDirectory` for "다른 캐릭터의 로어 가져오기" and saves modules with `setDatabaseLite`;
+  에셋의 신 builds its bot list from `getCharacterListLite` + `getCharacterAssetsLite` and adds characters with
+  `addCharacter`; Asset Maid writes assets with `setCharacterAssets`. When building these plugins in, keep the same rule.
   - 스파크 테마 (spark-theme): only reads the current bot (`getCharacter`) — no trap found. Everything else for the Spark
     build-in (the tap-to-edit bug on broken/odd text, AFTERTONE cut-ins, theming the bot's settings screens, gesture
     conflicts, per-bot theme storage) is in [`docs/SPARK_INTEGRATION.md`](./docs/SPARK_INTEGRATION.md). Read it first.

@@ -210,6 +210,41 @@ export interface CharacterLiteSummary {
     lastInteraction: number
 }
 
+/**
+ * Replace only one character's additional assets (e.g. Asset Maid illustrations), never its chats.
+ * Plugins used to read and write the whole character for this, copying every chat (and waking offloaded ones)
+ * several times per illustration. Each entry is `[name, path, extension?]`; name and path must be strings.
+ * Returns false when the target is missing, the chaId does not match, or the list is malformed.
+ */
+export function replaceCharacterAssets(characters: any[] | undefined, characterIndex: number, assets: unknown, expectedChaId?: string): boolean {
+    const character = Array.isArray(characters) && Number.isInteger(characterIndex) ? characters[characterIndex] : undefined
+    if (!character || typeof character !== 'object' || !Array.isArray(assets)) return false
+    if (expectedChaId && character.chaId !== expectedChaId) return false
+    // Name and path must be text; anything after them (extension...) is kept as the bot already had it,
+    // so an old or imported entry never makes the whole save fail.
+    const valid = assets.every((entry) => Array.isArray(entry) && entry.length >= 2 && typeof entry[0] === 'string' && typeof entry[1] === 'string')
+    if (!valid) return false
+    character.additionalAssets = assets.map((entry: any[]) => [...entry])
+    return true
+}
+
+/**
+ * A plugin-made character made ready to append: app defaults for every missing field, a chaId that no other
+ * character uses, and at least one chat. Groups are refused (they need the app's own group screen).
+ */
+export function prepareCharacterForAdd<T extends Record<string, any>>(character: unknown, characters: any[] | undefined, blank: () => T, newId: () => string): T | null {
+    if (!character || typeof character !== 'object' || Array.isArray(character)) return null
+    const input = character as Record<string, any>
+    if (input.type !== undefined && input.type !== 'character') return null
+    const out: Record<string, any> = { ...blank(), ...input, type: 'character' }
+    out.name = typeof out.name === 'string' ? out.name : ''
+    const used = new Set((Array.isArray(characters) ? characters : []).map((c) => c?.chaId).filter(Boolean))
+    if (typeof out.chaId !== 'string' || !out.chaId || used.has(out.chaId)) out.chaId = newId()
+    if (!Array.isArray(out.chats) || out.chats.length === 0) out.chats = blank().chats
+    if (!Number.isInteger(out.chatPage) || out.chatPage < 0 || out.chatPage >= out.chats.length) out.chatPage = 0
+    return out as T
+}
+
 export function buildCharacterListLite(characters: any[] | undefined): CharacterLiteSummary[] {
     if (!Array.isArray(characters)) return []
     return characters.map((c, index) => ({

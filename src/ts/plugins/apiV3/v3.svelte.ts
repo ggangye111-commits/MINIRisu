@@ -27,8 +27,11 @@ import {
     registerOpenPluginContainer,
     removeMinirisuPluginEventListener,
     upsertLorebookEntryInList,
+    replaceCharacterAssets,
+    prepareCharacterForAdd,
     type MinirisuPluginEventName,
 } from "./minirisuPluginBridge.svelte";
+import { createBlankChar } from "src/ts/characters";
 import { changeColorScheme, updateColorScheme, updateTextThemeAndCSS, type ColorScheme } from "src/ts/gui/colorscheme";
 import { isNodeServer, isTauri } from "src/ts/platform";
 import { get } from "svelte/store";
@@ -1227,6 +1230,8 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'replyEndedEvent',
                 'characterDirectory',
                 'chatMessageSlice',
+                'characterAssetsWrite',
+                'addCharacter',
             ],
         }),
         getCharacterListLite: () => {
@@ -1244,11 +1249,31 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             return {
                 chaId: char.chaId ?? '',
                 name: char.name ?? '',
+                type: char.type ?? 'character',
                 image: char.image ?? '',
                 additionalAssets: $state.snapshot((char as any).additionalAssets ?? []),
                 emotionImages: $state.snapshot((char as any).emotionImages ?? []),
             };
         },
+        // Replace only one character's additionalAssets; chats are never read or copied.
+        setCharacterAssets: (characterIndex: number, assets: any[], expectedChaId?: string) => runWithPluginPermission(
+            () => getPermission('dbWrite', 'periodically'),
+            async () => replaceCharacterAssets(DBState.db?.characters, characterIndex, assets, expectedChaId),
+            false
+        ),
+        // Append one new character through the app's own defaults, instead of rewriting the whole characters list.
+        addCharacter: (character: any) => runWithPluginPermission(
+            () => getPermission('dbWrite', 'periodically'),
+            async () => {
+                const prepared = prepareCharacterForAdd(character, DBState.db?.characters, createBlankChar, v4)
+                if (!prepared || !Array.isArray(DBState.db?.characters)) return null
+                DBState.db.characters.push(prepared)
+                checkCharOrder()
+                const index = DBState.db.characters.findIndex((c) => c?.chaId === prepared.chaId)
+                return { index, chaId: prepared.chaId }
+            },
+            null
+        ),
         getAssetUrl: async (assetPath: string) => {
             if (!assetPath || typeof assetPath !== 'string') return '';
             return await getFileSrc(assetPath);

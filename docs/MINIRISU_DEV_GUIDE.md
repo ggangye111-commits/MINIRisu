@@ -67,7 +67,9 @@ const isMinirisu = caps?.app === 'MINIRisu';
     "chatLorebookReplace",
     "replyEndedEvent",
     "characterDirectory",
-    "chatMessageSlice"
+    "chatMessageSlice",
+    "characterAssetsWrite",
+    "addCharacter"
   ]
 }
 ```
@@ -92,7 +94,7 @@ const directory = await risuai.getCharacterDirectory();
 
 // 특정 캐릭터의 에셋 목록만 읽기
 const assets = await risuai.getCharacterAssetsLite(charIndex);
-// { chaId, name, image, additionalAssets, emotionImages }
+// { chaId, name, type, image, additionalAssets, emotionImages }
 
 // AppData 에셋 경로를 즉시 렌더링 가능한 URL로 변환 (readImage 복사 불필요!)
 const imgUrl = await risuai.getAssetUrl(assets.additionalAssets[0][1]);
@@ -114,6 +116,15 @@ await risuai.patchChatVar(charIndex, chatIndex, 'mood', 'happy');
 // 2-1) 채팅 로어북만 통째로 바꾸기 (메시지는 안 건드림). 채팅 id가 다르면 false
 //      예: 기억 노트처럼 자기 카드 폴더를 채팅 로어북에 두는 플러그인. setChatToIndex 대신 쓴다.
 await risuai.setChatLorebook(charIndex, chatIndex, newLocalLore, expectedChatId);
+
+// 2-2) 봇의 추가 에셋 목록(additionalAssets)만 바꾸기 (feature "characterAssetsWrite").
+//      채팅은 읽지도 복사하지도 않는다. 항목은 [이름, 경로, 확장자] (이름·경로는 글자). chaId가 다르거나 모양이 틀리면 false.
+//      getCharacter/setCharacter로 봇을 통째로 읽고 쓰면 모든 채팅(내려 둔 채팅까지)이 복사되어 폰이 꺼질 수 있다.
+const ok = await risuai.setCharacterAssets(charIndex, [['그림이름', 'assets/abc.png', 'png']], expectedChaId);
+
+// 2-3) 새 봇 하나 추가 (feature "addCharacter"). 앱 기본값으로 빈 칸을 채우고, 겹치는 chaId는 새로 만든다.
+//      getDatabase(['characters'])를 받아 push한 뒤 characters 칸을 통째로 쓰지 말 것. 그룹은 안 된다(null).
+const { index, chaId } = await risuai.addCharacter({ name: '새 봇', globalLore: [] });
 
 // 3) 로어북 1칸 추가 또는 갱신 (comment 우선 일치, 없으면 key 일치로 덮어쓰기; 없으면 새 항목 추가)
 await risuai.upsertLorebookEntry(

@@ -6,7 +6,7 @@ vi.mock('src/ts/stores.svelte', () => ({
 }))
 
 import { getDefaultBubbleActionConfig, normalizeBubbleActionConfig } from 'src/ts/gui/chatBubbleActions.svelte'
-import { applyMessagePatch, buildCharacterListLite, upsertLorebookEntryInList } from './minirisuPluginBridge.svelte'
+import { applyMessagePatch, buildCharacterListLite, upsertLorebookEntryInList, replaceCharacterAssets, prepareCharacterForAdd } from './minirisuPluginBridge.svelte'
 import { preprocessModernChatCss } from 'src/ts/parser/modernChatCss'
 
 describe('chatBubbleActions', () => {
@@ -96,5 +96,61 @@ describe('sliceChatMessages', () => {
         expect(sliceChatMessages(list, -2)).toEqual({ length: 3, start: 1, messages: [{ data: 'b' }, { data: 'c' }] })
         expect(sliceChatMessages(list, 5, 9)).toEqual({ length: 3, start: 3, messages: [] })
         expect(sliceChatMessages(undefined)).toEqual({ length: 0, start: 0, messages: [] })
+    })
+})
+
+describe('replaceCharacterAssets', () => {
+    const make = () => [{ chaId: 'a', additionalAssets: [['x', 'assets/x.png', 'png']], chats: [{ message: [{ data: 'hi' }] }] }]
+
+    it('replaces only additionalAssets and leaves chats untouched', () => {
+        const chars = make()
+        const chats = chars[0].chats
+        expect(replaceCharacterAssets(chars, 0, [['y', 'assets/y.png', 'png'], ['z', 'assets/z.png']], 'a')).toBe(true)
+        expect(chars[0].additionalAssets).toEqual([['y', 'assets/y.png', 'png'], ['z', 'assets/z.png']])
+        expect(chars[0].chats).toBe(chats)
+    })
+
+    it('refuses a wrong chaId, a missing character or malformed entries', () => {
+        const chars = make()
+        expect(replaceCharacterAssets(chars, 0, [], 'b')).toBe(false)
+        expect(replaceCharacterAssets(chars, 3, [], 'a')).toBe(false)
+        expect(replaceCharacterAssets(chars, 0, [['only-name']], 'a')).toBe(false)
+        expect(replaceCharacterAssets(chars, 0, [[1, 2, 3]] as any, 'a')).toBe(false)
+        expect(replaceCharacterAssets(chars, 0, 'nope' as any, 'a')).toBe(false)
+        expect(chars[0].additionalAssets).toEqual([['x', 'assets/x.png', 'png']])
+    })
+
+    it('does not share entry arrays with the caller', () => {
+        const chars = make()
+        const list = [['y', 'assets/y.png', 'png']]
+        replaceCharacterAssets(chars, 0, list, 'a')
+        list[0][0] = 'changed'
+        expect(chars[0].additionalAssets[0][0]).toBe('y')
+    })
+})
+
+describe('prepareCharacterForAdd', () => {
+    const blank = () => ({ name: '', chaId: 'blank', type: 'character', chats: [{ message: [], name: 'Chat 1' }], chatPage: 0, globalLore: [] as any[] })
+    let n = 0
+    const newId = () => `new-${++n}`
+
+    it('fills defaults and keeps the given fields', () => {
+        const out = prepareCharacterForAdd({ name: 'Mod Bot', globalLore: [{ key: 'k' }] }, [], blank, newId)!
+        expect(out.name).toBe('Mod Bot')
+        expect(out.globalLore).toEqual([{ key: 'k' }])
+        expect(out.chats.length).toBe(1)
+        expect(out.type).toBe('character')
+    })
+
+    it('gives a fresh chaId when missing or already used', () => {
+        expect(prepareCharacterForAdd({ name: 'a' }, [], blank, newId)!.chaId).toBe('blank')
+        expect(prepareCharacterForAdd({ name: 'a', chaId: 'dup' }, [{ chaId: 'dup' }], blank, newId)!.chaId).toMatch(/^new-/)
+        expect(prepareCharacterForAdd({ name: 'a', chaId: 'mine' }, [{ chaId: 'dup' }], blank, newId)!.chaId).toBe('mine')
+    })
+
+    it('refuses groups and non-objects', () => {
+        expect(prepareCharacterForAdd({ type: 'group' }, [], blank, newId)).toBeNull()
+        expect(prepareCharacterForAdd(null, [], blank, newId)).toBeNull()
+        expect(prepareCharacterForAdd([1], [], blank, newId)).toBeNull()
     })
 })

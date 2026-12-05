@@ -7,12 +7,17 @@
 | 자료 (저장소) | 쓰는 미니리스 기능 | 필요한 미니리스 | 자료 쪽 기록 |
 |---|---|---|---|
 | 기억 노트 `memory_note.js` v1.11.0+ ([memory_notes](https://github.com/ggangye111-commits/memory_notes)) | `setChatLorebook`, `getChatVars`, `patchChatVar` (카드·변수만 저장, 메시지 안 건드림) · 이벤트 `chatSent`, `replyEnded` (대답 중 표시) · `holdKeepAlive` (자동 기록) · `getAssetUrl` (인물 사진) | 0.3.11+ | README "미니리스 연결" |
-| 에셋메이드 `AssetMaid.js` r85+ ([asset-maid-mini](https://github.com/ggangye111-commits/asset-maid-mini)) | 채팅 삽화 에셋 이름 규칙 `<bot>.__am__.chat.<uuid>` → 미니리스가 봇 내보내기·공유에서 뺌 (`src/ts/assetMaidAssets.ts`) · `getCharacterDirectory` (봇·그림 목록, 채팅 메시지 없이) · `holdKeepAlive` (분석·생성 요청 중, 끝나고 20초 뒤 풂) · `getAssetUrl` (그림 미리보기를 복사 없이 주소로, 안 그려지면 예전 방식) | 0.3.12+ (유지 장치만은 0.3.11+) | `MINIRISU-LINKS.md` |
+| 에셋메이드 `AssetMaid.js` r91+ ([asset-maid-mini](https://github.com/ggangye111-commits/asset-maid-mini)) | 채팅 삽화 에셋 이름 규칙 `<bot>.__am__.chat.<uuid>` → 미니리스가 봇 내보내기·공유에서 뺌 (`src/ts/assetMaidAssets.ts`) · `getCharacterDirectory` (봇·그림 목록, 채팅 메시지 없이) · `holdKeepAlive` (분석·생성 요청 중, 끝나고 20초 뒤 풂) · `getAssetUrl` (그림 미리보기를 복사 없이 주소로, 안 그려지면 예전 방식) · `getCharacterAssetsLite` + `setCharacterAssets` + `getCharacterListLite` (feature `characterAssetsWrite`: 삽화·참조 크롭·의상 그림 저장 때 에셋 목록만 읽고 씀, 봇 통째 복사 없음) | 0.3.14+ (r84~r90은 0.3.12+, 유지 장치만은 0.3.11+) | `MINIRISU-LINKS.md` |
 | S2D.TTS `RisuS2D.TTS.js` 4.3.1+ ([tts](https://github.com/ggangye111-commits/tts)) | `getChatMessages` (번역 기다릴 때 답변 하나만 0.7초마다) · `getCharacterListLite` (봇 이름·chaId) | 0.3.12+ | README "미니리스 연결" |
 | 프로바이더 매니저 `provider-manager.js` r024+ ([provider-manager-mini](https://github.com/ggangye111-commits/provider-manager-mini)) | `getChatMessages` (멈춘 답장 찾기, 채팅 끝 8개) · `patchMessage` (프리필 빼기) | 0.3.12+ | `CURRENT_INFO.md` r024 |
 | 다이어리로그 `DiaryLog_AFTERTONE.js` r017+ ([diarylog-aftertone](https://github.com/ggangye111-commits/diarylog-aftertone)) | 전용 기능 없음 — 모든 봇 대신 `getCharacterFromIndex`(지금 봇 하나)만 읽도록 고침 | — | `CURRENT_INFO.md` r017 |
+| 정리의 신 `OrganizeGod.js` r011+ ([organize-god](https://github.com/ggangye111-commits/organize-god)) | `getCharacterDirectory` ("다른 캐릭터의 로어 가져오기", 이름·로어북만) · 모듈 저장은 `setDatabaseLite({ modules })` (setDatabase 안 씀) | 0.3.12+ | `CURRENT_INFO.md` r011 |
+| 에셋의 신 `AssetGod.js` r016+ ([assetgod](https://github.com/ggangye111-commits/assetgod)) | `getCharacterDirectory` (봇 목록 요약, 채팅 없이) · `addCharacter` ("모듈 → 캐릭터", 봇 하나만 추가) | 0.3.14+ (목록만은 0.3.12+) | `CURRENT_INFO.md` r016 |
+| 채팅 로어 자동요약 r004+ ([lore-summarizer](https://github.com/ggangye111-commits/lore-summarizer)) | `getCharacterListLite` (봇 이름만) · `setChatLorebook` (채팅 로어북만 저장) | 0.3.12+ | `CURRENT_INFO.md` r004 |
 
 ## 바꿀 때 주의
+- `setCharacterAssets`는 `additionalAssets`만 바꾼다. 항목은 `[이름, 경로, 확장자?]` 배열이고 이름·경로는 글자여야 한다(뒤 칸은 그대로 보관). 에셋메이드는 저장 뒤 `getCharacterAssetsLite`로 다시 읽어 같은지 확인한다 — 이 모양 검사나 반환값을 바꾸면 에셋메이드 삽화 저장이 실패로 보인다.
+- `addCharacter`는 `createBlankChar` 기본값을 채우고 겹치는 chaId를 새로 만든다. 그룹은 null. 에셋의 신은 돌려받은 `index`로 봇 목록 요약을 넣는다.
 - `setChatLorebook`은 채팅의 `localLore`만 바꾼다. 기억 노트는 여기에 "기억 노트 (자동)" 폴더와 카드를 둔다.
 - `replyEnded`는 답장마다 정확히 한 번 와야 한다 (기억 노트가 이걸로 "대답 중"을 푼다). `src/ts/process/replyProgress.ts`의 `endReply`가 빠지면 기억 노트가 멈춘다.
 - 에셋메이드 삽화 이름 규칙을 바꾸면 `src/ts/assetMaidAssets.ts`와 에셋메이드를 함께 고친다.
