@@ -44,6 +44,7 @@ import { hasher, risuChatParser, type CbsConditions } from "src/ts/parser/parser
 import localforage from "localforage";
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "src/ts/model/types";
 import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
+import { insertCharReply, type InsertCharReplyOptions } from "src/ts/process/insertCharReply";
 import { workingCharIndex, workingChatIndex } from "src/ts/process/chatTarget";
 import { hydrateAllLazyChats, hydrateCharacterChats, hydrateChat } from "src/ts/storage/lazyChats.svelte";
 import { processScriptFull } from "src/ts/process/scripts";
@@ -1235,6 +1236,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'chatMessageSlice',
                 'characterAssetsWrite',
                 'addCharacter',
+                'insertCharReply',
             ],
         }),
         getCharacterListLite: () => {
@@ -1296,6 +1298,10 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 emitMinirisuPluginEvent('messageUpdated', { characterIndex, chatIndex, messageIndex, source: 'plugin' });
             }
             return ok;
+        },
+        // Insert or replace a character reply through RisuAI's real output regex & trigger pipeline.
+        insertCharReply: async (text: string, options?: InsertCharReplyOptions) => {
+            return await insertCharReply(text, options ?? {});
         },
         // A few messages of a chat (like Array.slice) plus its length, without copying the whole chat.
         getChatMessages: async (characterIndex: number, chatIndex: number, start?: number, end?: number) => {

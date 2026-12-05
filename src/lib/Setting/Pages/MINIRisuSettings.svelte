@@ -1,6 +1,6 @@
 <script lang="ts">
     // Settings → MINIRisu: the tools and options that exist only in this app.
-    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon, ImageDownIcon, HardDriveDownloadIcon, HardDriveUploadIcon, SaveIcon, PuzzleIcon } from "@lucide/svelte";
+    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon, ImageDownIcon, HardDriveDownloadIcon, HardDriveUploadIcon, SaveIcon, PuzzleIcon, ArrowUpDownIcon } from "@lucide/svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { chatNavigatorSettings as nav, chatNavigatorMove as navMove, DOT_COLORS, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
     import { settingsOpen } from "src/ts/stores.svelte";
@@ -43,6 +43,9 @@
     </button>
     <button class="mr-tool" onclick={() => { minirisuPanels.storageViewer = true }}>
         <DatabaseIcon size={20} /><span><b>플러그인 저장소</b><small>플러그인이 저장한 값 보기·고치기·옮기기</small></span>
+    </button>
+    <button class="mr-tool" onclick={() => { minirisuPanels.executionOrder = true }}>
+        <ArrowUpDownIcon size={20} /><span><b>플러그인 · 모듈 순서 관리</b><small>플러그인과 모듈 작동 순서를 한곳에서 보고 바꿔요</small></span>
     </button>
     <button class="mr-tool" onclick={() => { minirisuPanels.devConsole = true }}>
         <BugIcon size={20} /><span><b>개발자 창</b><small>오류·멈춤 기록, 지난번에 꺼진 이유{errorCount ? ` · 오류 ${errorCount}개` : ''}</small></span>

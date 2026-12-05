@@ -31,6 +31,14 @@
     import { runTrigger } from 'src/ts/process/triggers';
     import { v4 } from 'uuid';
     import { PreUnreroll, Prereroll } from 'src/ts/process/prereroll';
+    import {
+        beginRerollTurn,
+        clearRerollHistory,
+        completeRerollTurn,
+        restorePendingRerollTurn,
+        stepRerollTurn,
+    } from 'src/ts/process/rerollHistory';
+    import { markCharacterDirtyByIndex } from 'src/ts/storage/saveTracker';
     import { processMultiCommand } from 'src/ts/process/command';
     import { postChatFile } from 'src/ts/process/files/multisend';
     import { getInlayAsset } from 'src/ts/process/files/inlays';
@@ -253,6 +261,7 @@
             return
         }
         rerolls = []
+        clearRerollHistory(chatRoomKey())
         await sleep(10)
         updateInputSizeAll()
         await sendChatMain(continueResponse)
@@ -263,42 +272,34 @@
         if($doingChat){
             return
         }
-        if(lastCharId !== $selectedCharID){
-            rerolls = []
-            rerollid = -1
-        }
-        const genId = DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.at(-1)?.generationInfo?.generationId
+        const roomKey = chatRoomKey()
+        const charIdx = $selectedCharID
+        const chatIdx = DBState.db.characters[charIdx].chatPage
+        const currentMsgs = DBState.db.characters[charIdx].chats[chatIdx].message
+        const genId = currentMsgs.at(-1)?.generationInfo?.generationId
         if(genId){
             const r = Prereroll(genId)
             if(r){
-                DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.length - 1].data = r
+                currentMsgs[currentMsgs.length - 1].data = r
+                markCharacterDirtyByIndex(DBState.db.characters, charIdx, chatIdx)
                 return
             }
         }
-        if(rerollid < rerolls.length - 1){
-            if(Array.isArray(rerolls[rerollid + 1])){
-                rerollid += 1
-                let rerollData = safeStructuredClone(rerolls[rerollid])
-                let msgs = DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message
-                for(let i = 0; i < rerollData.length; i++){
-                    msgs[msgs.length - rerollData.length + i] = rerollData[i]
-                }
-                DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message = msgs
-            }
+        const forward = stepRerollTurn(roomKey, 1, currentMsgs)
+        if(forward){
+            DBState.db.characters[charIdx].chats[chatIdx].message = forward
+            markCharacterDirtyByIndex(DBState.db.characters, charIdx, chatIdx)
             return
         }
-        if(rerolls.length === 0){
-            rerolls.push(safeStructuredClone([DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.at(-1)]))
-            rerollid = rerolls.length - 1
-        }
-        let cha = safeStructuredClone(DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message)
+        let cha = safeStructuredClone(currentMsgs)
         if(cha.length === 0 ){
             return
         }
         openMenu = false
         const saying = cha[cha.length - 1].saying
         let sayingQu = 2
-        while(cha[cha.length - 1].role !== 'user'){
+        const popped: Message[] = []
+        while(cha.length > 0 && cha[cha.length - 1].role !== 'user'){
             if(cha[cha.length - 1].saying === saying){
                 sayingQu -= 1
                 if(sayingQu === 0){
@@ -309,8 +310,15 @@
             if(!msg){
                 return
             }
+            popped.unshift(msg)
         }
-        DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message = cha
+        if(popped.length === 0){
+            return
+        }
+        // MINIRisu: persist the popped original reply before calling the model so abort/error
+        // restores it automatically and ← can always return to it even after leaving this screen.
+        beginRerollTurn(roomKey, cha.length, popped)
+        DBState.db.characters[charIdx].chats[chatIdx].message = cha
         await sendChatMain()
     }
 
@@ -318,29 +326,24 @@
         if($doingChat){
             return
         }
-        if(lastCharId !== $selectedCharID){
-            rerolls = []
-            rerollid = -1
-        }
-        const genId = DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.at(-1)?.generationInfo?.generationId
+        const roomKey = chatRoomKey()
+        const charIdx = $selectedCharID
+        const chatIdx = DBState.db.characters[charIdx].chatPage
+        const currentMsgs = DBState.db.characters[charIdx].chats[chatIdx].message
+        const genId = currentMsgs.at(-1)?.generationInfo?.generationId
         if(genId){
             const r = PreUnreroll(genId)
             if(r){
-                DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.length - 1].data = r
+                currentMsgs[currentMsgs.length - 1].data = r
+                markCharacterDirtyByIndex(DBState.db.characters, charIdx, chatIdx)
                 return
             }
         }
-        if(rerollid <= 0){
+        const back = stepRerollTurn(roomKey, -1, currentMsgs)
+        if(back){
+            DBState.db.characters[charIdx].chats[chatIdx].message = back
+            markCharacterDirtyByIndex(DBState.db.characters, charIdx, chatIdx)
             return
-        }
-        if(Array.isArray(rerolls[rerollid - 1])){
-            rerollid -= 1
-            let rerollData = safeStructuredClone(rerolls[rerollid])
-            let msgs = DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message
-            for(let i = 0; i < rerollData.length; i++){
-                msgs[msgs.length - rerollData.length + i] = rerollData[i]
-            }
-            DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message = msgs
         }
     }
 
@@ -376,6 +379,8 @@
             return
         }
         let previousLength = currentChat.message.length
+        const targetChar = DBState.db.characters[target.charIndex]
+        const targetRoomKey = targetChar ? `${targetChar.chaId ?? target.charIndex}:${currentChat.id ?? target.chatIndex}` : ''
         const controller = new AbortController()
         abortControllers.set(key, controller)
         let succeeded = false
@@ -385,17 +390,24 @@
                 continue: continued,
                 target
             })
-            // Rerolls belong to the chat on screen; only keep them if this reply was for it.
-            const stillHere = chatKey(viewedTarget()) === key
-            if(stillHere && previousLength < (chat()?.message.length ?? 0)){
-                rerolls.push(safeStructuredClone(chat().message.slice(previousLength)))
-                rerollid = rerolls.length - 1
+            const latestChat = chat()
+            if (succeeded && latestChat && previousLength < latestChat.message.length) {
+                completeRerollTurn(targetRoomKey, previousLength, latestChat.message.slice(previousLength))
             }
         } catch (error) {
             succeeded = false
             console.error(error)
             alertError(error)
         } finally {
+            const latestChat = chat()
+            if (!succeeded && latestChat) {
+                const restored = restorePendingRerollTurn(targetRoomKey, latestChat.message)
+                if (restored) {
+                    latestChat.message = restored
+                    markCharacterDirtyByIndex(DBState.db.characters, target.charIndex, target.chatIndex)
+                    alertToast('재생성이 취소되어 원래 답장으로 되돌렸어요')
+                }
+            }
             if(abortControllers.get(key) === controller) abortControllers.delete(key)
             notifyChatGenerationFinished(succeeded, controller.signal.aborted)
         }
