@@ -1,5 +1,6 @@
 <script lang="ts">
     import isEqual from "lodash/isEqual"
+    import { tick } from "svelte"
     import { DBState } from 'src/ts/stores.svelte'
     import { sleep } from "src/ts/util"
     import { alertError } from "../../ts/alert"
@@ -44,6 +45,17 @@
 
     // svelte-ignore non_reactive_update
     let lastParsed = ''
+    // MINIRisu: what the bubble shows. It is replaced in one step, and only once the new HTML is
+    // ready, its images included. The old {#await} block drew the bubble twice per change (old text
+    // as fresh nodes, then the new text) and each time the images started at zero height until they
+    // loaded again. The bubble shrank and grew back, so the chat scroll jumped and, when the shrink
+    // reached the bottom of the list, never came back.
+    let shownHtml = $state('')
+    /** Set by markParsing when something must show while it works (the translation spinner). */
+    let pendingHtml: string | null = null
+    let showToken = 0
+    /** A broken or slow image must not hold back the new text for longer than this. */
+    const IMAGE_READY_WAIT_MS = 3000
     let lastCharArg:string|simpleCharacterArgument = null
     let lastChatId = -10
     let lastRenderedRevision: number | string | null = null
@@ -112,7 +124,7 @@
             }
             if(retranslate || translated){
                 if (DBState.db.showTranslationLoading && !preservePendingContent) {
-                    lastParsed = `<div style="display:flex;justify-content:center;align-items:center;height:48px;"><div style="animation: spin 1s linear infinite; border-radius: 50%; height: 32px; width: 32px; border: 2px solid #3b82f6; border-top: 2px solid transparent;"></div></div><style>@keyframes spin { to { transform: rotate(360deg); } }</style>`
+                    lastParsed = pendingHtml = `<div style="display:flex;justify-content:center;align-items:center;height:48px;"><div style="animation: spin 1s linear infinite; border-radius: 50%; height: 32px; width: 32px; border: 2px solid #3b82f6; border-top: 2px solid transparent;"></div></div><style>@keyframes spin { to { transform: rotate(360deg); } }</style>`
                 }
 
                 let transResult
@@ -181,81 +193,118 @@
         }
     }
 
-    const checkImg = () => {
-        if(!DBState.db.newImageHandlingBeta || !bodyRoot){
+    /** Gives asset-name images their real file source, like the old live-DOM checkImg did. */
+    async function resolveAssetImages(root: ParentNode) {
+        if(!DBState.db.newImageHandlingBeta){
             return
         }
-        const imgs = bodyRoot.querySelectorAll('img:not([src^="data:"]):not([src^="http:"]):not([src^="https:"]):not([src^="blob:"]):not([src^="file:"]):not([src^="tauri:"]):not([noimage])') as NodeListOf<HTMLImageElement>
-        
-        if (imgs.length > 0) {
-            const currentCharacter = getCurrentCharacter()
-            const styl = currentCharacter.prebuiltAssetStyle
-            const assets = getModuleAssets().concat(currentCharacter.additionalAssets ?? [])
-            const normalizedAssets = assets.map((asset) => {
-                return {
-                    name: asset[0].toLocaleLowerCase(),
-                    path: asset[1]
-                }
-            })
-            const exactAssets = new Map(normalizedAssets.map((asset) => [asset.name, asset.path]))
+        const imgs = root.querySelectorAll('img:not([src^="data:"]):not([src^="http:"]):not([src^="https:"]):not([src^="blob:"]):not([src^="file:"]):not([src^="tauri:"]):not([noimage])') as NodeListOf<HTMLImageElement>
+        if (imgs.length === 0) {
+            return
+        }
+        const currentCharacter = getCurrentCharacter()
+        const styl = currentCharacter.prebuiltAssetStyle
+        const assets = getModuleAssets().concat(currentCharacter.additionalAssets ?? [])
+        const normalizedAssets = assets.map((asset) => {
+            return {
+                name: asset[0].toLocaleLowerCase(),
+                path: asset[1]
+            }
+        })
+        const exactAssets = new Map(normalizedAssets.map((asset) => [asset.name, asset.path]))
 
-            imgs.forEach(async (img) => {
-                const name = img.getAttribute('src')?.toLocaleLowerCase() || ''
-                console.log(name)
+        await Promise.all(Array.from(imgs).map(async (img) => {
+            const name = img.getAttribute('src')?.toLocaleLowerCase() || ''
 
-                if(
-                    name.length > 200 ||
-                    name.includes(':')
-                ){
-                    img.setAttribute('noimage', 'true')
-                    return
+            if(
+                name.length > 200 ||
+                name.includes(':')
+            ){
+                img.setAttribute('noimage', 'true')
+                return
+            }
+
+            const foundAsset = exactAssets.get(name)
+            if(foundAsset){
+                img.classList.add('root-loaded-image')
+                img.classList.add('root-loaded-image-' + styl)
+                img.setAttribute('src', await getFileSrc(foundAsset))
+                return
+            }
+
+            if(name.length < 3){
+                img.setAttribute('noimage', 'true')
+                return
+            }
+            const prefixLoc = name.lastIndexOf('.')
+            const prefix = prefixLoc > 0 ? name.substring(0, prefixLoc) : ''
+            let currentDistance = 1000
+            let currentFound = ''
+            for(const asset of normalizedAssets){
+                if(!asset.name.startsWith(prefix)){
+                    continue
                 }
-                
-                const foundAsset = exactAssets.get(name)
-                console.log('Checking image:', name, 'Assets:', assets)
-                if(foundAsset){
+                const distance = getDistance(name, asset.name)
+                if(distance < currentDistance){
+                    currentDistance = distance
+                    currentFound = asset.path
+                }
+            }
+            if(currentFound){
+                img.setAttribute('src', await getFileSrc(currentFound))
+                if(img.classList.length === 0){
                     img.classList.add('root-loaded-image')
                     img.classList.add('root-loaded-image-' + styl)
-                    img.src = await getFileSrc(foundAsset)
-                    return
                 }
+                img.removeAttribute('noimage')
+            }
+            else{
+                img.setAttribute('noimage', 'true')
+            }
+        }))
+    }
 
-                if(name.length < 3){
-                    img.setAttribute('noimage', 'true')
-                    return
-                }
-                const prefixLoc = name.lastIndexOf('.')
-                const prefix = prefixLoc > 0 ? name.substring(0, prefixLoc) : ''
-                let currentDistance = 1000
-                let currentFound = ''
-                for(const asset of normalizedAssets){
-                    if(!asset.name.startsWith(prefix)){
-                        continue
-                    }
-                    const distance = getDistance(name, asset.name)
-                    if(distance < currentDistance){
-                        currentDistance = distance
-                        currentFound = asset.path
-                    }
-                }
-                if(currentFound){
-                    const got = await getFileSrc(currentFound)
-                    const name2 = img.getAttribute('src')?.toLocaleLowerCase() || ''
-                    if(name === name2){
-                        img.setAttribute('src', got)
-                    }
-
-                    if(img.classList.length === 0){
-                        img.classList.add('root-loaded-image')
-                        img.classList.add('root-loaded-image-' + styl)
-                    }
-                    img.removeAttribute('noimage')
-                }
-                else{
-                    img.setAttribute('noimage', 'true')
-                }
-            })
+    /**
+     * Loads every image of the new HTML before it is shown. An image the page has already loaded
+     * is drawn at its real size the moment its element is created, so the bubble gets its final
+     * height in the same step as the new text instead of shrinking and growing back.
+     * Returns the loaders; they must stay referenced until the new HTML is on screen.
+     */
+    async function preloadImages(root: ParentNode): Promise<HTMLImageElement[]> {
+        const sources = new Set<string>()
+        root.querySelectorAll('img[src]').forEach((img) => {
+            const src = img.getAttribute('src')
+            if(src && !img.hasAttribute('noimage')){
+                sources.add(src)
+            }
+        })
+        const loaders = Array.from(sources).map((src) => {
+            const loader = new Image()
+            loader.src = src
+            return loader
+        })
+        if(loaders.length > 0){
+            let timer: ReturnType<typeof setTimeout> | undefined
+            await Promise.race([
+                Promise.all(loaders.map((loader) => loader.decode().catch(() => {}))),
+                new Promise<void>((resolve) => { timer = setTimeout(resolve, IMAGE_READY_WAIT_MS) }),
+            ])
+            clearTimeout(timer)
         }
+        return loaders
+    }
+
+    /** Turns parsed markdown into the HTML the bubble will show, with its images ready. */
+    async function prepareForDisplay(md: string): Promise<{ html: string, loaders: HTMLImageElement[] }> {
+        const html = trimMarkdown(md)
+        if(!html.includes('<img')){
+            return { html, loaders: [] }
+        }
+        const template = document.createElement('template')
+        template.innerHTML = html
+        await resolveAssetImages(template.content)
+        const loaders = await preloadImages(template.content)
+        return { html: template.innerHTML, loaders }
     }
 
     let markParsingResult = $derived.by(() => markParsing(msgDisplay, character, idx, renderRevision))
@@ -264,18 +313,31 @@
         if(shouldRenderRawStreaming){
             return
         }
-        markParsingResult
-        checkImg()
-        markParsingResult.then(checkImg)
+        const run = markParsingResult
+        const token = ++showToken
+        if(pendingHtml !== null){
+            shownHtml = pendingHtml
+            pendingHtml = null
+        }
+        run.then(async (md) => {
+            // undefined: this run only switched the translation state and a new run is on its way.
+            if(token !== showToken || md === undefined){
+                return
+            }
+            const prepared = await prepareForDisplay(md)
+            if(token !== showToken){
+                return
+            }
+            shownHtml = prepared.html
+            // Keep the loaders until the new elements exist, so the images stay in the page's cache.
+            await tick()
+            prepared.loaders.length = 0
+        })
     })
 </script>
 
 {#if shouldRenderRawStreaming}
     <span class="whitespace-pre-wrap">{rawStreamingText}</span>
 {:else}
-    {#await markParsingResult}
-        {@html addMetadataToElement(trimMarkdown(lastParsed), modelShortName)}
-    {:then md}
-        {@html addMetadataToElement(trimMarkdown(md), modelShortName)}
-    {/await}
+    {@html addMetadataToElement(shownHtml, modelShortName)}
 {/if}

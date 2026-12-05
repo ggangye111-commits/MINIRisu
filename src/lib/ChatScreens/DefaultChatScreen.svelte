@@ -4,7 +4,8 @@
     import { CameraIcon, DatabaseIcon, DicesIcon, GlobeIcon, ImagePlusIcon, LanguagesIcon, Laugh, MenuIcon, MicOffIcon, PackageIcon, Plus, RefreshCcwIcon, ReplyIcon, Send, StepForwardIcon, XIcon, BrainIcon, ArrowDown, SparkleIcon, CompassIcon, ChevronRightIcon, PuzzleIcon } from "@lucide/svelte";
     import { pinnedMenus, pluginDock } from "src/ts/gui/pluginDock.svelte";
     import { selectedCharID, PlaygroundStore, createSimpleCharacter, hypaV3ModalOpen, ScrollToMessageStore, additionalChatMenu, additionalFloatingActionButtons, easyPanelStore, chatPanelStore, onboardingModalStore } from "../../ts/stores.svelte";
-    import { tick } from 'svelte';
+    import { onMount, tick } from 'svelte';
+    import { rememberChatSpot, restoreChatSpot, takeChatSpot } from 'src/ts/gui/chatReturnSpot';
     import ChatNavigator from './ChatNavigator.svelte';
     import ReadingBookmarkFlower from './ReadingBookmarkFlower.svelte';
     import BackLayer from '../UI/BackLayer.svelte';
@@ -52,7 +53,32 @@
     let messageInput:string = $state('')
     let messageInputTranslate:string = $state('')
     let openMenu = $state(false)
-    let loadPages = $state(getInitialChatLoadPages(DBState.db))
+    // MINIRisu: this screen is removed whenever Settings (or another full page) opens. The room you
+    // were reading in comes back here, so the screen starts with that message rendered and
+    // scrolls back to it instead of landing at the newest message.
+    const chatRoomKey = (char = DBState.db.characters[$selectedCharID]) =>
+        char ? `${char.chaId ?? $selectedCharID}:${char.chats?.[char.chatPage]?.id ?? char.chatPage}` : ''
+    const returnSpot = takeChatSpot(chatRoomKey())
+    let loadPages = $state(Math.max(getInitialChatLoadPages(DBState.db), returnSpot?.loadPages ?? 0))
+    let chatScroller: HTMLElement | null = $state(null)
+    let rememberFrame = 0
+    function rememberSpotSoon() {
+        if (rememberFrame) return
+        rememberFrame = requestAnimationFrame(() => {
+            rememberFrame = 0
+            rememberChatSpot(chatRoomKey(), chatScroller, loadPages)
+        })
+    }
+    let stopSpotRestore: (() => void) | null = null
+    onMount(() => {
+        if (returnSpot && chatScroller) {
+            stopSpotRestore = restoreChatSpot(chatScroller, returnSpot)
+        }
+        return () => {
+            stopSpotRestore?.()
+            cancelAnimationFrame(rememberFrame)
+        }
+    })
     let autoMode = $state(false)
     let rerolls:Message[][] = []
     let rerollid = -1
@@ -599,7 +625,7 @@
             }}
         />
         <ReadingBookmarkFlower
-            roomKey={`${currentCharacter.chaId ?? $selectedCharID}:${currentCharacter.chats?.[currentCharacter.chatPage]?.id ?? currentCharacter.chatPage}`}
+            roomKey={chatRoomKey(currentCharacter)}
             messages={currentChat}
             requestLoad={async (index) => {
                 const needed = currentChat.length - index + 5
@@ -667,8 +693,9 @@
             {/await}
         {/if}
     {:else}
-        <div class="h-full w-full flex flex-col-reverse overflow-y-auto relative default-chat-screen" class:risu-chat-pinned={chatPinnedToBottom} onscroll={(e) => {
+        <div class="h-full w-full flex flex-col-reverse overflow-y-auto relative default-chat-screen" class:risu-chat-pinned={chatPinnedToBottom} bind:this={chatScroller} onscroll={(e) => {
             chatPinnedToBottom = (e.currentTarget as HTMLElement).scrollTop > -2
+            rememberSpotSoon()
             //@ts-expect-error scrollHeight/clientHeight/scrollTop don't exist on EventTarget, but target is HTMLElement here
             const scrolled = (e.target.scrollHeight - e.target.clientHeight + e.target.scrollTop)
             if(scrolled < 100 && DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message.length > loadPages){

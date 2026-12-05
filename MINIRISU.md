@@ -47,6 +47,8 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 `src-tauri/android-release-notes.md` and empties this list.
 - Installing/updating/toggling/removing a plugin no longer restarts the other plugins (a reply streaming through
   Provider Manager is not cut); V2 reloads no longer wipe V3 providers and display handlers.
+- Chat scroll no longer jumps (or stays jumped) when a message is edited (Spark text edit) or an Asset Maid
+  illustration is made/remade; coming back from Settings returns to the spot you were reading.
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -74,6 +76,16 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - Alerts render in `.minirisu-alert-layer` (z 10000) so confirms show above these windows (z 9990) and the big editor.
 - Chat list: `Chats.svelte` keeps one Chat per message (props updated, not remounted) + `src/ts/gui/scrollAnchor.ts`;
   navigation dots in `ChatNavigator.svelte`.
+  - A bubble (`ChatBody.svelte`) swaps its HTML once, only when the new HTML is ready: asset-name images resolved and
+    every image loaded (cap `IMAGE_READY_WAIT_MS`) before the swap. The old `{#await}` block drew each change twice
+    with images at zero height, so a Spark edit or an Asset Maid illustration made the bubble shrink and grow back.
+  - The keeper corrects inside the ResizeObserver callback (before paint, no one-frame jump), decides "at the newest
+    message" from before the change, and keeps its target until you scroll yourself, so a shrink that clamps the list
+    to the bottom is undone when the bubble grows back.
+  - Leaving the chat screen (Settings, mobile chat list, bot settings) removes it. `src/ts/gui/chatReturnSpot.ts`
+    remembers each room's reading spot in memory while you scroll and `DefaultChatScreen` restores it once when the
+    screen is built again (renders enough messages, aligns until settled, stops on any touch). At the newest message
+    nothing is remembered, so you come back to the bottom as before.
 - Asset Maid link: `src/ts/assetMaidAssets.ts` knows Asset Maid's chat-illustration names
   (`<bot>.__am__.chat.<uuid>`, repo ggangye111-commits/asset-maid-mini). `exportCharacterCard` leaves them out of
   exports and shares unless `keepChatIllustrations` (bot manager backups, which also carry the chats).
