@@ -7,6 +7,8 @@
     import { downloadFile } from "src/ts/globalApi.svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { alertConfirm } from "src/ts/alert";
+    import { getActiveKeepAliveReasons } from "src/ts/android/keepAlive";
+    import { getSaveStats, type SaveStats } from "src/ts/storage/saveTracker";
 
     interface ExitReason { time: number, reason: string, description: string, status: number, importance: number, pssKb: number, rssKb: number, trace?: string }
 
@@ -26,11 +28,15 @@
         OTHER: '기타',
     }
 
+    const FLOW_SOURCES = new Set(['pipeline', 'keepalive', 'save', 'lifecycle'])
+
     let tab: 'log' | 'exits' | 'device' = $state('log')
-    let filter: 'all' | DevLogLevel = $state('all')
+    let filter: 'all' | 'flow' | DevLogLevel = $state('all')
     let expanded: Set<number> = $state(new Set())
     let exits: ExitReason[] = $state([])
     let device: Record<string, unknown> = $state({})
+    let activeHolds: { reason: string; label: string }[] = $state([])
+    let saveStats: SaveStats = $state(getSaveStats())
     let toast = $state('')
 
     const say = (m: string) => { toast = m; setTimeout(() => { toast = '' }, 1800) }
@@ -38,7 +44,7 @@
 
     let shown = $derived(devLogState.entries
         .map((e, i) => ({ ...e, i }))
-        .filter(e => filter === 'all' || e.level === filter)
+        .filter(e => filter === 'all' ? true : filter === 'flow' ? FLOW_SOURCES.has(e.source) : e.level === filter)
         .reverse())
     let counts = $derived({
         error: devLogState.entries.filter(e => e.level === 'error').length,
@@ -56,12 +62,18 @@
         const mem = (performance as any).memory
         if (mem) device = { ...device, jsHeapUsedMb: Math.round(mem.usedJSHeapSize / 1048576), jsHeapLimitMb: Math.round(mem.jsHeapSizeLimit / 1048576) }
         device = { ...device, userAgent: navigator.userAgent }
+        activeHolds = getActiveKeepAliveReasons()
+        saveStats = getSaveStats()
     }
 
     function report(): string {
         const exitText = exits.map(x => `- ${fmt(x.time)} ${x.reason} (${REASON_LABELS[x.reason] ?? ''}) ${x.description} · 메모리 ${Math.round(x.pssKb / 1024)}MB${x.trace ? '\n' + x.trace : ''}`).join('\n')
         const deviceText = Object.entries(device).map(([k, v]) => `${k}: ${v}`).join('\n')
-        return `# MINIRisu 개발자 기록 (${fmt(Date.now())})\n\n## 기기\n${deviceText}\n\n## 지난 종료\n${exitText || '(기록 없음)'}\n\n## 기록`
+        const holdText = activeHolds.length ? activeHolds.map(h => `${h.reason}(${h.label})`).join(', ') : '없음'
+        const saveText = saveStats.lastSavedAt
+            ? `${fmt(saveStats.lastSavedAt)} · ${saveStats.lastDurationMs}ms · ${(saveStats.lastSizeBytes / 1048576).toFixed(2)}MB · 대기 ${saveStats.pendingDirtyCount}건`
+            : `아직 없음 · 대기 ${saveStats.pendingDirtyCount}건`
+        return `# MINIRisu 개발자 기록 (${fmt(Date.now())})\n\n## 기기\n${deviceText}\nkeepAlive: ${holdText}\nlastSave: ${saveText}\n\n## 지난 종료\n${exitText || '(기록 없음)'}\n\n## 기록`
     }
 
     async function copyAll() {
@@ -94,8 +106,8 @@
 
     <div class="grow min-h-0 overflow-y-auto px-3 py-2">
         {#if tab === 'log'}
-            <div class="flex gap-1 mb-2 text-xs">
-                {#each [['all', '전체'], ['error', `오류 ${counts.error}`], ['warn', `경고 ${counts.warn}`], ['info', '정보']] as [id, label]}
+            <div class="flex flex-wrap gap-1 mb-2 text-xs">
+                {#each [['all', '전체'], ['flow', '작업 흐름'], ['error', `오류 ${counts.error}`], ['warn', `경고 ${counts.warn}`], ['info', '정보']] as [id, label]}
                     <button class="px-2.5 py-1 rounded-full border border-darkborderc" class:bg-selected={filter === id} onclick={() => { filter = id as typeof filter }}>{label}</button>
                 {/each}
             </div>
@@ -135,6 +147,8 @@
                 {#if device.deviceAvailMb}<div>폰에 남은 메모리: <b>{device.deviceAvailMb}MB</b> / {device.deviceTotalMb}MB {device.lowMemory ? '(부족!)' : ''}</div>{/if}
                 {#if device.jsHeapUsedMb}<div>화면(자바스크립트) 메모리: <b>{device.jsHeapUsedMb}MB</b> / 한도 {device.jsHeapLimitMb}MB</div>{/if}
                 {#if device.android}<div>안드로이드 {device.android} · {device.model}</div>{/if}
+                <div>백그라운드 유지 작업: <b>{activeHolds.length ? activeHolds.map(h => `${h.reason}(${h.label})`).join(', ') : '없음'}</b></div>
+                <div>마지막 저장: <b>{saveStats.lastSavedAt ? `${fmt(saveStats.lastSavedAt)} (${saveStats.lastDurationMs}ms · ${(saveStats.lastSizeBytes / 1048576).toFixed(2)}MB)` : '아직 기록 없음'}</b>{saveStats.pendingDirtyCount ? ` · 대기 ${saveStats.pendingDirtyCount}건` : ''}</div>
                 <div class="text-xs text-textcolor2 break-all mt-2">{device.userAgent}</div>
                 <button class="mt-3 self-start px-3 py-1.5 rounded-md border border-darkborderc" onclick={loadNative}>새로 읽기</button>
             </div>

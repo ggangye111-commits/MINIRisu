@@ -1,6 +1,6 @@
 <script lang="ts">
     // Settings → MINIRisu: the tools and options that exist only in this app.
-    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon, ImageDownIcon } from "@lucide/svelte";
+    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon, ImageDownIcon, HardDriveDownloadIcon, HardDriveUploadIcon, SaveIcon, PuzzleIcon } from "@lucide/svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { chatNavigatorSettings as nav, chatNavigatorMove as navMove, DOT_COLORS, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
     import { settingsOpen } from "src/ts/stores.svelte";
@@ -10,8 +10,28 @@
     import { checkAndroidUpdate } from "src/ts/update/androidUpdate";
     import { devLogState } from "src/ts/devlog.svelte";
     import { assetSyncState, cancelAccountAssetSync, startAccountAssetSync } from "src/ts/android/accountAssetSync.svelte";
+    import { LoadLocalBackup, SaveLocalBackup, SavePartialLocalBackup } from "src/ts/drive/backuplocal";
+    import { backupAllPlugins, restorePluginBackup } from "src/ts/plugins/pluginBackup";
+    import { flushPendingSaveNow, getSaveStats } from "src/ts/storage/saveTracker";
 
     let errorCount = $derived(devLogState.entries.filter(e => e.level === 'error').length)
+    let flushing = $state(false)
+    let flushNotice = $state('')
+
+    async function handleFlushNow() {
+        if (flushing) return
+        flushing = true
+        flushNotice = ''
+        try {
+            await flushPendingSaveNow()
+            const st = getSaveStats()
+            flushNotice = st.lastSavedAt
+                ? `저장 완료 (${new Date(st.lastSavedAt).toLocaleTimeString('ko-KR')})`
+                : '이미 최신 상태예요'
+        } finally {
+            flushing = false
+        }
+    }
 </script>
 
 <h2 class="mb-2 text-2xl font-bold mt-2">MINIRisu</h2>
@@ -64,6 +84,30 @@
             <DownloadCloudIcon size={20} /><span><b>앱 업데이트 확인</b><small>새 버전이 있으면 받아서 설치해요</small></span>
         </button>
     {/if}
+</div>
+
+<h3 class="mt-6 mb-2 font-semibold">백업 · 저장</h3>
+<div class="grid grid-cols-1 gap-2 max-w-md">
+    <button class="mr-tool" disabled={flushing} onclick={handleFlushNow}>
+        <SaveIcon size={20} /><span><b>지금 바로 저장</b><small>{flushNotice || '메모리에 남은 최근 변경 사항을 즉시 파일로 기록해요'}</small></span>
+    </button>
+    <button class="mr-tool" onclick={() => SavePartialLocalBackup()}>
+        <HardDriveDownloadIcon size={20} /><span><b>빠른 전체 백업 (추천)</b><small>모든 채팅(잠든 채팅 포함)·설정·플러그인·프로필 사진만 가볍게 묶어요</small></span>
+    </button>
+    <button class="mr-tool" onclick={() => SaveLocalBackup()}>
+        <HardDriveDownloadIcon size={20} /><span><b>완전 백업 (에셋 포함)</b><small>모든 삽화·감정 에셋까지 Downloads 폴더로 안전하게 저장해요</small></span>
+    </button>
+    <button class="mr-tool" onclick={() => LoadLocalBackup()}>
+        <HardDriveUploadIcon size={20} /><span><b>백업 불러오기</b><small>저장해 둔 백업 파일(.bin)로 복원해요</small></span>
+    </button>
+    <div class="grid grid-cols-2 gap-2">
+        <button class="mr-tool" onclick={() => backupAllPlugins()}>
+            <PuzzleIcon size={18} /><span><b>플러그인 백업</b><small>ZIP으로 저장</small></span>
+        </button>
+        <button class="mr-tool" onclick={() => restorePluginBackup()}>
+            <PuzzleIcon size={18} /><span><b>플러그인 복원</b><small>ZIP 불러오기</small></span>
+        </button>
+    </div>
 </div>
 
 <h3 class="mt-6 mb-2 font-semibold">채팅 이동 점 (네비의 신)</h3>

@@ -63,6 +63,51 @@ await (async function() {
     });
     const abortControllers = new Map();
 
+    // MINIRisu: while the host is in the background with active work (KeepAlive),
+    // Chromium freezes requestAnimationFrame (0 Hz) inside sandboxed iframes.
+    // Fall back to setTimeout + host background tick pumping so plugin step transitions
+    // (Provider Manager, Asset Maid, Memory Notes) never stall until the app is reopened.
+    let __minirisuBgMode = false;
+    const __minirisuNativeRaf = typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame.bind(window) : null;
+    const __minirisuNativeCancelRaf = typeof window.cancelAnimationFrame === 'function' ? window.cancelAnimationFrame.bind(window) : null;
+    const __minirisuBgRafQueue = new Map();
+    let __minirisuBgRafSeq = 1000000;
+    const __flushBgRafQueue = () => {
+        if (__minirisuBgRafQueue.size === 0) return;
+        const entries = Array.from(__minirisuBgRafQueue.entries());
+        __minirisuBgRafQueue.clear();
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        for (const [, entry] of entries) {
+            clearTimeout(entry.timer);
+            try { entry.cb(now); } catch (e) { console.error(e); }
+        }
+    };
+    if (__minirisuNativeRaf) {
+        window.requestAnimationFrame = (cb) => {
+            if (!__minirisuBgMode && !document.hidden) {
+                return __minirisuNativeRaf(cb);
+            }
+            const id = ++__minirisuBgRafSeq;
+            const timer = setTimeout(() => {
+                const entry = __minirisuBgRafQueue.get(id);
+                if (!entry) return;
+                __minirisuBgRafQueue.delete(id);
+                try { entry.cb(typeof performance !== 'undefined' ? performance.now() : Date.now()); } catch (e) { console.error(e); }
+            }, 16);
+            __minirisuBgRafQueue.set(id, { cb, timer });
+            return id;
+        };
+        window.cancelAnimationFrame = (id) => {
+            const entry = __minirisuBgRafQueue.get(id);
+            if (entry) {
+                clearTimeout(entry.timer);
+                __minirisuBgRafQueue.delete(id);
+                return;
+            }
+            if (__minirisuNativeCancelRaf) __minirisuNativeCancelRaf(id);
+        };
+    }
+
     function serializeArg(arg) {
         if (typeof arg === 'function') {
             const existingId = callbackIdByFunction.get(arg);
@@ -333,6 +378,16 @@ await (async function() {
             send(response);
         }
 
+        else if (data.type === 'MINIRISU_BG_MODE') {
+            __minirisuBgMode = !!data.active;
+            if (__minirisuBgMode) __flushBgRafQueue();
+        }
+
+        else if (data.type === 'MINIRISU_BG_TICK') {
+            __minirisuBgMode = true;
+            __flushBgRafQueue();
+        }
+
         else if (data.type === 'RELEASE_CALLBACK' && data.id) {
             callbackRegistry.delete(data.id);
         }
@@ -466,6 +521,23 @@ await (async function() {
     Object.freeze(window.postMessage);
 })();
 `;
+
+const activeSandboxHosts = new Set<SandboxHost>();
+let currentSandboxBgMode = false;
+
+export function notifySandboxesBackgroundMode(active: boolean) {
+    currentSandboxBgMode = active;
+    for (const host of activeSandboxHosts) {
+        host.postBackgroundSignal('MINIRISU_BG_MODE', active);
+    }
+}
+
+export function pingSandboxesBackgroundTick() {
+    currentSandboxBgMode = true;
+    for (const host of activeSandboxHosts) {
+        host.postBackgroundSignal('MINIRISU_BG_TICK', true);
+    }
+}
 
 export class SandboxHost {
     private iframe: HTMLIFrameElement;
@@ -980,13 +1052,24 @@ export class SandboxHost {
     `;
 
         this.iframe.srcdoc = html;
+        activeSandboxHosts.add(this);
+        if (currentSandboxBgMode) {
+            this.postBackgroundSignal('MINIRISU_BG_MODE', true);
+        }
 
         return () => {
             this.terminate();
         };
     }
 
+    public postBackgroundSignal(type: 'MINIRISU_BG_MODE' | 'MINIRISU_BG_TICK', active: boolean) {
+        try {
+            this.iframe?.contentWindow?.postMessage({ type, active }, '*');
+        } catch (_) {}
+    }
+
     public terminate() {
+        activeSandboxHosts.delete(this);
         if (this.messageHandlerRef) {
             window.removeEventListener('message', this.messageHandlerRef);
             this.messageHandlerRef = null;

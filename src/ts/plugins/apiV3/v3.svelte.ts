@@ -5,6 +5,7 @@ import { holdKeepAliveForPlugin, releaseAllPluginKeepAlives, releasePluginKeepAl
 import { SandboxHost } from "./factory";
 import { createPluginScriptHashGetter, getPluginPermissionKey, PluginPermissionSessionCache, runWithPluginPermission, type PluginPermission } from "./pluginPermissionCache";
 import { getDatabase } from "src/ts/storage/database.svelte";
+import { markCharacterDirty, markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
 import { SafeLocalPluginStorage, tagWhitelist } from "../pluginSafeClass";
 import DOMPurify from 'dompurify';
 import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburgerMenu, additionalSettingsMenu, bodyIntercepterStore, chatPanelStore, DBState, selectedCharID, type MenuDef } from "src/ts/stores.svelte";
@@ -1048,6 +1049,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             const charId = charIds[index];
             if(charId){
                 DBState.db.characters[charId] = char
+                markCharacterDirty(char?.chaId ?? db.characters[charId]?.chaId)
             }
         }),
         getChatFromIndex: async (characterIndex:number, chatIndex:number) => {
@@ -1114,6 +1116,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 const chats = db.characters[charId].chats;
                 if(chats && chats[chatIndex]){
                     DBState.db.characters[charId].chats[chatIndex] = chat
+                    markCharacterDirtyByIndex(DBState.db.characters, characterIndex, chatIndex)
                 }
             }
         }),
@@ -1258,7 +1261,11 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         // Replace only one character's additionalAssets; chats are never read or copied.
         setCharacterAssets: (characterIndex: number, assets: any[], expectedChaId?: string) => runWithPluginPermission(
             () => getPermission('dbWrite', 'periodically'),
-            async () => replaceCharacterAssets(DBState.db?.characters, characterIndex, assets, expectedChaId),
+            async () => {
+                const ok = replaceCharacterAssets(DBState.db?.characters, characterIndex, assets, expectedChaId)
+                if (ok) markCharacterDirtyByIndex(DBState.db?.characters, characterIndex)
+                return ok
+            },
             false
         ),
         // Append one new character through the app's own defaults, instead of rewriting the whole characters list.
@@ -1269,6 +1276,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 if (!prepared || !Array.isArray(DBState.db?.characters)) return null
                 DBState.db.characters.push(prepared)
                 checkCharOrder()
+                markCharacterDirty(prepared.chaId)
                 const index = DBState.db.characters.findIndex((c) => c?.chaId === prepared.chaId)
                 return { index, chaId: prepared.chaId }
             },
@@ -1284,6 +1292,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             await hydrateChat(chat);
             const ok = applyMessagePatch(chat.message, messageIndex, patch ?? {});
             if (ok) {
+                markCharacterDirtyByIndex(DBState.db?.characters, characterIndex, chatIndex);
                 emitMinirisuPluginEvent('messageUpdated', { characterIndex, chatIndex, messageIndex, source: 'plugin' });
             }
             return ok;
@@ -1312,6 +1321,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             } else {
                 chat.scriptstate[stateKey] = value;
             }
+            markCharacterDirtyByIndex(DBState.db?.characters, characterIndex, chatIndex);
             return true;
         },
         // Replace only one chat's lorebook (chat.localLore), never its messages: for plugins that keep their own
@@ -1322,6 +1332,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if (expectedChatId && chat.id !== expectedChatId) return false;
             await hydrateChat(chat);
             chat.localLore = entries;
+            markCharacterDirtyByIndex(DBState.db?.characters, characterIndex, chatIndex);
             return true;
         },
         upsertLorebookEntry: async (
@@ -1332,14 +1343,19 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             const char = DBState.db?.characters?.[target?.characterIndex];
             if (!char) return null;
             if (scope === 'chat') {
-                const chat = char.chats?.[target.chatIndex ?? char.chatPage ?? 0];
+                const chatIdx = target.chatIndex ?? char.chatPage ?? 0;
+                const chat = char.chats?.[chatIdx];
                 if (!chat) return null;
                 await hydrateChat(chat);
                 chat.localLore ??= [];
-                return upsertLorebookEntryInList(chat.localLore, entry ?? {});
+                const res = upsertLorebookEntryInList(chat.localLore, entry ?? {});
+                markCharacterDirtyByIndex(DBState.db?.characters, target.characterIndex, chatIdx);
+                return res;
             }
             char.globalLore ??= [];
-            return upsertLorebookEntryInList(char.globalLore, entry ?? {});
+            const res = upsertLorebookEntryInList(char.globalLore, entry ?? {});
+            markCharacterDirtyByIndex(DBState.db?.characters, target.characterIndex);
+            return res;
         },
         addMinirisuEventListener: (eventName: MinirisuPluginEventName, callback: (payload: any) => void) => {
             return addMinirisuPluginEventListener(plugin.name, eventName, callback);

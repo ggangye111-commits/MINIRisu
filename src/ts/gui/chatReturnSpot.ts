@@ -9,8 +9,13 @@
 // Only kept in memory: after an app restart the newest message is the right place to start, and
 // the flower bookmark (readingBookmark.ts) is the one that survives restarts on purpose.
 
+import {
+    CHAT_MESSAGE_SELECTOR,
+    findChatMessageElement,
+    registerActiveScrollRestore,
+} from './chatScrollSpot'
+
 const AT_BOTTOM_PX = 2
-const SELECTOR = '.risu-chat[data-chat-index]'
 
 export interface ChatReturnSpot {
     chatId: string
@@ -33,7 +38,7 @@ export function rememberChatSpot(roomKey: string, scroller: HTMLElement | null, 
     const top = scroller.getBoundingClientRect().top
     let best: HTMLElement | null = null
     let bestScore = Infinity
-    for (const el of scroller.querySelectorAll<HTMLElement>(SELECTOR)) {
+    for (const el of scroller.querySelectorAll<HTMLElement>(CHAT_MESSAGE_SELECTOR)) {
         const r = el.getBoundingClientRect()
         if (r.height === 0 || r.bottom <= top) continue
         const score = r.top <= top ? -1 : r.top - top
@@ -55,14 +60,6 @@ export function takeChatSpot(roomKey: string): ChatReturnSpot | null {
     return spot
 }
 
-function findMessage(scroller: HTMLElement, spot: ChatReturnSpot): HTMLElement | null {
-    if (spot.chatId) {
-        const byId = scroller.querySelector<HTMLElement>(`.risu-chat[data-chat-id="${CSS.escape(spot.chatId)}"]`)
-        if (byId) return byId
-    }
-    return scroller.querySelector<HTMLElement>(`.risu-chat[data-chat-index="${spot.messageIndex}"]`)
-}
-
 /** Frames in a row the spot must already be in place before the restore counts as settled. */
 const SETTLED_FRAMES = 4
 /** Bubbles parse in the background; past this the scroll anchor keeper holds the place alone. */
@@ -71,7 +68,7 @@ const RESTORE_LIMIT_MS = 3000
 /**
  * Brings the remembered message back to the top of the view. The bubbles of a new screen fill in
  * over the next frames, so it keeps aligning until the place has stayed put for a few frames.
- * Any touch, wheel or key from you ends it, so it never fights your own scrolling.
+ * Any touch, wheel, key, or manual bookmark jump ends it so it never fights your scrolling.
  */
 export function restoreChatSpot(scroller: HTMLElement, spot: ChatReturnSpot): () => void {
     let frame = 0
@@ -79,22 +76,24 @@ export function restoreChatSpot(scroller: HTMLElement, spot: ChatReturnSpot): ()
     let stopped = false
     const started = performance.now()
 
+    let release = () => {}
     const stop = () => {
         if (stopped) return
         stopped = true
         cancelAnimationFrame(frame)
         for (const type of ['touchstart', 'wheel', 'pointerdown', 'keydown'] as const) {
-            scroller.removeEventListener(type, stop)
+            scroller.removeEventListener(type, release)
         }
     }
+    release = registerActiveScrollRestore(stop)
     for (const type of ['touchstart', 'wheel', 'pointerdown', 'keydown'] as const) {
-        scroller.addEventListener(type, stop, { passive: true })
+        scroller.addEventListener(type, release, { passive: true })
     }
 
     const step = () => {
         frame = 0
-        if (stopped || !scroller.isConnected) { stop(); return }
-        const el = findMessage(scroller, spot)
+        if (stopped || !scroller.isConnected) { release(); return }
+        const el = findChatMessageElement(scroller, spot)
         if (el) {
             const delta = (el.getBoundingClientRect().top - scroller.getBoundingClientRect().top) + spot.offsetPx
             if (Math.abs(delta) >= 1) {
@@ -104,9 +103,9 @@ export function restoreChatSpot(scroller: HTMLElement, spot: ChatReturnSpot): ()
                 settled++
             }
         }
-        if (settled >= SETTLED_FRAMES || performance.now() - started > RESTORE_LIMIT_MS) { stop(); return }
+        if (settled >= SETTLED_FRAMES || performance.now() - started > RESTORE_LIMIT_MS) { release(); return }
         frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
-    return stop
+    return release
 }

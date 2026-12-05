@@ -9,6 +9,7 @@
         setReadingBookmark,
         type ReadingBookmark,
     } from 'src/ts/gui/readingBookmark';
+    import { findChatMessageElement } from 'src/ts/gui/chatScrollSpot';
     import { sleep } from 'src/ts/util';
 
     let {
@@ -48,13 +49,7 @@
     }
 
     function findMessageEl(index: number, chatId: string): HTMLElement | null {
-        const sc = scroller()
-        if (!sc) return null
-        if (chatId) {
-            const byId = sc.querySelector<HTMLElement>(`.risu-chat[data-chat-id="${CSS.escape(chatId)}"]`)
-            if (byId) return byId
-        }
-        return sc.querySelector<HTMLElement>(`.risu-chat[data-chat-index="${index}"]`)
+        return findChatMessageElement(scroller(), { chatId, messageIndex: index })
     }
 
     async function jumpToSaved() {

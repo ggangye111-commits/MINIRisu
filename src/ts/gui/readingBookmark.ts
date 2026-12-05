@@ -1,3 +1,9 @@
+import {
+    CHAT_MESSAGE_SELECTOR,
+    cancelActiveScrollRestore,
+    getReadingAnchorOffset,
+} from './chatScrollSpot'
+
 export interface ReadingBookmark {
     chatId: string
     messageIndex: number
@@ -8,7 +14,6 @@ export interface ReadingBookmark {
 
 const STORAGE_KEY = 'minirisu:reading-bookmarks:v1'
 const MAX_STORED_ROOMS = 200
-const SELECTOR = '.risu-chat[data-chat-index]'
 
 function clamp01(value: number): number {
     if (!Number.isFinite(value)) return 0
@@ -84,7 +89,7 @@ export function computeReadingSpotFromRects(
     scrollerBottom: number,
     elements: { index: number; chatId: string; top: number; bottom: number; height: number }[]
 ): ReadingBookmark | null {
-    const anchorY = scrollerTop + Math.min(48, Math.max(8, (scrollerBottom - scrollerTop) * 0.08))
+    const anchorY = scrollerTop + getReadingAnchorOffset(scrollerBottom - scrollerTop)
     let best: { index: number; chatId: string; top: number; bottom: number; height: number } | null = null
     let bestScore = Infinity
 
@@ -112,7 +117,7 @@ export function computeReadingSpotFromRects(
 export function captureReadingSpot(scroller: HTMLElement | null): ReadingBookmark | null {
     if (!scroller) return null
     const box = scroller.getBoundingClientRect()
-    const nodes = Array.from(scroller.querySelectorAll<HTMLElement>(SELECTOR))
+    const nodes = Array.from(scroller.querySelectorAll<HTMLElement>(CHAT_MESSAGE_SELECTOR))
     const rects = nodes.map((el) => {
         const r = el.getBoundingClientRect()
         return {
@@ -146,10 +151,11 @@ export function applyReadingSpotScroll(
     targetEl: HTMLElement,
     offsetRatio: number
 ): void {
+    cancelActiveScrollRestore()
     const ratio = clamp01(offsetRatio)
     const scRect = scroller.getBoundingClientRect()
     const elRect = targetEl.getBoundingClientRect()
-    const anchorOffset = Math.min(48, Math.max(8, scRect.height * 0.08))
+    const anchorOffset = getReadingAnchorOffset(scRect.height)
     const desiredElTop = scRect.top + anchorOffset - elRect.height * ratio
     const deltaY = elRect.top - desiredElTop
     scroller.scrollTop += deltaY

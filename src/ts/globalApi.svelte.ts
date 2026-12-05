@@ -1,6 +1,13 @@
 import { hasNativeDownloads, saveToDownloads } from './android/nativeFiles';
 import { isCharacterGenerating, notifyViewedChatChanged, outsideChatForSignal } from './process/chatTarget';
 import { readAppData, writeAppData } from './storage/appDataFs';
+import {
+    drainExplicitDirty,
+    hasExplicitDirty,
+    recordSaveCompleted,
+    setImmediateFlushRunner,
+    setSaveDirtySignalHandler,
+} from './storage/saveTracker';
 import { devLog } from './devlog.svelte';
 import {
     writeFile,
@@ -386,6 +393,75 @@ export async function saveDb() {
         kv: saveKV
     })
 
+    let wakeResolver: (() => void) | null = null
+    let saveCycleWaiters: (() => void)[] = []
+    const wakeSaveLoop = () => {
+        if (wakeResolver) {
+            const fn = wakeResolver
+            wakeResolver = null
+            fn()
+        }
+    }
+    const waitForSaveTick = (ms: number) => new Promise<void>((resolve) => {
+        let done = false
+        const finish = () => {
+            if (done) return
+            done = true
+            clearTimeout(timer)
+            if (wakeResolver === finish) wakeResolver = null
+            resolve()
+        }
+        const timer = setTimeout(finish, ms)
+        wakeResolver = finish
+    })
+    const notifySaveCycleWaiters = () => {
+        const list = saveCycleWaiters.splice(0)
+        for (const fn of list) fn()
+    }
+
+    const flushNow = async () => {
+        if (saveTimeout) {
+            clearTimeout(saveTimeout)
+            saveTimeout = null
+            changed = true
+        }
+        if (hasExplicitDirty()) {
+            changed = true
+        }
+        if (!changed && !saveKV.hasDirty() && !saving.state) {
+            return
+        }
+        await new Promise<void>((resolve) => {
+            const guard = setTimeout(resolve, 4000)
+            saveCycleWaiters.push(() => {
+                clearTimeout(guard)
+                resolve()
+            })
+            wakeSaveLoop()
+        })
+    }
+
+    setSaveDirtySignalHandler(() => {
+        changed = true
+        wakeSaveLoop()
+    })
+    setImmediateFlushRunner(flushNow)
+    if (typeof window !== 'undefined') {
+        ;(window as any).__minirisuFlushSave = () => {
+            void flushNow()
+        }
+        window.addEventListener('pagehide', () => {
+            void flushNow()
+        })
+    }
+    if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                void flushNow()
+            }
+        })
+    }
+
     $effect.root(() => {
 
         let selIdState = $state(0)
@@ -402,6 +478,7 @@ export async function saveDb() {
             saveTimeout = setTimeout(() => {
                 saveTimeout = null;
                 changed = true;
+                wakeSaveLoop();
             }, debounceTime);
         }
 
@@ -452,21 +529,41 @@ export async function saveDb() {
                     $state.snapshot(DBState.db[key])
                 }
             }
-            if (DBState?.db?.characters?.[selIdState]) {
-                for (const key in DBState.db.characters[selIdState]) {
-                    if (key !== 'chats') {
-                        $state.snapshot(DBState.db.characters[selIdState][key])
+            const selectedChar = DBState?.db?.characters?.[selIdState]
+            if (selectedChar) {
+                const activeChat = selectedChar.chats?.[selectedChar.chatPage]
+                const isStreaming = Boolean(activeChat?.isStreaming)
+                for (const key in selectedChar) {
+                    if (key !== 'chats' && key !== 'reloadKeys') {
+                        $state.snapshot(selectedChar[key])
                     }
                 }
-                $state.snapshot(DBState.db.characters[selIdState].chats)
-                if (changeTracker.character[0] !== DBState.db.characters[selIdState]?.chaId) {
-                    changeTracker.character.unshift(DBState.db.characters[selIdState]?.chaId)
+                // MINIRisu: avoid deep-cloning every chat of the bot on every reactive tick or streaming token.
+                // Track chat list structure lightly and snapshot only the active chat when not actively streaming;
+                // non-selected characters and completed streams mark themselves explicitly via saveTracker.ts.
+                if (Array.isArray(selectedChar.chats)) {
+                    selectedChar.chats.length
+                    for (let i = 0; i < selectedChar.chats.length; i++) {
+                        const c = selectedChar.chats[i]
+                        c?.id
+                        c?.name
+                        c?.note
+                    }
+                }
+                if (activeChat && !isStreaming) {
+                    $state.snapshot(activeChat)
+                }
+                if (selectedChar.chaId && !changeTracker.character.includes(selectedChar.chaId)) {
+                    changeTracker.character.unshift(selectedChar.chaId)
                 }
                 if (
-                    changeTracker.chat[0]?.[0] !== DBState.db.characters[selIdState]?.chaId ||
-                    changeTracker.chat[0]?.[1] !== DBState.db.characters[selIdState]?.chats[DBState.db.characters[selIdState]?.chatPage].id
+                    selectedChar.chaId && activeChat?.id &&
+                    (
+                        changeTracker.chat[0]?.[0] !== selectedChar.chaId ||
+                        changeTracker.chat[0]?.[1] !== activeChat.id
+                    )
                 ) {
-                    changeTracker.chat.unshift([DBState.db.characters[selIdState]?.chaId, DBState.db.characters[selIdState]?.chats[DBState.db.characters[selIdState]?.chatPage].id])
+                    changeTracker.chat.unshift([selectedChar.chaId, activeChat.id])
                 }
             }
             saveTimeoutExecute()
@@ -475,11 +572,12 @@ export async function saveDb() {
 
     let savetrys = 0
     let lastDbData = new Uint8Array(0)
-    await sleep(1000)
+    await waitForSaveTick(1000)
     while (true) {
-        //SaveKV is not reactive: it reports its own changes
-        if (!changed && !saveKV.hasDirty()) {
-            await sleep(500)
+        //SaveKV is not reactive: it reports its own changes; explicit dirty tracker catches background bots.
+        if (!changed && !hasExplicitDirty() && !saveKV.hasDirty()) {
+            notifySaveCycleWaiters()
+            await waitForSaveTick(500)
             continue
         }
 
@@ -498,11 +596,15 @@ export async function saveDb() {
                 requiresFullEncoderReload.state = false
             }
 
+            drainExplicitDirty(changeTracker)
             let toSave = safeStructuredClone(changeTracker)
-            changeTracker.character = changeTracker.character.length === 0 ? [] : [changeTracker.character[0]]
-            changeTracker.chat = changeTracker.chat.length === 0 ? [] : [changeTracker.chat[0]]
+            changeTracker.character = []
+            changeTracker.chat = []
             changeTracker.botPreset = false
             changeTracker.modules = false
+            changeTracker.loadouts = false
+            changeTracker.plugins = false
+            changeTracker.pluginCustomStorage = false
             if (gotChannel) {
                 //Data is saved in other tab
                 await sleep(1000)
@@ -550,12 +652,14 @@ export async function saveDb() {
             }
             // MINIRisu developer log: slow saves are a likely cause of freezes on the phone.
             const writeMs = performance.now() - writeStarted
+            recordSaveCompleted(encodeMs + writeMs, dbData.byteLength)
             if (encodeMs + writeMs >= SLOW_SAVE_MS) {
                 devLog('warn', 'save', `저장이 오래 걸림: 정리 ${Math.round(encodeMs)}ms, 쓰기 ${Math.round(writeMs)}ms, 크기 ${(dbData.byteLength / 1048576).toFixed(1)}MB`)
             }
             savetrys = 0
             await saveDbKei()
-            await sleep(500)
+            notifySaveCycleWaiters()
+            await waitForSaveTick(500)
         } catch (error) {
             //the KV blocks were not written; encode them again on the next attempt
             saveKV.markDirty(kvDirty)
@@ -566,6 +670,7 @@ export async function saveDb() {
             else {
                 console.error(error)
             }
+            notifySaveCycleWaiters()
         }
 
         saving.state = false

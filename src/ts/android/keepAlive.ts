@@ -8,6 +8,8 @@
 
 import { hasAnyGenerating, onGeneratingChange } from '../process/chatTarget'
 import { activeReplies, onReplyProgress, type ReplyProgress } from '../process/replyProgress'
+import { notifySandboxesBackgroundMode, pingSandboxesBackgroundTick } from '../plugins/apiV3/factory'
+import { devLog } from '../devlog.svelte'
 
 interface KeepAliveBridge {
     acquire(reason: string, label: string): void
@@ -21,7 +23,23 @@ interface KeepAliveBridge {
 declare global {
     interface Window {
         MINIRisuKeepAlive?: KeepAliveBridge
+        __minirisuBgTick?: () => void
     }
+}
+
+const activeKeepAliveReasons = new Map<string, string>()
+
+export function hasActiveKeepAlive(): boolean {
+    return activeKeepAliveReasons.size > 0
+}
+
+export function getActiveKeepAliveReasons(): { reason: string; label: string }[] {
+    return Array.from(activeKeepAliveReasons.entries()).map(([reason, label]) => ({ reason, label }))
+}
+
+function syncSandboxBackgroundMode() {
+    const hidden = typeof document !== 'undefined' && document.hidden
+    notifySandboxesBackgroundMode(hidden && hasActiveKeepAlive())
 }
 
 function bridge(): KeepAliveBridge | null {
@@ -30,14 +48,28 @@ function bridge(): KeepAliveBridge | null {
 }
 
 export function acquireKeepAlive(reason: string, label: string) {
+    const key = reason || 'default'
+    const text = label || '작업 중…'
+    const wasEmpty = activeKeepAliveReasons.size === 0
+    activeKeepAliveReasons.set(key, text)
+    if (wasEmpty) {
+        devLog('info', 'keepalive', `백그라운드 유지 시작 (${key}: ${text})`)
+    }
+    syncSandboxBackgroundMode()
     try {
-        bridge()?.acquire(reason, label)
+        bridge()?.acquire(key, text)
     } catch {}
 }
 
 export function releaseKeepAlive(reason: string) {
+    const key = reason || 'default'
+    activeKeepAliveReasons.delete(key)
+    syncSandboxBackgroundMode()
+    if (activeKeepAliveReasons.size === 0) {
+        devLog('info', 'keepalive', `백그라운드 유지 해제 (${key})`)
+    }
     try {
-        bridge()?.release(reason)
+        bridge()?.release(key)
     } catch {}
 }
 
@@ -157,8 +189,20 @@ export function releaseAllPluginKeepAlives(pluginName: string) {
 let installed = false
 
 export function installKeepAlive() {
-    if (installed || !bridge()) return
+    if (installed) return
     installed = true
+
+    if (typeof window !== 'undefined') {
+        window.__minirisuBgTick = () => {
+            if (!hasActiveKeepAlive()) return
+            pingSandboxesBackgroundTick()
+        }
+    }
+    if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', syncSandboxBackgroundMode)
+    }
+
+    if (!bridge()) return
 
     let chatHeld = false
     let refreshTimer: ReturnType<typeof setInterval> | null = null

@@ -1,6 +1,8 @@
 import { get, writable } from "svelte/store";
 import { isGenerating, onGeneratingChange, outsideChat, registerSignalOwner, runForChat, setGenerating, viewedTarget, type ChatTarget } from './chatTarget';
 import { beginReply, endReply, tickReply, type ReplyOutcome } from './replyProgress';
+import { markCharacterDirtyByIndex } from '../storage/saveTracker';
+import { devLog } from '../devlog.svelte';
 import { type character, type MessageGenerationInfo, type Chat, type MessagePresetInfo, changeToPreset, setCurrentChat, type Message, type StreamingDisplayOptimizationMode } from "../storage/database.svelte";
 import { DBState } from '../stores.svelte';
 import { CharEmotion, selectedCharID } from "../stores.svelte";
@@ -1130,6 +1132,7 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
         stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
         chatProcessStage.set(2)
         stageTimings.stage2Start = Date.now()
+        devLog('info', 'pipeline', `기억 요약(Hypa/Supa) 시작: ${currentChar.name}`)
         if(DBState.db.hanuraiEnable){
             const hn = await hanuraiMemory(chats, {
                 currentTokens,
@@ -1200,6 +1203,8 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
             currentChat.lastMemory = sp.lastId ?? currentChat.lastMemory;
         }
         stageTimings.stage2Duration = Date.now() - stageTimings.stage2Start
+        markCharacterDirtyByIndex(DBState.db.characters, selectedChar, selectedChat)
+        devLog('info', 'pipeline', `기억 요약 완료 (${stageTimings.stage2Duration}ms) → 본 모델 요청 준비: ${currentChar.name}`)
         chatProcessStage.set(1)
     }
     else{
@@ -1735,6 +1740,15 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
             }
             streamingFlushTimer = setTimeout(() => {
                 streamingFlushTimer = null
+                // MINIRisu: requestAnimationFrame stops completely (0 Hz) while the Android WebView is hidden.
+                // Flush directly in the background so streaming completion and post-reply plugin handoffs never stall.
+                if (typeof document !== 'undefined' && document.hidden) {
+                    void flushStreamingDisplay().catch((error) => {
+                        streamingFlushError ??= error
+                        void reader.cancel().catch(() => {})
+                    })
+                    return
+                }
                 streamingFlushFrame = requestAnimationFrame(() => {
                     streamingFlushFrame = null
                     void flushStreamingDisplay().catch((error) => {
@@ -1793,6 +1807,14 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
         finally {
             abortSignal.removeEventListener('abort', abortReader)
             try {
+                if(streamingFlushTimer !== null){
+                    clearTimeout(streamingFlushTimer)
+                    streamingFlushTimer = null
+                }
+                if(streamingFlushFrame !== null){
+                    cancelAnimationFrame(streamingFlushFrame)
+                    streamingFlushFrame = null
+                }
                 if(coalesceStreamingDisplay){
                     try {
                         await flushStreamingDisplay()
@@ -1814,6 +1836,7 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
                 DBState.db.characters[selectedChar].chats[selectedChat].isStreaming = false
                 DBState.db.characters[selectedChar].chats[selectedChat].activeStreamingDisplayOptimizationMode = undefined
                 DBState.db.characters[selectedChar].reloadKeys += 1
+                markCharacterDirtyByIndex(DBState.db.characters, selectedChar, selectedChat)
                 void reader.cancel().catch(() => {})
             }
         }
@@ -1983,6 +2006,8 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
     }
 
     stageTimings.stage3Duration = Date.now() - stageTimings.stage3Start
+    markCharacterDirtyByIndex(DBState.db.characters, selectedChar, selectedChat)
+    devLog('info', 'pipeline', `본 모델 응답·후처리 완료 (${stageTimings.stage3Duration}ms): ${currentChar.name}`)
 
     if(generationInfo.stageTiming) {
         generationInfo.stageTiming.stage3 = stageTimings.stage3Duration

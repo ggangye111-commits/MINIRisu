@@ -87,7 +87,48 @@ class MainActivity : TauriActivity() {
     /** True while MINIRisu is on screen; reply-finished notifications are only posted when it is not. */
     @Volatile private var inForeground = false
 
+    // MINIRisu: while KeepAlive has active work in the background (HypaV3 -> main model -> Asset Maid),
+    // Android's WebView pauses JS timers and sandboxed plugin iframes on onPause/onStop.
+    // We gently keep the WebView's JS loop ticking ONLY while active work is running, and stop immediately
+    // once all KeepAlive reasons release or the app returns to the foreground.
+    private val bgHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var bgTickerRunning = false
+    private val bgTickRunnable = object : Runnable {
+        override fun run() {
+            if (inForeground || !keepAlive.hasActiveWork() || !::webView.isInitialized) {
+                bgTickerRunning = false
+                return
+            }
+            try {
+                webView.resumeTimers()
+                webView.evaluateJavascript("window.__minirisuBgTick && window.__minirisuBgTick()", null)
+            } catch (_: Exception) {}
+            bgHandler.postDelayed(this, BG_TICK_INTERVAL_MS)
+        }
+    }
+
+    private fun keepWebViewAwakeInBackground() {
+        if (inForeground || !keepAlive.hasActiveWork() || !::webView.isInitialized) return
+        bgHandler.post {
+            if (inForeground || !keepAlive.hasActiveWork() || !::webView.isInitialized) return@post
+            try {
+                webView.onResume()
+                webView.resumeTimers()
+            } catch (_: Exception) {}
+            if (!bgTickerRunning) {
+                bgTickerRunning = true
+                bgHandler.postDelayed(bgTickRunnable, BG_TICK_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun stopBgTicker() {
+        bgTickerRunning = false
+        bgHandler.removeCallbacks(bgTickRunnable)
+    }
+
     override fun onResume() {
+        stopBgTicker()
         super.onResume()
         inForeground = true
         // She is looking at the app now: the "답장 도착" notifications have done their job.
@@ -96,7 +137,27 @@ class MainActivity : TauriActivity() {
 
     override fun onPause() {
         inForeground = false
+        if (::webView.isInitialized) {
+            try {
+                webView.evaluateJavascript("window.__minirisuFlushSave && window.__minirisuFlushSave()", null)
+            } catch (_: Exception) {}
+        }
         super.onPause()
+        if (keepAlive.hasActiveWork()) {
+            keepWebViewAwakeInBackground()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (keepAlive.hasActiveWork()) {
+            keepWebViewAwakeInBackground()
+        }
+    }
+
+    override fun onDestroy() {
+        stopBgTicker()
+        super.onDestroy()
     }
 
     /**
@@ -111,6 +172,8 @@ class MainActivity : TauriActivity() {
         private val activeReasons = ConcurrentHashMap<String, Shown>()
         private val changeCounter = java.util.concurrent.atomic.AtomicLong(0)
         @Volatile private var askedNotificationPermission = false
+
+        fun hasActiveWork(): Boolean = activeReasons.isNotEmpty()
 
         private fun current(): Shown? = activeReasons.values.maxByOrNull { it.seq }
 
@@ -127,6 +190,9 @@ class MainActivity : TauriActivity() {
             activeReasons[key] = Shown(KeepAliveService.DEFAULT_TITLE, label.ifBlank { KeepAliveService.DEFAULT_LABEL }, changeCounter.incrementAndGet())
             maybeRequestNotificationPermission()
             show()
+            if (!inForeground) {
+                keepWebViewAwakeInBackground()
+            }
         }
 
         @JavascriptInterface
@@ -144,6 +210,7 @@ class MainActivity : TauriActivity() {
             if (current() != null) {
                 show()
             } else {
+                stopBgTicker()
                 KeepAliveService.stop(this@MainActivity)
             }
         }
@@ -873,5 +940,7 @@ class MainActivity : TauriActivity() {
         private const val MAX_TRACE_BYTES = 60_000
         /** Shortest gap between two asset-sync notification updates (Android drops faster updates anyway). */
         private const val ASSET_PROGRESS_INTERVAL_MS = 1000L
+        /** Heartbeat interval to keep Android WebView & sandboxed plugin iframes awake while KeepAlive is active. */
+        private const val BG_TICK_INTERVAL_MS = 1200L
     }
 }

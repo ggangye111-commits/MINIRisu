@@ -45,7 +45,11 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (empty — 0.3.14 released)
+- 백그라운드 단계 전환 멈춤 근본 해결: KeepAlive 활성 중에만 안드로이드 WebView 타이머·플러그인 `iframe`을 깨워 유지(`MainActivity.kt` + `keepAlive.ts` + `factory.ts` 백그라운드 `requestAnimationFrame` 우회)하고, `index.svelte.ts` 백그라운드 스트리밍 마감이 화면 프레임을 기다리지 않게 수정해 하이파→본 모델→에셋메이드 분석→삽화 생성이 화면 꺼진 상태에서도 이어지도록 개선.
+- 저장 안전장치 및 다이어트 (`src/ts/storage/saveTracker.ts`, `globalApi.svelte.ts`, `v3.svelte.ts`, `index.svelte.ts`): 다른 캐릭터 방을 보는 동안 백그라운드 답장·플러그인 수정(`patchMessage`, `setCharacterAssets`, `setChatLorebook` 등)이 저장 목록에서 누락되지 않도록 명시적 dirty 추적 추가, 앱 `onPause`/`visibilitychange` 즉시 저장(Flush) 연결, 스트리밍 중 채팅 전체 스냅샷 감시 제거.
+- 개발자 창(`DevConsole.svelte`)에 `작업 흐름` 필터(파이프라인·백그라운드 유지·저장·생명주기) 및 현재 KeepAlive 활성 작업·마지막 저장 통계 표시 추가.
+- `MINIRisu` 설정 맨 위에 **백업 · 저장** 섹션 통합(지금 바로 저장, 빠른 전체 백업, 완전 백업, 백업 불러오기, 플러그인 백업/복원).
+- 꽃 책갈피(`readingBookmark.ts`)와 자동 복귀(`chatReturnSpot.ts`)를 공통 스크롤 코어(`src/ts/gui/chatScrollSpot.ts`)로 통합해 수동 점프 시 자동 복귀 루프가 즉시 취소되도록 정리.
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
