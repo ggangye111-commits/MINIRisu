@@ -7,6 +7,7 @@
     import Check from "../../UI/GUI/CheckInput.svelte";
     import NumberInput from "../../UI/GUI/NumberInput.svelte";
     import LoreBookList from "./LoreBookList.svelte";
+    import OrganizeGodPanel from "src/lib/Others/OrganizeGodPanel.svelte";
     import Help from "src/lib/Others/Help.svelte";
     import { selectedCharID } from "src/ts/stores.svelte";
 
@@ -73,9 +74,13 @@
 {/if}
 {#if submenu !== 2}
     {#if !globalMode}
-        <span class="text-textcolor2 mt-2 mb-6 text-sm">{submenu === 0 ? DBState.db.characters[$selectedCharID].type === 'group' ? language.groupLoreInfo : language.globalLoreInfo : language.localLoreInfo}</span>
+        <!-- MINIRisu: Built-in OrganizeGod replaces the legacy bot & chat lorebook list. -->
+        <div class="mt-2">
+            <OrganizeGodPanel mode={submenu === 0 ? 'charLore' : 'chatLore'} charIndex={$selectedCharID} />
+        </div>
+    {:else}
+        <LoreBookList globalMode={globalMode} submenu={submenu} lorePlus={false} />
     {/if}
-    <LoreBookList globalMode={globalMode} submenu={submenu} lorePlus={(!globalMode) && DBState.db.characters[$selectedCharID]?.lorePlus} />
 {:else}
     {#if DBState.db.characters[$selectedCharID].loreSettings}
         <div class="flex items-center mt-4">
@@ -117,7 +122,7 @@
 
     </div>
 {/if}
-{#if submenu !== 2}
+{#if submenu !== 2 && globalMode}
 
 <div class="text-textcolor2 mt-2 flex risu-icon-row">
     <button onclick={() => {addLorebook(globalMode ? -1 : submenu)}} class="hover:text-textcolor cursor-pointer">

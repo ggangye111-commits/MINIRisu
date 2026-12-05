@@ -19,6 +19,7 @@
     import { DBState } from 'src/ts/stores.svelte';
   import { v4 } from "uuid";
   import AssetGodPanel from "src/lib/Others/AssetGodPanel.svelte";
+  import OrganizeGodPanel from "src/lib/Others/OrganizeGodPanel.svelte";
 
     let submenu = $state(0)
     interface Props {
@@ -209,39 +210,13 @@
     <TextAreaInput bind:value={currentModule.customModuleToggle}/>
 {/if}
 {#if submenu === 1 && (Array.isArray(currentModule.lorebook))}
-    <LoreBookList externalLoreBooks={currentModule.lorebook} />
-    <div class="text-textcolor2 mt-2 flex">
-        <button onclick={() => {addLorebook()}} class="hover:text-textcolor cursor-pointer ml-1">
-            <PlusIcon />
-        </button>
-        <button onclick={() => {exportLoreBook()}} class="hover:text-textcolor cursor-pointer ml-2">
-            <DownloadIcon />
-        </button>
-        <button onclick={() => {
-            addLorebookFolder()
-        }} class="hover:text-textcolor ml-2  cursor-pointer">
-            <FolderPlusIcon />
-        </button>
-        <button onclick={() => {importLoreBook()}} class="hover:text-textcolor cursor-pointer ml-2">
-            <HardDriveUploadIcon />
-        </button>
-    </div>
+    <!-- MINIRisu: Built-in OrganizeGod replaces the legacy module lorebook list. -->
+    <OrganizeGodPanel mode="moduleLore" moduleId={currentModule.id} />
 {/if}
 
 {#if submenu === 2 && (Array.isArray(currentModule.regex))}
-    <TextAreaInput bind:value={currentModule.backgroundEmbedding} className="mt-2" placeholder={language.backgroundHTML} size="sm"/>
-    <RegexList bind:value={currentModule.regex}/>
-    <div class="text-textcolor2 mt-2 flex gap-2">
-        <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
-            addRegex()
-        }}><PlusIcon /></button>
-        <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
-            exportRegex(currentModule.regex)
-        }}><DownloadIcon /></button>
-        <button class="font-medium cursor-pointer hover:text-green-500" onclick={async () => {
-            currentModule.regex = await importRegex(currentModule.regex)
-        }}><HardDriveUploadIcon /></button>
-    </div>
+    <!-- MINIRisu: Built-in OrganizeGod replaces the legacy module regex list with trace tester & ordering. -->
+    <OrganizeGodPanel mode="moduleRegex" moduleId={currentModule.id} />
 {/if}
 
 {#if submenu === 5 && (Array.isArray(currentModule.assets))}

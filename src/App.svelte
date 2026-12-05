@@ -40,6 +40,7 @@
     import StorageViewer from './lib/Others/StorageViewer.svelte';
     import ExecutionOrderManager from './lib/Others/ExecutionOrderManager.svelte';
     import AssetGodPanel from './lib/Others/AssetGodPanel.svelte';
+    import OrganizeGodPanel from './lib/Others/OrganizeGodPanel.svelte';
     import { minirisuPanels } from './ts/gui/minirisuPanels.svelte';
     import { bigEditor, requestCloseBigEditor } from './ts/gui/bigEditor.svelte';
     import LoadoutModal from './lib/Others/LoadoutModal.svelte';
@@ -288,6 +289,10 @@
     {#if minirisuPanels.assetGod}
         <AssetGodPanel fullscreen={true} />
         <BackLayer onback={() => { minirisuPanels.assetGod = false }} />
+    {/if}
+    {#if minirisuPanels.organizeGod}
+        <OrganizeGodPanel fullscreen={true} />
+        <BackLayer onback={() => { minirisuPanels.organizeGod = false }} />
     {/if}
     <ImageQuickZoom />
     {#if pluginContainerState.open}

@@ -5,4 +5,5 @@ export const minirisuPanels = $state({
     storageViewer: false,
     executionOrder: false,
     assetGod: false,
+    organizeGod: false,
 })
