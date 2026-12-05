@@ -45,10 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- Installing/updating/toggling/removing a plugin no longer restarts the other plugins (a reply streaming through
-  Provider Manager is not cut); V2 reloads no longer wipe V3 providers and display handlers.
-- Chat scroll no longer jumps (or stays jumped) when a message is edited (Spark text edit) or an Asset Maid
-  illustration is made/remade; coming back from Settings returns to the spot you were reading.
+- (empty — 0.3.13 released)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
