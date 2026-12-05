@@ -47,6 +47,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 `src-tauri/android-release-notes.md` and empties this list.
 - **에셋의 신 본체 편입 (`AssetGodPanel.svelte`, `src/ts/assetGod/assetGodCore.ts`)**: 봇 편집 화면의 에셋 탭(`CharConfig.svelte`)과 모듈 편집 화면의 에셋 탭(`ModuleMenu.svelte`)을 모바일 친화적 에셋의 신 UI로 완전 교체하고, `설정 → MINIRisu → 도구`에 전체·모듈 변환용 `에셋 관리 (에셋의 신)` 창 추가 (폴더 정리, 일괄 이름 바꾸기·미리보기, 중복 정리, 봇↔모듈 복사/붙여넣기, ZIP 내보내기/가져오기, 봇↔모듈 변환, 썸네일 지연 로드 및 0-RAM 확대·저장 뷰어 연동).
 - **정리의 신 본체 편입 + 모듈 기능 대폭 강화 (`OrganizeGodPanel.svelte`, `src/ts/organizeGod/organizeGodCore.ts`)**: 봇·채팅 로어북 탭(`LoreBookSetting.svelte`)과 모듈 로어북·정규식 탭(`ModuleMenu.svelte`)을 모바일 친화적 정리의 신 UI로 완전 교체하고 `설정 → MINIRisu → 도구`에 통합 창 추가 (폴더·상태 필터, 일괄 활성/순서/폴더 이동, 중복 정리, 봇↔모듈 로어·정규식 복사/붙여넣기, 전체 봇·모듈 통합 검색, 모듈 정규식 종류별 필터·실행 순서 이동·실시간 단계별 추적 테스트 샌드박스).
+- **스파크 테마 본체 편입 (`src/ts/spark/*`, `SparkSettingsPanel.svelte`, `SparkCutinOverlay.svelte`, `SparkTouchEffects.svelte`, `SparkTapEditModal.svelte`)**: 38개 스킨 CSS 앱 내장(현재 봇 1개만 지연 로드), 기존 스파크 플러그인·모듈 설정 자동 1회 이사 + 구 플러그인·모듈 1클릭 끄기, **봇별 세부 토글 + 채팅 배경색 / 나레이션 글씨색 / 대사창 글씨색 3분리**, 봇 설정 화면 테마 적용, 애프터톤 캐릭터 컷인(봇마다 하루 1번), 터치·드래그 효과, 원문 글자 번호(`data-src-start`/`data-src-end`) 기반 정확한 터치 수정/삭제 지원.
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,

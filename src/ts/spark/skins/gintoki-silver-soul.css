@@ -1,0 +1,64 @@
+/* @skin
+id: gintoki-silver-soul
+label: 긴토키 · 万事屋 사무소
+description: 애프터톤 긴토키 테마. 흰 바탕에 먹선, 万事屋 간판 이름표, 기모노 밑단 물결, 붉은 표식.
+order: 190
+keyframes: gt
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700&family=Noto+Sans+KR:wght@700;900&display=swap");
+/* 애프터톤 app/themes/packs/gintoki-silver-soul(万事屋 사무소)을 옮긴 것. 밝은 테마.
+   꾸밈은 주인공 대사에만: 万事屋 간판(검은 판 + 흰 두 줄 테두리) 이름표 + 대사 아래 물결. 나 = 시작선 바깥 붉은 마름모.
+   모든 글은 한 세로선에서 시작한다. 속마음은 색으로만. */
+.ssp-message{--gt-bg:#f4f1ea;--gt-ink:#1f1e1c;--gt-strong:#121212;--gt-mute:#5a6166;--gt-line:rgba(31,30,28,.2);--gt-line-strong:rgba(31,30,28,.7);--gt-plate:#1f2326;--gt-red:#b8343a;--gt-red-rgb:184,52,58;--gt-blue:#3f6a8a;--gt-blue-rgb:63,106,138;--gt-sky:#9fc0da;--gt-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--gt-sans:"Noto Sans KR",sans-serif;--ssp-accent:31,30,28;--ssp-default-cue:var(--gt-blue-rgb);--ssp-skin-strong:var(--gt-strong);--ssp-skin-translation:#4f565b;--ssp-skin-thought-translation:#5a6166;--ssp-skin-pov-name:#25282a;--ssp-skin-history-bg:var(--gt-bg);--ssp-skin-history-ink:var(--gt-ink);color:var(--gt-ink);font-family:var(--gt-serif);background:var(--gt-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 먹선 테두리 + 아래 기모노 밑단 물결 */
+.ssp-message::before{inset:.4rem;border:1.5px solid var(--gt-line-strong);box-shadow:none;filter:none;opacity:1}
+.ssp-message::after{inset:auto 0 0 0;height:.9rem;opacity:1;animation:none;background:radial-gradient(circle at 50% 0,transparent 6px,var(--gt-sky) 6.5px 8px,transparent 8.5px) 0 0/16px 10px repeat-x}
+.ssp-message-head{width:fit-content;padding:.2em .8em;color:#f4f1ea;background:var(--gt-plate);box-shadow:inset 0 0 0 2px var(--gt-plate),inset 0 0 0 3px #f4f1ea,inset 0 0 0 4px var(--gt-plate),inset 0 0 0 5px #f4f1ea;font:900 .8rem/1.4 var(--gt-sans);letter-spacing:.12em}
+.ssp-message-head::before{width:.42rem;height:.42rem;clip-path:none;background:var(--gt-red);transform:rotate(45deg)}
+.ssp-message-head::after{display:none}
+/* 사진: 먹선 액자, 원래 색 */
+.ssp-image-shell{margin:.7rem auto 1.5rem;border:1.5px solid var(--gt-line-strong)}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+/* 본문: 먹색 */
+.ssp-copy{color:var(--gt-ink);font-family:var(--gt-serif);font-weight:500;line-height:1.86;--ssp-em-ink:var(--gt-red-rgb);--ssp-strong-ink:var(--gt-blue-rgb);--ssp-ink:var(--gt-blue)}
+.ssp-copy strong,.spark-inline-quote{color:var(--gt-strong);-webkit-text-fill-color:var(--gt-strong)}
+.ssp-copy em{color:var(--gt-red);-webkit-text-fill-color:var(--gt-red)}
+/* 이름표: 그 외 인물은 이름만(밝은 바탕에서 읽히게 짙게) */
+.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 45%,var(--gt-strong));gap:.4em;margin:.2em 0 .22em;font:700 .76em/1.4 var(--gt-sans);letter-spacing:.06em}
+.spark-cue-spark{display:none}
+/* 주인공: 万事屋 간판 이름표 + 대사 아래 물결 */
+.spark-speaker-char{--ssp-skin-label:#f4f1ea;--ssp-skin-label-bg:var(--gt-plate);padding:.18em .75em;box-shadow:inset 0 0 0 2px var(--gt-plate),inset 0 0 0 3px #f4f1ea,inset 0 0 0 4px var(--gt-plate),inset 0 0 0 5px #f4f1ea;font-weight:900;letter-spacing:.12em}
+/* 물결은 칸 맨 아래 안쪽 여백에 그린다. 여백이 좁으면 마지막 줄(번역 줄 포함) 글자 밑에 겹쳐서 넉넉하게 둔다. */
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:radial-gradient(circle at 50% 0,transparent 4px,var(--gt-sky) 4.5px 5.5px,transparent 6px);background-position:0 100%;background-size:11px 7px;background-repeat:repeat-x;--ssp-skin-cue-pad-bottom:.85em}
+/* 나: 시작선 바깥 붉은 마름모 */
+.spark-speaker-user{--ssp-skin-label:var(--gt-red);position:relative}
+.spark-speaker-user::before{content:"";position:absolute;left:-.8em;top:50%;width:.42em;height:.42em;margin-top:-.21em;background:var(--gt-red);transform:rotate(45deg)}
+/* 대사 형광펜: 애프터톤 긴토키의 글줄 형광펜처럼 말하는 사람 색을 글줄마다 옅게 칠한다(주인공·나는 조금 진하게). */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:none;--gt-hl:.16;text-decoration:underline rgb(from var(--spark-cue-background,rgba(63,106,138,.3)) r g b / var(--gt-hl));text-decoration-thickness:.95em;text-underline-offset:-.74em;text-decoration-skip-ink:none;--ssp-skin-cue-text:var(--gt-ink);clip-path:none;-webkit-mask-image:none;mask-image:none;--ssp-skin-cue-pad-left:0;font-family:var(--gt-serif);font-weight:500;line-height:1.7}
+.spark-speaker-char+.spark-edit-cue-dialogue,.spark-speaker-user+.spark-edit-cue-dialogue{--gt-hl:.22}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--gt-mute);--ssp-skin-cue-pad-bottom:.24em;text-decoration:none}
+/* 제목: 장부의 「第N件」처럼 */
+.ssp-story-heading{color:var(--gt-strong)}
+.ssp-story-heading::before{content:"";width:.45em;height:.45em;background:var(--gt-red);transform:rotate(45deg);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--gt-red);font-family:var(--gt-sans);letter-spacing:.14em}
+.ssp-story-heading .ssp-heading-title{color:var(--gt-strong);font-weight:700}
+.ssp-volume-heading{border-top:1.5px solid var(--gt-line-strong);border-bottom:1px solid var(--gt-line)}
+.ssp-chapter-heading::after{background:var(--gt-line)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--gt-line-strong);box-shadow:none;height:1.5px}
+.spark-scene-break-mark{font-size:0;width:7px;height:7px;background:var(--gt-red);transform:rotate(45deg);text-shadow:none}
+/* 시점 표시: 만화 컷 한 칸 + 「ドン」 효과음 */
+.spark-pov-marker{margin:1.7em 0 1.4em}
+.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
+.spark-pov-marker-name{position:relative;padding:.5em 1.9em .5em 1em;border:2.5px solid #25282a;background:radial-gradient(circle,rgba(37,40,42,.22) 1px,transparent 1.3px) 0 0/5px 5px,#fbf8f0;font:900 .88em/1.2 var(--gt-sans);letter-spacing:.06em;text-shadow:none}
+.spark-pov-marker-name::after{content:"ドン";position:absolute;right:-10px;top:-12px;color:#b6493e;-webkit-text-fill-color:#b6493e;font:900 .95em var(--gt-sans);-webkit-text-stroke:1px #fbf8f0;transform:rotate(12deg)}
+.ssp-message-current .spark-pov-marker-name::after{animation:gt-boom 2.4s ease-in-out infinite}
+@keyframes gt-boom{0%,100%{transform:rotate(12deg) scale(1)}12%{transform:rotate(12deg) scale(1.25)}}
+@media (prefers-reduced-motion:reduce){.spark-pov-marker-name::after{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 붉은 마름모, 장소에 붉은 밑줄. */
+.ip-scene{font-family:var(--gt-serif);color:var(--gt-mute);opacity:1}
+.ip-scene-place{color:var(--gt-strong)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;background:var(--gt-red);transform:rotate(45deg)}
+.ip-scene-place{text-decoration:underline 1px var(--gt-red);text-underline-offset:.35em}
+/* ip-scene>> */

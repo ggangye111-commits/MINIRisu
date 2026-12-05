@@ -1,0 +1,57 @@
+/* @skin
+id: olympus-marble
+label: 올림포스 · 흰 대리석
+description: 애프터톤 올림포스 테마. 한낮의 따뜻한 흰 대리석, 옅은 결, 가는 금선, 월계관과 올리브 가지.
+order: 250
+keyframes: ol
+*/
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Cinzel:wght@500;600&family=Noto+Serif+KR:wght@400;500;600&display=swap");
+/* 애프터톤 app/themes/packs/olympus-marble을 옮긴 것. 따뜻한 흰 대리석(#f7f3ec), 옅은 회색 결, 가는 금선(#b08a3a), 가운데로 모이는 건축.
+   주인공 = 반쪽 월계관 + 금빛 기둥선, 나 = 올리브 가지 + 에게해 빛 + 위쪽 그리스 무늬. */
+.ssp-message{--ol-marble:#f7f3ec;--ol-ink:#2c2721;--ol-body:#3d3730;--ol-mute:#7d7365;--ol-line:rgba(176,138,58,.38);--ol-gold:#b08a3a;--ol-gold-hi:#e2c47a;--ol-gold-deep:#8a6a22;--ol-aegean:#2f6f8f;--ol-aegean-rgb:47,111,143;--ol-display:"Cinzel","Noto Serif KR",serif;--ol-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ol-italic:"Cormorant Garamond","Noto Serif KR",serif;--ssp-accent:176,138,58;--ssp-default-cue:176,138,58;--ssp-skin-strong:var(--ol-ink);--ssp-skin-translation:#5d554a;--ssp-skin-thought-translation:#7d7365;--ssp-skin-pov-name:var(--ol-ink);--ssp-skin-history-bg:var(--ol-marble);--ssp-skin-history-ink:var(--ol-body);color:var(--ol-body);font-family:var(--ol-serif);background:linear-gradient(118deg,transparent 0 30%,rgba(150,145,138,.08) 31%,transparent 33% 62%,rgba(150,145,138,.06) 63%,transparent 65%),radial-gradient(90% 50% at 50% 0,#fffdf8,var(--ol-marble));backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message::before{inset:.4rem;border:1px solid var(--ol-line);box-shadow:inset 0 0 0 3px var(--ol-marble),inset 0 0 0 4px rgba(176,138,58,.2);filter:none;opacity:1}
+.ssp-message::after{display:none}
+.ssp-message-head{color:var(--ol-gold-deep);font:600 .8rem/1.3 var(--ol-display);letter-spacing:.16em}
+.ssp-message-head::before{width:.4rem;height:.4rem;clip-path:none;background:var(--ol-gold);transform:rotate(45deg)}
+.ssp-message-user .ssp-message-head::before{background:var(--ol-aegean)}
+.ssp-message-head::after{background:var(--ol-line)}
+/* 사진: 기둥 둘 사이 아치 창 */
+.ssp-image-shell{width:min(17rem,80%);margin:.9rem auto 1.6rem;padding:4px;border-radius:50% 50% 0 0/26% 26% 0 0;background:linear-gradient(145deg,var(--ol-gold-hi),var(--ol-gold) 45%,var(--ol-gold-deep));box-shadow:-14px 0 0 -6px #ece6da,14px 0 0 -6px #ece6da}
+.ssp-avatar,.ssp-avatar-frame{aspect-ratio:4/5;border-radius:50% 50% 0 0/26% 26% 0 0;filter:none;-webkit-mask-image:none;mask-image:none;object-position:center 22%}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-copy{color:var(--ol-body);font-family:var(--ol-serif);font-weight:500;line-height:1.9;--ssp-em-ink:var(--ol-aegean-rgb);--ssp-strong-ink:176,138,58;--ssp-ink:var(--ol-gold)}
+.ssp-copy strong,.spark-inline-quote{color:var(--ol-ink);-webkit-text-fill-color:var(--ol-ink)}
+.ssp-copy em{color:#245a75;-webkit-text-fill-color:#245a75}
+.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 45%,var(--ol-ink));gap:.5em;margin:.2em 0 .22em;font:600 .76em/1.4 var(--ol-serif);letter-spacing:.12em}
+.spark-cue-spark{width:6px;height:6px;clip-path:none;filter:none;transform:rotate(45deg)}
+/* 주인공: 반쪽 월계관 + 금빛 기둥선 */
+.spark-speaker-char{--ssp-skin-label:var(--ol-gold-deep)}
+.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:transparent;width:10px;height:12px;border:2px solid var(--ol-gold);border-right:0;border-radius:50% 0 0 50%;transform:none}
+.spark-speaker-char+.spark-edit-cue-dialogue{box-shadow:inset 2px 0 0 var(--ol-gold),inset 5px 0 0 -2px var(--ol-marble),inset 6px 0 0 -2px var(--ol-gold-hi);--ssp-skin-cue-pad-left:.75em}
+/* 나: 올리브 가지 + 에게해 빛, 위쪽 그리스 무늬 */
+.spark-speaker-user{--ssp-skin-label:var(--ol-aegean)}
+.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:#7a8b4a;width:9px;height:5px;border-radius:50%;transform:rotate(-25deg)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(var(--ol-aegean-rgb),.14),transparent 80%);box-shadow:inset 0 2px 0 -1px rgba(var(--ol-aegean-rgb),.6)}
+/* 이름 붙은 그 밖의 인물(모브) 대사는 스파크가 정한 그 사람 색(--spark-cue-background)으로 칠한다 — 누가 말하는지 색으로 구분되게. 주인공·나는 아래에서 테마 색으로. */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.3),transparent 85%);--ssp-skin-cue-text:var(--ol-ink);clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--ol-serif);font-weight:500;line-height:1.72}
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(176,138,58,.16),transparent 85%)}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--ol-mute);box-shadow:none;--ssp-skin-cue-pad-left:0;font-family:var(--ol-italic),var(--ol-serif)}
+.ssp-story-heading{flex-direction:column;gap:.25em;text-align:center;color:var(--ol-ink)}
+.ssp-story-heading::before{content:"";width:.5em;height:.5em;background:var(--ol-gold);transform:rotate(45deg);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--ol-gold-deep);font:600 .7em var(--ol-display);letter-spacing:.22em}
+.ssp-story-heading .ssp-heading-title{color:var(--ol-ink)}
+.ssp-volume-heading{border-top:1px solid var(--ol-gold);border-bottom:1px solid var(--ol-line)}
+.ssp-chapter-heading::after{flex:none;width:min(10rem,50%);height:1px;background:var(--ol-line)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--ol-line);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:6px;height:6px;background:var(--ol-gold);transform:rotate(45deg);text-shadow:none}
+/* 시점 표시: 월계관이 놓인 석판에 새긴 이름 */
+.spark-pov-marker{margin:1.6em 0 1.3em}
+.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
+.spark-pov-marker-name{display:flex;align-items:center;gap:.6em;padding:.45em 1.2em;border:1px solid var(--ol-line);background:linear-gradient(#fbf8f2,#ece6da);box-shadow:0 2px 0 #d9d1c2;font:600 .84em/1.2 var(--ol-display);letter-spacing:.14em;text-shadow:none}
+.spark-pov-marker-name::before{content:"";width:12px;height:12px;border:2px solid var(--ol-gold);border-right-color:transparent;border-radius:50%;transform:rotate(45deg)}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 금 마름모. */
+.ip-scene{font-family:var(--ol-serif);color:var(--ol-mute);opacity:1}
+.ip-scene-place{color:var(--ol-gold-deep)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:4px;background:var(--ol-gold);transform:rotate(45deg)}
+/* ip-scene>> */

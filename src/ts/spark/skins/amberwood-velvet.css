@@ -1,0 +1,67 @@
+/* @skin
+id: amberwood-velvet
+label: 조엘 · 벨벳
+description: 애프터톤 조엘(Amberwood) 테마. 깊은 버건디 벨벳, 금색 가는 선, 얇은 금 고리.
+order: 40
+keyframes: av
+*/
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap");
+/* 애프터톤 app/themes/packs/amberwood-velvet를 옮긴 것.
+   깊은 버건디 벨벳, 금색 헤어라인, 고요하고 비싼 인상. 장식은 얇은 금 고리 하나로만. */
+.ssp-message{--av-bg:#12050a;--av-wine:#5a1122;--av-wine2:#2c0810;--av-gold:#d8b978;--av-gold-rgb:216,185,120;--av-ink:#f1e6d6;--av-strong:#fbf3e6;--av-muted:#b39d93;--av-rose:#e9a9b9;--av-rose-rgb:233,169,185;--av-line:rgba(216,185,120,.3);--av-line-strong:rgba(216,185,120,.6);--av-display:"Playfair Display","Noto Serif KR",serif;--av-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ssp-accent:var(--av-gold-rgb);--ssp-default-cue:var(--av-gold-rgb);color:var(--av-ink);font-family:var(--av-serif);background:radial-gradient(130% 70% at 50% 0,var(--av-wine),var(--av-wine2) 62%,var(--av-bg));backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 금색 헤어라인 한 줄. 별가루는 쓰지 않고 벨벳의 결(아주 옅은 세로 줄)만 남긴다. */
+.ssp-message::before{inset:.42rem;border:1px solid var(--av-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message::after{inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.012) 0 2px,transparent 2px 5px);animation:none;opacity:1}
+.ssp-message-head{color:var(--av-gold);font:italic 400 .86rem/1.3 var(--av-display);letter-spacing:.14em}
+.ssp-message-head::before{width:.5rem;height:.5rem;border:1px solid currentColor;border-radius:50%;background:none;clip-path:none;transform:none}
+.ssp-message-user .ssp-message-head::before{background:currentColor;transform:none}
+.ssp-message-head::after{background:linear-gradient(90deg,var(--av-line-strong),transparent 82%)}
+/* 사진: 영웅 영역 — 크게, 원래 색. 금 헤어라인 액자와 위 가운데 금 고리 메달. */
+.ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid var(--av-line-strong);outline:1px solid var(--av-line);outline-offset:4px}
+.ssp-image-shell::before,.ssp-image-shell::after{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:linear-gradient(to bottom,#000 86%,rgba(0,0,0,.55));mask-image:linear-gradient(to bottom,#000 86%,rgba(0,0,0,.55))}
+.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-s1,.ssp-image-shell:hover .ssp-s1,.ssp-image-shell:active .ssp-s1{display:block;top:-11px;left:50%;right:auto;bottom:auto;width:20px;height:20px;margin-left:-10px;border:1px solid var(--av-gold);border-radius:50%;background:var(--av-wine2);box-shadow:0 0 0 3px var(--av-wine2),0 0 10px rgba(216,185,120,.55);clip-path:none;opacity:1;transform:none;animation:none}
+/* 본문 */
+.ssp-copy{color:var(--av-ink);font-family:var(--av-serif);font-weight:500;line-height:1.8;--ssp-em-ink:var(--av-rose-rgb);--ssp-strong-ink:var(--av-gold-rgb)}
+.ssp-copy strong{color:var(--av-strong);-webkit-text-fill-color:var(--av-strong)}
+/* 이름표: 세리프 대문자 같은 넓은 자간 + 얇은 금 고리 하나 */
+.spark-edit-cue-label{gap:.6em;margin:.2em 0 .3em;font:400 .78em/1.3 var(--av-display);letter-spacing:.2em}
+.spark-cue-spark{--ssp-skin-accent:transparent;width:6px;height:6px;border:1px solid var(--spark-accent);border-radius:50%;clip-path:none;filter:none;transform:none;opacity:1}
+.spark-speaker-char,.spark-speaker-user{font-size:.86em}
+.spark-speaker-char{--ssp-skin-label:var(--av-gold);--ssp-skin-accent:var(--av-gold)}
+.spark-speaker-user{--ssp-skin-label:var(--av-rose);--ssp-skin-accent:var(--av-rose)}
+/* 주인공·나는 속이 찬 금(장미) 고리. 아이콘 바탕은 모듈 기본 규칙이 --ssp-skin-accent로 칠한다. */
+.spark-speaker-char .spark-cue-spark,.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:currentColor;border-color:currentColor}
+/* 대사: 왼쪽에서 오른쪽으로 사라지는 벨벳 띠. 직각. */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--av-strong);--ssp-skin-cue-sheen:linear-gradient(90deg,var(--av-band,var(--spark-cue-background,rgba(216,185,120,.14))),transparent 96%);clip-path:none;-webkit-mask-image:none;mask-image:none;--ssp-skin-cue-pad-left:.34em;font-family:var(--av-serif);font-weight:500;line-height:1.66}
+.spark-speaker-char+.spark-edit-cue-dialogue{--av-band:rgba(var(--av-gold-rgb),.2)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--av-band:rgba(var(--av-rose-rgb),.18)}
+/* 속마음: 띠 없이 장밋빛 흐린 글씨 */
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:#d3bcb6}
+/* 제목: 이탤릭 세리프, 금 고리 */
+.ssp-story-heading{font-family:var(--av-serif)}
+.ssp-story-heading::before{content:"";width:.55em;height:.55em;border:1px solid var(--av-gold);border-radius:50%;text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--av-gold);font:italic 500 .7em var(--av-display);letter-spacing:.16em}
+.ssp-story-heading .ssp-heading-title{color:var(--av-strong);font-weight:600;letter-spacing:.04em}
+.ssp-volume-heading{border-top-color:var(--av-line-strong);border-bottom-color:var(--av-line)}
+.ssp-chapter-heading::after{background:linear-gradient(90deg,var(--av-line-strong),transparent)}
+/* 장면 구분선: 금 헤어라인 사이 금 고리 */
+.spark-scene-break::before,.spark-scene-break::after{background:var(--av-line-strong);box-shadow:none}
+.spark-scene-break-mark{width:9px;height:9px;font-size:0;border:1px solid var(--av-gold);border-radius:50%;text-shadow:none}
+/* 시점 표시: 뚜껑이 들리는 벨벳 반지 상자 + 금 고리 + 이탤릭 이름 */
+.spark-pov-marker{margin:2em 0 1.4em}
+.spark-pov-marker-stem{display:none}
+.spark-pov-marker-mark{display:none}
+.spark-pov-marker-name{--ssp-skin-pov-name:#f3e9dc;position:relative;display:flex;align-items:center;gap:.7em;padding:.45em 1em .4em .7em;border:1px solid var(--av-line-strong);background:radial-gradient(ellipse at 50% 0,#5a1426,#2a0811);font:italic 500 .9em/1.2 var(--av-display);letter-spacing:.08em;text-shadow:none}
+.spark-pov-marker-name::before{content:"";width:12px;height:12px;flex:none;border:2px solid #e2c27c;border-radius:50%;box-shadow:0 0 8px rgba(226,194,124,.7)}
+.spark-pov-marker-name::after{content:"";position:absolute;left:-1px;right:-1px;bottom:100%;height:9px;border:1px solid var(--av-line-strong);background:linear-gradient(#3a0c18,#22060d);transform-origin:50% 100%}
+.ssp-message-current .spark-pov-marker-name::after{animation:av-lid 4s ease-in-out infinite}
+@keyframes av-lid{0%,60%,100%{transform:none}75%,88%{transform:perspective(120px) rotateX(58deg)}}
+@media (prefers-reduced-motion:reduce){.spark-pov-marker-name::after{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 금 고리. */
+.ip-scene{font-family:var(--av-serif);color:var(--av-muted);opacity:1}
+.ip-scene-place{color:var(--av-gold)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;box-sizing:border-box;border:1px solid var(--av-gold);border-radius:50%}
+/* ip-scene>> */

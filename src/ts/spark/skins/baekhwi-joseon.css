@@ -1,0 +1,56 @@
+/* @skin
+id: baekhwi-joseon
+label: 백휘 · 산군의 신당 일지
+description: 애프터톤 백휘 테마. 수묵화 위에 먹으로 적은 신당 일지, 인주 낙관, 쪽빛, 금색 테.
+order: 300
+keyframes: bh
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700;900&display=swap");
+/* 애프터톤 app/themes/packs/baekhwi-joseon을 옮긴 것. 가문이 이백삼십 년 모신 산군(백호)의 신당 일지를 수묵화 위에 먹으로 적은 느낌.
+   먹 #2a2420, 인주 #b5302a, 쪽빛 #2c4a7a, 금색 테. 나 = 분홍. 『』 머릿속 목소리는 쪽빛. */
+.ssp-message{--bh-wash:#efe6d6;--bh-ink:#2a2420;--bh-body:#3a322b;--bh-sub:#6b5f55;--bh-rule:rgba(42,36,32,.18);--bh-seal:#b5302a;--bh-seal-rgb:181,48,42;--bh-indigo:#2c4a7a;--bh-indigo-rgb:44,74,122;--bh-gold:#b08a3a;--bh-pink:#c0507a;--bh-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ssp-accent:42,36,32;--ssp-default-cue:var(--bh-indigo-rgb);--ssp-skin-strong:var(--bh-ink);--ssp-skin-translation:#5a4f46;--ssp-skin-thought-translation:#6b5f55;--ssp-skin-pov-name:#fff4ea;--ssp-skin-history-bg:var(--bh-wash);--ssp-skin-history-ink:var(--bh-body);color:var(--bh-body);font-family:var(--bh-serif);background:radial-gradient(60% 28% at 85% 0,rgba(42,36,32,.12),transparent 70%),radial-gradient(70% 30% at 0 100%,rgba(42,36,32,.1),transparent 70%),var(--bh-wash);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 화면에 맞춘 금색 테두리 */
+.ssp-message::before{inset:.35rem;border:1px solid var(--bh-gold);box-shadow:inset 0 0 0 3px var(--bh-wash),inset 0 0 0 4px rgba(176,138,58,.45);filter:none;opacity:1}
+.ssp-message::after{display:none}
+.ssp-message-head{color:var(--bh-ink);font:900 .84rem/1.3 var(--bh-serif);letter-spacing:.22em}
+/* 이름 앞 붉은 낙관 */
+.ssp-message-head::before{width:.62rem;height:.62rem;clip-path:none;border-radius:1px;background:var(--bh-seal);box-shadow:inset 0 0 0 1.5px rgba(255,240,230,.5)}
+.ssp-message-user .ssp-message-head::before{transform:none;background:var(--bh-pink)}
+.ssp-message-head::after{background:var(--bh-rule)}
+.ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid var(--bh-gold);box-shadow:0 0 0 4px var(--bh-wash),0 0 0 5px rgba(42,36,32,.25)}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-s1,.ssp-image-shell:hover .ssp-s1{display:block;top:auto;bottom:-.7rem;right:.8rem;left:auto;width:1.4rem;height:1.4rem;clip-path:none;border-radius:2px;background:var(--bh-seal);opacity:.9;transform:rotate(4deg);animation:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-copy{color:var(--bh-body);font-family:var(--bh-serif);font-weight:500;line-height:1.9;--ssp-em-ink:var(--bh-seal-rgb);--ssp-strong-ink:var(--bh-indigo-rgb);--ssp-ink:var(--bh-indigo)}
+.ssp-copy strong,.spark-inline-quote{color:var(--bh-ink);-webkit-text-fill-color:var(--bh-ink)}
+.ssp-copy em{color:#9a2620;-webkit-text-fill-color:#9a2620}
+.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 40%,var(--bh-ink));gap:.5em;margin:.2em 0 .22em;font:700 .78em/1.4 var(--bh-serif);letter-spacing:.14em}
+.spark-cue-spark{width:6px;height:6px;border-radius:1px;clip-path:none;filter:none;transform:none}
+.spark-speaker-char{--ssp-skin-label:var(--bh-seal)}
+.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:var(--bh-seal);width:9px;height:9px}
+.spark-speaker-char+.spark-edit-cue-dialogue{box-shadow:inset 0 -1px rgba(var(--bh-seal-rgb),.5)}
+.spark-speaker-user{--ssp-skin-label:var(--bh-pink)}
+/* 이름 붙은 그 밖의 인물(모브) 대사는 스파크가 정한 그 사람 색(--spark-cue-background)으로 칠한다 — 누가 말하는지 색으로 구분되게. 주인공·나는 아래에서 테마 색으로. */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.34),rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.08) 88%);--ssp-skin-cue-text:var(--bh-ink);clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--bh-serif);font-weight:500;line-height:1.72}
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(var(--bh-seal-rgb),.17),rgba(var(--bh-seal-rgb),.04) 88%)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(192,80,122,.17),rgba(192,80,122,.04) 88%)}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:#2c4a7a;box-shadow:none}
+.ssp-story-heading{color:var(--bh-ink)}
+.ssp-story-heading::before{content:"";width:.55em;height:.55em;border-radius:1px;background:var(--bh-seal);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--bh-sub);letter-spacing:.2em}
+.ssp-story-heading .ssp-heading-title{color:var(--bh-ink);font-weight:900}
+.ssp-volume-heading{border-top:1px solid var(--bh-gold);border-bottom:1px solid var(--bh-rule)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--bh-rule);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:7px;height:7px;border-radius:1px;background:var(--bh-seal);text-shadow:none}
+/* 시점 표시: 호랑이 발자국 셋 + 붉은 낙관 속 이름 */
+.spark-pov-marker{flex-direction:row;justify-content:center;gap:.6em;margin:1.6em 0 1.3em}
+.spark-pov-marker-stem{display:none}
+.spark-pov-marker-mark{width:34px;height:12px;flex:none;background:radial-gradient(ellipse 3px 3.5px at 5px 7px,var(--bh-ink) 95%,transparent),radial-gradient(ellipse 3px 3.5px at 17px 4px,var(--bh-ink) 95%,transparent),radial-gradient(ellipse 3px 3.5px at 29px 7px,var(--bh-ink) 95%,transparent);opacity:.75}
+.spark-pov-marker-mark::before{content:none}
+.spark-pov-marker-name{padding:.3em .7em;border-radius:2px;background:var(--bh-seal);box-shadow:inset 0 0 0 2px rgba(255,240,230,.4);font:900 .84em/1.2 var(--bh-serif);letter-spacing:.14em;text-shadow:none;transform:rotate(-2deg)}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 인주 낙관. */
+.ip-scene{font-family:var(--bh-serif);color:var(--bh-sub);opacity:1}
+.ip-scene-place{color:var(--bh-indigo)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;border-radius:1px;background:var(--bh-seal)}
+/* ip-scene>> */

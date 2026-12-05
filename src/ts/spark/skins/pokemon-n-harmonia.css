@@ -1,0 +1,55 @@
+/* @skin
+id: pokemon-n-harmonia
+label: N · 숲속의 관람차
+description: 애프터톤 N 테마의 로그 쪽. 어두운 숲의 따뜻한 밤, 이끼 초록과 얼음빛, 관람차.
+order: 200
+keyframes: pn
+*/
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@400;500&display=swap");
+/* 애프터톤 app/themes/packs/pokemon-n-harmonia의 로그 쪽(정민: 어두운 숲속의 신혼, 따뜻한 자연)을 옮긴 것. 진실·이상의 흑백은 이름표 테두리에만. */
+.ssp-message{--pn-bg:#0f1510;--pn-ink:#dfe3d2;--pn-strong:#f4f4f2;--pn-mute:#9aa58c;--pn-green:#9bb97c;--pn-green-rgb:155,185,124;--pn-moss:#6e8f52;--pn-ice:#bfe6f7;--pn-pink:#e08aa6;--pn-pink-rgb:224,138,166;--pn-line:rgba(155,185,124,.22);--pn-serif:"Noto Serif KR",serif;--pn-sans:"IBM Plex Sans KR","Noto Sans KR",sans-serif;--ssp-accent:var(--pn-green-rgb);--ssp-default-cue:var(--pn-green-rgb);color:var(--pn-ink);font-family:var(--pn-serif);background:radial-gradient(70% 40% at 50% 0,rgba(255,214,140,.1),transparent 70%),linear-gradient(180deg,#141c13,var(--pn-bg));backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message::before{inset:.4rem;border:1px solid var(--pn-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message::after{opacity:.55}
+.ssp-message-head{color:var(--pn-green);font:700 .78rem/1.3 var(--pn-sans);letter-spacing:.14em}
+.ssp-message-head::before{width:.55rem;height:.55rem;clip-path:none;border-radius:50%;border:1.5px solid var(--pn-green);background:repeating-conic-gradient(var(--pn-green) 0 6deg,transparent 6deg 45deg)}
+.ssp-message-user .ssp-message-head::before{transform:none;border-color:var(--pn-pink)}
+.ssp-message-head::after{background:var(--pn-line)}
+/* 사진: 관람차 곤돌라 창 — 둥근 모서리 아치 + 이끼색 테 */
+.ssp-image-shell{margin:.7rem auto 1.5rem;border:2px solid var(--pn-moss);border-radius:42% 42% 6px 6px/18% 18% 6px 6px;overflow:hidden;box-shadow:0 0 0 4px #141c13,0 0 0 5px var(--pn-line)}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-copy{color:var(--pn-ink);font-family:var(--pn-serif);font-weight:500;line-height:1.86;--ssp-em-ink:var(--pn-green-rgb);--ssp-strong-ink:191,230,247}
+.ssp-copy strong{color:var(--pn-strong);-webkit-text-fill-color:var(--pn-strong)}
+.spark-edit-cue-label{gap:.5em;margin:.2em 0 .24em;font:700 .74em/1.4 var(--pn-sans);letter-spacing:.12em}
+.spark-cue-spark{width:6px;height:6px;border-radius:50%;clip-path:none;filter:none;transform:none}
+/* 주인공: 이끼 초록, 흑백 두 겹 테 이름표 */
+.spark-speaker-char{--ssp-skin-label:#b9d39c;padding:0 .5em;box-shadow:0 0 0 1px #f4f4f2,0 0 0 3px #0a0a0b}
+.spark-speaker-char .spark-cue-spark{display:none}
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--pn-green-rgb),.14)}
+/* 나: 분홍, 이름 뒤 작은 꽃 */
+.spark-speaker-user{--ssp-skin-label:var(--pn-pink);flex-direction:row-reverse}
+.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:var(--pn-pink);width:7px;height:7px;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--pn-pink-rgb),.13)}
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--pn-strong);--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--pn-serif);font-weight:500;line-height:1.7}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:#b3c3a1}
+.ssp-story-heading::before{content:"";width:.6em;height:.6em;border-radius:50%;border:1.5px solid var(--pn-green);background:repeating-conic-gradient(var(--pn-green) 0 6deg,transparent 6deg 45deg);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--pn-green);font-family:var(--pn-sans)}
+.ssp-story-heading .ssp-heading-title{color:var(--pn-strong)}
+.ssp-volume-heading{border-top-color:var(--pn-line);border-bottom-color:var(--pn-line)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--pn-line);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:6px;height:6px;border-radius:50%;background:var(--pn-ice);text-shadow:none}
+/* 시점 표시: 도는 관람차 + 이름 */
+.spark-pov-marker{flex-direction:row;justify-content:center;gap:.7em;margin:1.6em 0 1.3em}
+.spark-pov-marker-stem{display:none}
+.spark-pov-marker-mark{position:relative;width:34px;height:34px;flex:none;border:1.5px solid var(--pn-green);border-radius:50%;background:repeating-conic-gradient(rgba(155,185,124,.6) 0 2deg,transparent 2deg 45deg)}
+.spark-pov-marker-mark::before{content:"";position:absolute;left:50%;top:-4px;width:8px;height:7px;margin-left:-4px;border-radius:1px;background:var(--pn-pink)}
+.ssp-message-current .spark-pov-marker-mark{animation:pn-spin 14s linear infinite}
+.spark-pov-marker-name{--ssp-skin-pov-name:#dfe8cf;padding-left:0;font:700 .86em/1.2 var(--pn-sans);letter-spacing:.12em;text-shadow:none}
+@keyframes pn-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spark-pov-marker-mark{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 얼음빛 점. */
+.ip-scene{font-family:var(--pn-serif);color:var(--pn-mute);opacity:1}
+.ip-scene-place{color:var(--pn-ice)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:4px;border-radius:50%;background:var(--pn-ice)}
+/* ip-scene>> */

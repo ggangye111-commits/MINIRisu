@@ -1,0 +1,90 @@
+/* @skin
+id: basic-persona
+label: 기본 · 페르소나
+description: 애프터톤 기본 테마. 푸른 기 도는 회백색 바탕에 검은 기운 판, 비스듬히 잘린 사진·대사창, 코발트 사선 조각. 속마음은 빈 판.
+order: 2
+keyframes: bp
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700&family=Noto+Sans+KR:wght@500;700;900&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap");
+/* 애프터톤 app/themes/packs/none(기본 테마)을 옮긴 것. 컨셉 장식 없이 움직임과 모양만 사선으로 탁탁 끊기는 결:
+   기운 판(이름표·시점), 비스듬히 잘린 사진, 사선 띠. 애프터톤에선 색을 고른 색 테마에서 받지만 스파크엔 색 테마가 없어서
+   여기 맨 위 변수에서 한 번만 정한다: 푸른 기 도는 회백색 종이 + 먹색 판 + 코발트 조각(--bp-blue). 대사 판·강조 글씨(--bp-cobalt)도 같은 코발트지만, 어두운 화면에서는 글씨 쪽만 밝아지므로 따로 둔다 + 나 = 분홍. 기울임 글씨는 쓰지 않는다. */
+.ssp-message{--bp-paper:#f0f2f4;--bp-paper-deep:#e0e4e8;--bp-ink:#26262a;--bp-strong:#141416;--bp-strong-rgb:20,20,22;--bp-mute:#66656c;--bp-line:rgba(20,20,22,.16);--bp-deep:#161618;--bp-light:#f7f6f3;--bp-blue:#1f7ae0;--bp-blue-rgb:31,122,224;--bp-cobalt:#1f7ae0;--bp-cobalt-rgb:31,122,224;--bp-thought:#55606e;--bp-pink:#d8577f;--bp-pink-rgb:216,87,127;--bp-serif:"Noto Serif KR","Nanum Myeongjo",Batang,serif;--bp-sans:"Noto Sans KR",system-ui,sans-serif;--bp-numeral:"Cormorant Garamond","Noto Serif KR",serif;--bp-snap:cubic-bezier(.3,1.45,.5,1);--bp-cut:cubic-bezier(.7,0,.2,1);--ssp-accent:38,38,42;--ssp-default-cue:38,38,42;--ssp-skin-strong:var(--bp-strong);--ssp-skin-translation:#55545b;--ssp-skin-thought-translation:#66656c;--ssp-skin-pov-name:var(--bp-light);--ssp-skin-history-bg:var(--bp-paper);--ssp-skin-history-ink:var(--bp-ink);color:var(--bp-ink);font-family:var(--bp-serif);background:var(--bp-paper);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 뒷배경을 끄면(정민 설정) 리스의 어두운 바탕 위에 글이 놓인다. 글씨로 쓰는 색만 밝은 짝꿍으로 바꾼다 —
+   밝은 바탕용으로 고른 짙은 코발트·먹색 섞은 인물 이름·흐린 글씨가 어두운 바탕에 묻히지 않게. 판(먹색 이름판·시점 조각)은 그대로. */
+.ssp-message.ssp-off-bg{--bp-ink:#e6e8eb;--bp-strong:#f3f4f6;--bp-strong-rgb:243,244,246;--bp-mute:#aeb3bb;--bp-line:rgba(240,242,246,.18);--bp-thought:#b9c0ca;--bp-cobalt:#64acff;--bp-cobalt-rgb:100,172,255;--bp-pink:#ee86a8;--bp-pink-rgb:238,134,168}
+/* 오른쪽 위 사선 띠 두 줄(먹색 굵게, 푸른색 가늘게) — 글이 없는 모서리에만. 상자 테두리·별가루는 없앤다. */
+.ssp-message::before{inset:.7rem -.2rem auto auto;width:4.6rem;height:.5rem;border:0;background:var(--bp-deep);box-shadow:none;filter:none;opacity:1;transform:skewX(-24deg)}
+.ssp-message::after{inset:1.35rem .9rem auto auto;width:2.4rem;height:.18rem;background:var(--bp-blue);animation:none;transform:skewX(-24deg)}
+/* 머리 줄: 기운 조각 + 굵은 고딕 이름 + 그어지는 선 */
+.ssp-message-head{gap:.55rem;margin-right:5.4rem;color:var(--bp-strong);font:900 .8rem/1.3 var(--bp-sans);letter-spacing:.08em}
+.ssp-message-head::before{width:.95rem;height:.62rem;background:var(--bp-blue);clip-path:polygon(28% 0,100% 0,72% 100%,0 100%)}
+.ssp-message-user .ssp-message-head::before{transform:none;background:var(--bp-pink)}
+.ssp-message-head::after{height:1px;background:linear-gradient(90deg,var(--bp-strong),transparent);filter:none;transform-origin:0 50%}
+.ssp-message-current .ssp-message-head::after{animation:bp-draw 1.1s .3s var(--bp-cut) both}
+/* 사진: 비스듬히 잘린 사진(왼쪽 위·오른쪽 아래를 사선으로 깎음) + 뒤로 비켜 선 푸른 조각. 원래 색 그대로, 크게. */
+.ssp-image-shell{width:100%;margin:.5rem auto 1.4rem}
+.ssp-image-shell::before{z-index:-1;inset:.55rem -.35rem -.45rem .55rem;width:auto;height:auto;border:0;border-radius:0;background:var(--bp-blue);opacity:1;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);transform:none;animation:none}
+.ssp-image-shell::after{z-index:2;inset:auto auto -.55rem -.2rem;width:3.4rem;height:.42rem;border:0;border-radius:0;background:var(--bp-deep);opacity:1;transform:skewX(-24deg);animation:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none;clip-path:polygon(7% 0,100% 0,93% 100%,0 100%)}
+.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-message-current .ssp-avatar,.ssp-message-current .ssp-avatar-frame{animation:bp-cut-in .7s var(--bp-cut) both}
+/* 본문: 도톰한 명조, 짙은 먹색. 강조는 먹색 굵게, *별표*는 푸른빛. */
+.ssp-copy{color:var(--bp-ink);font-family:var(--bp-serif);font-weight:500;line-height:1.88;--ssp-em-ink:var(--bp-cobalt-rgb);--ssp-strong-ink:var(--bp-strong-rgb)}
+.ssp-copy strong,.spark-inline-quote{color:var(--bp-strong);-webkit-text-fill-color:var(--bp-strong)}
+/* 이름표: 이름과 말은 줄을 나눈다. 다른 인물은 자기 색(밝은 바탕에서 읽히게 먹색을 섞음) 고딕 이름 + 사선 두 줄. */
+.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 62%,var(--bp-strong));gap:.5em;margin:.3em 0 .26em;font:700 .74em/1.35 var(--bp-sans);letter-spacing:.06em}
+.spark-cue-spark{--ssp-skin-accent:color-mix(in srgb,var(--spark-accent) 62%,var(--bp-strong));width:3px;height:.95em;clip-path:none;filter:none;opacity:1;transform:skewX(-18deg);box-shadow:5px 2px 0 -.5px color-mix(in srgb,var(--spark-accent) 40%,transparent)}
+/* 주인공(지금 캐릭터): 이름이 먹색 기운 판 위에 */
+.spark-speaker-char{--ssp-skin-label:var(--bp-light);--ssp-skin-label-bg:var(--bp-deep);padding:.14em 1.05em .14em .6em;clip-path:polygon(0 0,100% 0,calc(100% - .55em) 100%,0 100%);letter-spacing:.1em}
+.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:var(--bp-blue);box-shadow:none}
+/* 나(페르소나): 분홍 기운 판 */
+.spark-speaker-user{--ssp-skin-label:#fff;--ssp-skin-label-bg:var(--bp-pink);padding:.14em 1.05em .14em .6em;clip-path:polygon(0 0,100% 0,calc(100% - .55em) 100%,0 100%);letter-spacing:.1em}
+.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:#fff;box-shadow:none}
+/* 대사: 끝이 비스듬히 잘린 판 — 왼쪽에 말하는 사람 색 선, 그 색이 옅게 깔린다. 글씨에 딱 붙게.
+   주인공 선·판은 코발트(먹색이면 뒷배경을 끈 어두운 화면에서 선이 안 보인다), 나는 분홍.
+   판 색은 인물 색을 조금 어둡게(밝은 바탕에서 옅은 인물 색이 사라지지 않게). */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--bp-cue:color-mix(in srgb,rgb(from var(--spark-cue-background,rgba(38,38,42,.3)) r g b) 66%,var(--bp-strong));--ssp-skin-cue:rgb(from var(--spark-cue-background,rgba(38,38,42,.3)) calc(r * .78) calc(g * .78) calc(b * .82) / .34);--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--bp-strong);--ssp-skin-cue-pad-left:.6em;--ssp-skin-cue-pad-right:1em;clip-path:polygon(0 0,100% 0,calc(100% - .5em) 100%,0 100%);-webkit-mask-image:none;mask-image:none;box-shadow:inset 2px 0 0 var(--bp-cue);font-family:var(--bp-serif);font-weight:700;line-height:1.66}
+.spark-speaker-char+.spark-edit-cue-dialogue{--bp-cue:var(--bp-cobalt);--ssp-skin-cue:rgba(var(--bp-cobalt-rgb),.26)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--bp-cue:var(--bp-pink);--ssp-skin-cue:rgba(var(--bp-pink-rgb),.28)}
+/* 속마음: 말은 꽉 찬 판, 생각은 빈 판. 이름판은 테두리만 남은 기운 판(속이 비었다), 글 뒤 판은 없고 흐린 청회색 글씨.
+   기울임 글씨 대신 빈 판으로 구분한다. 글 시작선은 나레이션과 같다. */
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--bp-thought);--ssp-skin-cue-pad-left:0;box-shadow:none;clip-path:none;font-weight:500}
+.spark-edit-cue-label:has(+.spark-edit-thought){--bp-plate:var(--ssp-skin-label);--ssp-skin-label-bg:transparent;clip-path:none;transform:skewX(-14deg);box-shadow:inset 0 0 0 1.5px var(--bp-plate);padding:.1em .8em .1em .55em}
+.spark-edit-cue-label:has(+.spark-edit-thought)>*{transform:skewX(14deg)}
+/* 주인공 빈 판은 코발트: 먹색이면 뒷배경을 끈 어두운 화면에서 안 보인다. */
+.spark-speaker-char:has(+.spark-edit-thought){--ssp-skin-label:var(--bp-cobalt);--bp-plate:var(--bp-blue)}
+.spark-speaker-user:has(+.spark-edit-thought){--ssp-skin-label:var(--bp-pink);--bp-plate:var(--bp-pink)}
+.spark-speaker-char:has(+.spark-edit-thought) .spark-cue-spark{--ssp-skin-accent:var(--bp-blue)}
+.spark-speaker-user:has(+.spark-edit-thought) .spark-cue-spark{--ssp-skin-accent:var(--bp-pink)}
+/* 제목: 숫자는 세리프, 제목은 굵은 명조, 아래 가는 먹선 */
+.ssp-story-heading{color:var(--bp-strong);font-family:var(--bp-serif)}
+.ssp-story-heading::before{content:"";width:.9em;height:.55em;background:var(--bp-blue);clip-path:polygon(28% 0,100% 0,72% 100%,0 100%);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--bp-mute);font:italic 600 1.05em/1.3 var(--bp-numeral);letter-spacing:.04em}
+.ssp-story-heading .ssp-heading-title{color:var(--bp-strong);font-weight:700}
+.ssp-volume-heading{border-top:2px solid var(--bp-deep);border-bottom:1px solid var(--bp-line)}
+.ssp-chapter-heading::after{background:linear-gradient(90deg,var(--bp-strong),transparent)}
+/* 장면 구분선: 가는 먹선 사이 기운 먹색 판(애프터톤 글 끝 표식) */
+.spark-scene-break::before,.spark-scene-break::after{background:var(--bp-line);box-shadow:none}
+.spark-scene-break-mark{--ssp-skin-scene-mark-ink:transparent;display:block;width:2.6em;height:.55em;overflow:hidden;background:var(--bp-deep);box-shadow:.5em .3em 0 -.06em var(--bp-blue);transform:skewX(-24deg);text-shadow:none}
+/* 시점 표시: 기울어진 검은 조각 위 흰 이름, 뒤로 푸른 조각이 비켜 선다. 영어 설명은 숨기고 이름만. */
+.spark-pov-marker{flex-direction:row;justify-content:center;margin:1.8em 0 1.5em;filter:drop-shadow(.3em .26em 0 var(--bp-blue))}
+.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
+.spark-pov-marker-name{position:relative;isolation:isolate;padding:.3em 1.15em .36em 1em;background:var(--bp-deep);font:900 .88em/1.25 var(--bp-sans);letter-spacing:.06em;text-shadow:none;clip-path:polygon(0 4%,100% 0,97% 100%,3% 94%);transform:rotate(-4deg)}
+.ssp-message-current .spark-pov-marker-name{animation:bp-pov .45s cubic-bezier(.2,.9,.3,1.2) both}
+/* 최신 메시지: 사선 빛이 한 번 쓱 지나간다(애프터톤 기록 줄의 빛). 가만히 반짝이는 별·꽃잎은 없앤다. */
+.ssp-ambient{display:block}
+.ssp-fall,.ssp-f1,.ssp-f2,.ssp-f3,.ssp-f4,.ssp-f5{display:none}
+.ssp-glint{position:absolute;inset:0;width:auto;height:auto;border-radius:0;opacity:1;background:linear-gradient(105deg,transparent 35%,rgba(var(--bp-blue-rgb),.12) 50%,transparent 65%);transform:translateX(-100%);animation:bp-shine 1.6s .5s var(--bp-cut) both}
+.ssp-message-history-lite{font-family:var(--bp-serif)}
+@keyframes bp-draw{from{transform:scaleX(0)}}
+@keyframes bp-cut-in{from{clip-path:polygon(7% 0,7% 0,0 100%,0 100%)}}
+@keyframes bp-pov{from{opacity:0;transform:translateX(1.6em) rotate(-4deg) skewX(-10deg)}}
+@keyframes bp-shine{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.ssp-message-head::after,.ssp-avatar,.ssp-avatar-frame,.spark-pov-marker-name,.ssp-glint{animation:none}.ssp-glint{display:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 푸른 기운 조각, 고딕. */
+.ip-scene{font-family:var(--bp-sans);color:var(--bp-mute);opacity:1}
+.ip-scene-place{color:var(--bp-strong);font-weight:700}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.05em;margin:0 .75em;opacity:1;width:.9em;height:.55em;background:var(--bp-blue);clip-path:polygon(28% 0,100% 0,72% 100%,0 100%);text-shadow:none}
+/* ip-scene>> */

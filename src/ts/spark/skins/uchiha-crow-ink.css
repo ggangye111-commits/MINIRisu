@@ -1,0 +1,68 @@
+/* @skin
+id: uchiha-crow-ink
+label: 우치하 · 까마귀와 먹
+description: 애프터톤 우치하 테마. 비 그친 밤의 먹빛, 붉은 달, 지나가는 까마귀. 붉은색은 사륜안·문장에만.
+order: 160
+keyframes: uc
+*/
+@import url("https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Noto+Serif+KR:wght@400;500;700&display=swap");
+/* 애프터톤 app/themes/packs/uchiha-crow-ink를 옮긴 것. 먹빛 바탕(#0b0a0c), 하얀 달, 까마귀. 붉은색(#c8141c)은 사륜안·부채 문장·낙관에만.
+   주인공 = 도는 사륜안, 나(여동생) = 부채 문장 + 붉은 실. 종이색 바탕은 쓰지 않는다. */
+.ssp-message{--uc-night:#0b0a0c;--uc-ink:#d9d3c8;--uc-strong:#efe9de;--uc-mute:#9d968b;--uc-line:rgba(228,222,211,.13);--uc-line-strong:rgba(228,222,211,.32);--uc-red:#c8141c;--uc-red-rgb:200,20,28;--uc-brush:"Yuji Syuku","Noto Serif JP",serif;--uc-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ssp-accent:228,222,211;--ssp-default-cue:228,222,211;color:var(--uc-ink);font-family:var(--uc-serif);background:radial-gradient(60% 30% at 85% 0,rgba(244,239,230,.06),transparent 70%),var(--uc-night);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 먹이 번진 가장자리 */
+.ssp-message::before{inset:0;border:0;filter:none;opacity:1;box-shadow:inset 0 0 40px 8px rgba(0,0,0,.75)}
+/* 하얀 달 + 지나가는 까마귀 둘(최신 메시지) */
+.ssp-ambient{display:block}
+.ssp-glint,.ssp-f3,.ssp-f4,.ssp-f5{display:none}
+.ssp-ambient::before{content:"";position:absolute;top:.9rem;right:1.2rem;width:1.6rem;height:1.6rem;border-radius:50%;background:radial-gradient(circle at 40% 40%,#f4efe6,#cfc8bc);box-shadow:0 0 18px rgba(244,239,230,.25);opacity:.8}
+.ssp-fall{position:absolute;top:1.6rem;left:-2rem;width:14px;height:6px;background:#050405;clip-path:polygon(0 0,50% 70%,100% 0,50% 100%);animation:uc-crow 14s linear infinite}
+.ssp-f2{top:2.6rem;width:10px;height:5px;animation-delay:-5s;animation-duration:17s}
+.ssp-message-head{color:var(--uc-strong);font:400 .9rem/1.3 var(--uc-brush);letter-spacing:.16em}
+/* 이름 앞: 붉은 점 하나(낙관) */
+.ssp-message-head::before{width:.42rem;height:.42rem;border-radius:1px;clip-path:none;background:var(--uc-red)}
+.ssp-message-user .ssp-message-head::before{transform:none}
+.ssp-message-head::after{background:linear-gradient(90deg,var(--uc-line-strong),transparent 82%)}
+/* 사진: 가장자리가 먹처럼 번진 사진 */
+.ssp-image-shell{margin:.6rem auto 1.4rem}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:radial-gradient(120% 115% at 50% 45%,#000 58%,transparent 78%);mask-image:radial-gradient(120% 115% at 50% 45%,#000 58%,transparent 78%)}
+/* 본문 */
+.ssp-copy{color:var(--uc-ink);font-family:var(--uc-serif);font-weight:500;line-height:1.9;--ssp-em-ink:244,239,230;--ssp-strong-ink:var(--uc-red-rgb)}
+.ssp-copy strong{color:var(--uc-strong);-webkit-text-fill-color:var(--uc-strong)}
+/* 이름표: 붓글씨 이름 */
+.spark-edit-cue-label{gap:.5em;margin:.2em 0 .24em;font:400 .9em/1.3 var(--uc-brush);letter-spacing:.12em}
+.spark-cue-spark{width:6px;height:6px;border-radius:50%;clip-path:none;filter:none;transform:none}
+/* 주인공: 붉은 이름 + 도는 사륜안, 말 왼쪽 세로 붓자국 */
+.spark-speaker-char{--ssp-skin-label:#e0383f}
+.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:radial-gradient(circle,#000 0 1.6px,var(--uc-red) 2px 3.4px,#000 3.8px);width:11px;height:11px;box-shadow:0 0 6px rgba(var(--uc-red-rgb),.6);animation:uc-spin 4s linear infinite}
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--uc-red-rgb),.1);box-shadow:inset 3px 0 0 rgba(var(--uc-red-rgb),.75);--ssp-skin-cue-pad-left:.7em}
+/* 나: 부채 문장(붉은 위, 흰 아래) + 붉은 실 */
+.spark-speaker-user{--ssp-skin-label:#f4efe6}
+.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:linear-gradient(var(--uc-red) 0 55%,#f4efe6 55%);width:9px;height:11px;border-radius:50% 50% 45% 45%/60% 60% 40% 40%}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(244,239,230,.08);box-shadow:inset 0 -1px rgba(var(--uc-red-rgb),.65)}
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--uc-strong);--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--uc-serif);font-weight:500;line-height:1.72}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--uc-mute);box-shadow:none;--ssp-skin-cue-pad-left:0}
+/* 제목: 붓글씨 + 붉은 낙관 */
+.ssp-story-heading::before{content:"";width:.5em;height:.5em;border-radius:1px;background:var(--uc-red);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--uc-mute);letter-spacing:.2em}
+.ssp-story-heading .ssp-heading-title{color:var(--uc-strong);font:400 1.05em/1.4 var(--uc-brush);letter-spacing:.1em}
+.ssp-volume-heading{border-top-color:var(--uc-line-strong);border-bottom-color:var(--uc-line)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--uc-line-strong);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:7px;height:7px;border-radius:1px;background:var(--uc-red);text-shadow:none}
+/* 시점 표시: 붉은 달 앞을 까마귀가 지나가고 그 위에 이름 */
+.spark-pov-marker{margin:1.6em 0 1.3em}
+.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
+.spark-pov-marker-name{--ssp-skin-pov-name:#f4eee4;position:relative;isolation:isolate;display:grid;place-items:center;min-width:9.5rem;height:2.9rem;padding:0 1.1rem;overflow:hidden;background:linear-gradient(#141215,#1d1a1f);font:700 .84em/1 var(--uc-serif);letter-spacing:.18em;text-shadow:0 0 4px #000,0 1px 2px #000}
+.spark-pov-marker-name::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#e0282f,#8a0e14);box-shadow:0 0 22px rgba(200,20,28,.55)}
+.spark-pov-marker-name::after{content:"";position:absolute;left:-14px;top:8px;width:14px;height:6px;background:#050405;clip-path:polygon(0 0,50% 70%,100% 0,50% 100%)}
+.ssp-message-current .spark-pov-marker-name::after{animation:uc-crow-small 5s linear infinite}
+@keyframes uc-crow{from{transform:translateX(0)}to{transform:translateX(calc(100vw + 4rem))}}
+@keyframes uc-crow-small{from{transform:translateX(0)}to{transform:translateX(12rem)}}
+@keyframes uc-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ssp-fall,.spark-speaker-char .spark-cue-spark,.spark-pov-marker-name::after{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 붉은 점 하나. */
+.ip-scene{font-family:var(--uc-serif);color:var(--uc-mute);opacity:1}
+.ip-scene-place{color:var(--uc-strong)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;border-radius:1px;background:var(--uc-red)}
+/* ip-scene>> */

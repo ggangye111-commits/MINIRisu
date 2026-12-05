@@ -1,0 +1,56 @@
+/* @skin
+id: diabolik-lovers
+label: 디아볼릭 러버즈 · 장미 저택
+description: 애프터톤 디아볼릭 러버즈 테마. 와인빛 저택, 장밋빛 두 겹 테, 말라붙은 피 같은 대사 띠.
+order: 330
+keyframes: dv
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap");
+/* 애프터톤 app/themes/packs/diabolik-lovers를 옮긴 것. 와인빛(#2a0a10) 저택, 장미·레이스, 장밋빛 테 두 겹.
+   대사 띠 = 인물 색을 검붉은 피색과 탁하게 섞은 말라붙은 피. (정민이 만든 배경 그림은 모듈에 없어 색과 선으로만 옮긴다.) */
+.ssp-message{--dv-wine:#2a0a10;--dv-deep:#1c060a;--dv-ink:#f4e8e4;--dv-strong:#fbf3f0;--dv-sub:#c8aeb0;--dv-rose:#e3a9b2;--dv-rose-rgb:227,169,178;--dv-crimson:#c4182b;--dv-crimson-rgb:196,24,43;--dv-blood:#6e0d18;--dv-line:rgba(227,169,178,.3);--dv-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--dv-italic:"Cormorant Garamond",serif;--ssp-accent:var(--dv-rose-rgb);--ssp-default-cue:var(--dv-rose-rgb);color:var(--dv-ink);font-family:var(--dv-serif);background:radial-gradient(70% 40% at 50% 0,rgba(196,24,43,.22),transparent 72%),linear-gradient(180deg,var(--dv-wine),var(--dv-deep));backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 장밋빛 두 겹 테 + 레이스 같은 점선 */
+.ssp-message::before{inset:.35rem;border:1px solid var(--dv-line);box-shadow:inset 0 0 0 3px var(--dv-wine),inset 0 0 0 4px rgba(227,169,178,.2);filter:none;opacity:1}
+.ssp-message::after{inset:.9rem .9rem auto .9rem;height:6px;background:radial-gradient(circle 2px,rgba(227,169,178,.45) 95%,transparent) 0 0/10px 6px repeat-x;opacity:1;animation:none}
+.ssp-message-head{color:var(--dv-rose);font:italic 600 .98rem/1.3 var(--dv-italic);letter-spacing:.06em}
+/* 이름 앞: 핏방울 */
+.ssp-message-head::before{width:.42rem;height:.42rem;clip-path:none;border-radius:50% 0 50% 50%;background:var(--dv-crimson);transform:rotate(-45deg)}
+.ssp-message-user .ssp-message-head::before{transform:rotate(-45deg)}
+.ssp-message-head::after{background:var(--dv-line)}
+/* 사진: 장밋빛 테 두 겹 */
+.ssp-image-shell{margin:.8rem auto 1.6rem;border:2px solid var(--dv-rose);outline:1px solid var(--dv-line);outline-offset:5px}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-copy{color:var(--dv-ink);font-family:var(--dv-serif);font-weight:500;line-height:1.88;--ssp-em-ink:var(--dv-rose-rgb);--ssp-strong-ink:var(--dv-crimson-rgb)}
+.ssp-copy strong{color:var(--dv-strong);-webkit-text-fill-color:var(--dv-strong)}
+.spark-edit-cue-label{gap:.5em;margin:.2em 0 .22em;font:italic 600 .95em/1.3 var(--dv-italic),var(--dv-serif);letter-spacing:.04em}
+.spark-cue-spark{width:6px;height:6px;border-radius:50% 0 50% 50%;clip-path:none;filter:none;transform:rotate(-45deg)}
+.spark-speaker-char{--ssp-skin-label:#ff7a86}
+.spark-speaker-user{--ssp-skin-label:#ff9cc2}
+/* 대사: 말라붙은 피 — 인물 색과 검붉은 피색을 섞은 띠, 가장자리는 갉아먹힌 듯 */
+/* 대사: 말라붙은 피 — 인물 색과 검붉은 피색을 섞은 띠를 글줄마다 깐다(text-decoration).
+   예전엔 상자를 들쭉날쭉한 clip-path로 잘랐는데, 여러 줄 대사에서 윗줄 글자 머리까지 잘려 나갔다. */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:none;text-decoration:underline color-mix(in srgb,var(--dv-band,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.32)) 82%,rgba(110,13,24,.4));text-decoration-thickness:.62em;text-underline-offset:-.42em;text-decoration-skip-ink:none;--ssp-skin-cue-text:var(--dv-strong);clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--dv-serif);font-weight:500;line-height:1.74}
+.spark-speaker-char+.spark-edit-cue-dialogue{--dv-band:rgba(var(--dv-crimson-rgb),.38)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--dv-band:rgba(255,156,194,.26)}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--dv-sub);clip-path:none;text-decoration:none}
+.ssp-story-heading::before{content:"";width:.45em;height:.45em;border-radius:50% 0 50% 50%;background:var(--dv-crimson);transform:rotate(-45deg);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--dv-rose);font:italic 500 1em var(--dv-italic)}
+.ssp-story-heading .ssp-heading-title{color:var(--dv-strong)}
+.ssp-volume-heading{border-top:1px solid var(--dv-rose);border-bottom:1px solid var(--dv-line)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--dv-line);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:7px;height:7px;border-radius:50% 0 50% 50%;background:var(--dv-crimson);transform:rotate(-45deg);text-shadow:none}
+/* 시점 표시: 장밋빛 문장 액자 속 이름 + 떨어지는 핏방울 */
+.spark-pov-marker{gap:.2em;margin:1.6em 0 1.3em}
+.spark-pov-marker-mark{display:none}
+.spark-pov-marker-name{--ssp-skin-pov-name:var(--dv-strong);padding:.35em 1.3em;border:1px solid var(--dv-rose);outline:1px solid var(--dv-line);outline-offset:3px;font:italic 600 1em/1.2 var(--dv-italic),var(--dv-serif);letter-spacing:.06em;text-shadow:none}
+.spark-pov-marker-stem{display:block;width:6px;max-width:none;height:6px;margin-top:.4em;border-radius:50% 0 50% 50%;background:var(--dv-crimson);transform:rotate(135deg);box-shadow:none}
+.ssp-message-current .spark-pov-marker-stem{animation:dv-drip 2.6s ease-in infinite}
+@keyframes dv-drip{0%,40%{transform:rotate(135deg) translate(0,0);opacity:1}100%{transform:rotate(135deg) translate(-.8rem,-.8rem);opacity:0}}
+@media (prefers-reduced-motion:reduce){.spark-pov-marker-stem{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 핏방울. */
+.ip-scene{font-family:var(--dv-serif);color:var(--dv-sub);opacity:1}
+.ip-scene-place{color:var(--dv-rose)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;border-radius:50% 0 50% 50%;background:var(--dv-crimson);transform:rotate(-45deg)}
+/* ip-scene>> */

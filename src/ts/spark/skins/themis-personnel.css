@@ -1,0 +1,54 @@
+/* @skin
+id: themis-personnel
+label: 테미스 · 인사 파일
+description: 애프터톤 테미스 테마. 남색에 가까운 검정, 하늘색 줄, 「MISSION」 번호, 멤버 마름모.
+order: 290
+keyframes: th
+*/
+@import url("https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap");
+/* 애프터톤 app/themes/packs/themis-personnel의 안쪽을 옮긴 것. 센티넬·가이드 조직 테미스 한국 본부의 인사 파일과 출동 기록.
+   바탕 #05070c, 하늘 #3fd4e8, 파랑 띠 #2f4dff. 나(가이드) = 분홍, 속이 빈 마름모. */
+.ssp-message{--th-ground:#05070c;--th-panel:#0d1424;--th-ink:#e8edf3;--th-sub:#a9b4c2;--th-dim:#7d8a9a;--th-rule:rgba(232,237,243,.14);--th-cyan:#3fd4e8;--th-cyan-rgb:63,212,232;--th-blue:#2f4dff;--th-pink:#ff8fbf;--th-pink-rgb:255,143,191;--th-wide:"Syncopate","IBM Plex Sans KR",sans-serif;--th-sans:"IBM Plex Sans KR","Noto Sans KR",sans-serif;--th-mono:"IBM Plex Mono",monospace;--ssp-accent:var(--th-cyan-rgb);--ssp-default-cue:var(--th-cyan-rgb);color:var(--th-ink);font-family:var(--th-sans);background:linear-gradient(180deg,#0b1020,var(--th-ground));backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 위 하늘색 줄 + 왼쪽 파랑 띠 */
+.ssp-message::before{inset:0;border:0;filter:none;opacity:1;box-shadow:inset 0 2px 0 var(--th-cyan),inset 3px 0 0 var(--th-blue)}
+.ssp-message::after{display:none}
+.ssp-message-head{color:var(--th-ink);font:700 .7rem/1.3 var(--th-wide);letter-spacing:.24em;text-transform:uppercase}
+.ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;background:var(--th-cyan);transform:rotate(45deg)}
+.ssp-message-user .ssp-message-head::before{background:none;box-shadow:inset 0 0 0 1.5px var(--th-pink)}
+.ssp-message-head::after{background:var(--th-rule)}
+/* 사진: 인사 파일 사진 — 모서리 표시선 */
+.ssp-image-shell{margin:.7rem auto 1.5rem;padding:6px;background:linear-gradient(var(--th-cyan),var(--th-cyan)) 0 0/14px 2px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 0 0/2px 14px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 100% 100%/14px 2px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 100% 100%/2px 14px no-repeat}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-copy{color:var(--th-ink);font-family:var(--th-sans);font-weight:500;line-height:1.82;--ssp-em-ink:var(--th-cyan-rgb);--ssp-strong-ink:47,77,255}
+.ssp-copy strong{color:#fff;-webkit-text-fill-color:#fff}
+.spark-edit-cue-label{gap:.5em;margin:.2em 0 .2em;font:700 .74em/1.4 var(--th-sans);letter-spacing:.08em}
+.spark-cue-spark{width:6px;height:6px;clip-path:none;filter:none;transform:rotate(45deg)}
+.spark-speaker-char{--ssp-skin-label:var(--th-cyan)}
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--th-cyan-rgb),.1);box-shadow:inset 2px 0 0 var(--th-cyan)}
+.spark-speaker-user{--ssp-skin-label:var(--th-pink)}
+.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:transparent;box-shadow:inset 0 0 0 1.5px var(--th-pink)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--th-pink-rgb),.1);box-shadow:inset 2px 0 0 var(--th-pink)}
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--th-ink);--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;--ssp-skin-cue-pad-left:.65em;font-family:var(--th-sans);font-weight:500;line-height:1.68}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:#8fa0b4;box-shadow:none;--ssp-skin-cue-pad-left:0}
+/* 제목: 「MISSION」 네모 번호 */
+.ssp-story-heading::before{content:"";width:.55em;height:.55em;border:1.5px solid var(--th-cyan);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:#05070c;background:var(--th-cyan);padding:.15em .5em;font:500 .66em var(--th-mono);letter-spacing:.14em}
+.ssp-story-heading .ssp-heading-title{color:#fff}
+.ssp-volume-heading{border-top:2px solid var(--th-blue);border-bottom:1px solid var(--th-rule)}
+.ssp-chapter-heading::after{background:var(--th-rule)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--th-rule);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:6px;height:6px;background:var(--th-cyan);transform:rotate(45deg);text-shadow:none}
+/* 시점 표시: 파형 한 토막 + 배치 표 */
+.spark-pov-marker{flex-direction:row;justify-content:center;gap:.7em;margin:1.6em 0 1.3em}
+.spark-pov-marker-stem{display:none}
+.spark-pov-marker-mark{width:34px;height:16px;flex:none;background:linear-gradient(var(--th-cyan),var(--th-cyan)) 2px 6px/2px 4px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 7px 2px/2px 12px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 12px 5px/2px 6px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 17px 0/2px 16px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 22px 4px/2px 8px no-repeat,linear-gradient(var(--th-cyan),var(--th-cyan)) 27px 6px/2px 4px no-repeat}
+.spark-pov-marker-mark::before{content:none}
+.spark-pov-marker-name{--ssp-skin-pov-name:#fff;display:flex;align-items:baseline;gap:.6em;padding:.25em .8em;border:1px solid rgba(63,212,232,.5);background:var(--th-panel);font:700 .84em/1.2 var(--th-sans);letter-spacing:.1em;text-shadow:none}
+.spark-pov-marker-name::before{content:"DEPLOY";color:var(--th-cyan);-webkit-text-fill-color:var(--th-cyan);font:500 .66em var(--th-mono);letter-spacing:.16em}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 하늘색 마름모, 파일 글씨. */
+.ip-scene{font-family:var(--th-mono);color:var(--th-sub);opacity:1}
+.ip-scene-place{color:var(--th-cyan)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:4px;background:var(--th-cyan);transform:rotate(45deg)}
+/* ip-scene>> */

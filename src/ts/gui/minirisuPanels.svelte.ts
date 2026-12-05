@@ -6,4 +6,5 @@ export const minirisuPanels = $state({
     executionOrder: false,
     assetGod: false,
     organizeGod: false,
+    sparkTheme: false,
 })

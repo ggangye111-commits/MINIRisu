@@ -1,0 +1,52 @@
+/* @skin
+id: pokemon-pokedex
+label: 포켓몬 · 도감
+description: 애프터톤 포켓몬 도감 테마. 빨간 도감 기계 안의 흰 화면, 게임 메시지 창 같은 대사.
+order: 220
+keyframes: pd
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800&display=swap");
+/* 애프터톤 app/themes/packs/pokemon-pokedex를 옮긴 것. 빨간 기계 테두리 + 흰 화면, 게임 메시지 창(두 겹 테두리 + ▼). 원작 그림은 쓰지 않는다. */
+.ssp-message{--pd-red:#dc3b2f;--pd-red-dark:#a9261d;--pd-navy:#243049;--pd-line:#c5d0e0;--pd-muted:#5f6b85;--pd-blue:#3d8be0;--pd-sans:"Noto Sans KR",sans-serif;--ssp-accent:61,139,224;--ssp-default-cue:61,139,224;--ssp-skin-strong:var(--pd-navy);--ssp-skin-translation:#4f5b75;--ssp-skin-thought-translation:#5f6b85;--ssp-skin-pov-name:var(--pd-navy);--ssp-skin-history-bg:#fff;--ssp-skin-history-ink:var(--pd-navy);color:var(--pd-navy);font-family:var(--pd-sans);background:#fff;box-shadow:inset 0 0 0 .55rem var(--pd-red),inset 0 0 0 .7rem var(--pd-red-dark);backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message::before{inset:.7rem;border:1px solid var(--pd-line);box-shadow:none;filter:none;opacity:1}
+/* 기계 위 작은 렌즈 불빛 */
+.ssp-message::after{inset:.12rem auto auto .9rem;width:.32rem;height:.32rem;border-radius:50%;background:#7fd0ff;box-shadow:0 0 6px #7fd0ff,.55rem 0 0 -.06rem #ffd23f,1rem 0 0 -.06rem #5fd06a;opacity:1;animation:none}
+.ssp-message-head{color:var(--pd-red);font:800 .8rem/1.3 var(--pd-sans);letter-spacing:.06em}
+.ssp-message-head::before{width:.5rem;height:.5rem;clip-path:none;border-radius:50%;background:var(--pd-blue);box-shadow:0 0 0 2px #fff,0 0 0 3px var(--pd-navy)}
+.ssp-message-user .ssp-message-head::before{transform:none}
+.ssp-message-head::after{background:var(--pd-line)}
+.ssp-image-shell{margin:.7rem auto 1.5rem;border:3px solid var(--pd-navy);border-radius:3px;background:#e8eef7}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-copy{color:var(--pd-navy);font-family:var(--pd-sans);font-weight:500;line-height:1.8;--ssp-em-ink:220,59,47;--ssp-strong-ink:61,139,224;--ssp-ink:var(--pd-blue)}
+.ssp-copy strong,.spark-inline-quote{color:var(--pd-navy);-webkit-text-fill-color:var(--pd-navy)}
+.ssp-copy em{color:var(--pd-red-dark);-webkit-text-fill-color:var(--pd-red-dark)}
+.spark-edit-cue-label{--ssp-skin-label:#fff;--ssp-skin-label-bg:color-mix(in srgb,var(--spark-accent) 60%,var(--pd-navy));gap:.4em;margin:.25em 0 0;padding:.15em .9em;border-radius:3px 3px 0 0;font:700 .74em/1.4 var(--pd-sans)}
+.spark-cue-spark{display:none}
+.spark-speaker-char{--ssp-skin-label-bg:#2f6fb8}
+.spark-speaker-user{--ssp-skin-label-bg:#d2618a}
+/* 대사: 게임 메시지 창 — 두 겹 테두리 */
+/* 대사 칸: 테두리가 글자에 붙어 답답하지 않게 선은 연하게, 안쪽 여백은 조금 넉넉하게 (정민 요청) */
+/* 이름 붙은 그 밖의 인물(모브) 대사는 스파크가 정한 그 사람 색(--spark-cue-background)으로 칠한다 — 누가 말하는지 색으로 구분되게. 주인공·나는 아래에서 테마 색으로. */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:color-mix(in srgb,#fff 82%,var(--pd-tint,rgb(from var(--spark-cue-background,rgba(61,139,224,.4)) r g b)));--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--pd-navy);clip-path:none;-webkit-mask-image:none;mask-image:none;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--pd-navy) 38%,#fff),inset 0 0 0 3px #fff,inset 0 0 0 4px color-mix(in srgb,var(--pd-line) 60%,#fff);--ssp-skin-cue-pad-top:.5em;--ssp-skin-cue-pad-right:.72em;--ssp-skin-cue-pad-bottom:.54em;--ssp-skin-cue-pad-left:.72em;font-family:var(--pd-sans);font-weight:500;line-height:1.66}
+.spark-speaker-char+.spark-edit-cue-dialogue{--pd-tint:#3d8be0}
+.spark-speaker-user+.spark-edit-cue-dialogue{--pd-tint:#e0508a}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:#5a6785;box-shadow:none;--ssp-skin-cue-pad-left:0}
+.ssp-story-heading{color:var(--pd-navy)}
+.ssp-story-heading::before{content:"";width:.55em;height:.55em;border-radius:50%;background:var(--pd-red);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--pd-red);font-weight:800}
+.ssp-story-heading .ssp-heading-title{color:var(--pd-navy);font-weight:800}
+.ssp-volume-heading{border-top:2px solid var(--pd-navy);border-bottom:1px solid var(--pd-line)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--pd-line);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:7px;height:7px;border-radius:50%;background:var(--pd-red);text-shadow:none}
+/* 시점 표시: 「○○(으)로 교체했다! ▼」 메시지 창 */
+.spark-pov-marker{margin:1.6em 0 1.3em}
+.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
+.spark-pov-marker-name{--ssp-skin-pov-name:#e03a3a;position:relative;padding:.5em 2.2em .5em 1em;border:3px double #1e2a44;background:#fff;font:800 .86em/1.2 var(--pd-sans);letter-spacing:0;text-shadow:none}
+.spark-pov-marker-name::after{content:"(으)로 교체했다!  ▼";color:#1e2a44;-webkit-text-fill-color:#1e2a44;font-weight:600}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 빨간 점. */
+.ip-scene{font-family:var(--pd-sans);color:var(--pd-muted);opacity:1}
+.ip-scene-place{color:var(--pd-navy)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;border-radius:50%;background:var(--pd-red)}
+/* ip-scene>> */

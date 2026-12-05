@@ -1,6 +1,6 @@
 <script lang="ts">
     // Settings → MINIRisu: the tools and options that exist only in this app.
-    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon, ImageDownIcon, HardDriveDownloadIcon, HardDriveUploadIcon, SaveIcon, PuzzleIcon, ArrowUpDownIcon, SparklesIcon, BookOpenIcon } from "@lucide/svelte";
+    import { BugIcon, DatabaseIcon, UsersIcon, DownloadCloudIcon, ImageDownIcon, HardDriveDownloadIcon, HardDriveUploadIcon, SaveIcon, PuzzleIcon, ArrowUpDownIcon, SparklesIcon, BookOpenIcon, PaletteIcon } from "@lucide/svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { chatNavigatorSettings as nav, chatNavigatorMove as navMove, DOT_COLORS, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
     import { settingsOpen } from "src/ts/stores.svelte";
@@ -46,6 +46,9 @@
     </button>
     <button class="mr-tool" onclick={() => { minirisuPanels.organizeGod = true }}>
         <BookOpenIcon size={20} /><span><b>로어 · 모듈 정리 (정리의 신)</b><small>봇·채팅·모듈 로어북 · 정규식 추적 테스트 · 전체 검색</small></span>
+    </button>
+    <button class="mr-tool" onclick={() => { minirisuPanels.sparkTheme = true }}>
+        <PaletteIcon size={20} /><span><b>스파크 테마 (내장)</b><small>38개 스킨 · 배경/나레이션/대사 색 분리 · 컷인 · 터치 효과</small></span>
     </button>
     <button class="mr-tool" onclick={() => { minirisuPanels.storageViewer = true }}>
         <DatabaseIcon size={20} /><span><b>플러그인 저장소</b><small>플러그인이 저장한 값 보기·고치기·옮기기</small></span>

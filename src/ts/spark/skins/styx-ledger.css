@@ -1,0 +1,51 @@
+/* @skin
+id: styx-ledger
+label: 스틱스 · 저승 장부
+description: 애프터톤 스틱스 테마. 어두운 저승 사무실, 금빛 장부선, 아래 금빛 밑칠, 「№ 기록 이관」 시점 표시.
+order: 380
+keyframes: sx
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap");
+/* 애프터톤 app/themes/packs/styx-ledger를 옮긴 것. 저승 기록 장부(#131211), 금(#d9a441), 나 = 분홍(#f08bb2). */
+.ssp-message{--sx-bg:#131211;--sx-ink:#ebe5da;--sx-body:#d2cbbf;--sx-mute:#9c9489;--sx-gold:#d9a441;--sx-gold-rgb:217,164,65;--sx-pink:#f08bb2;--sx-pink-rgb:240,139,178;--sx-line:rgba(217,164,65,.22);--sx-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--sx-mono:"IBM Plex Mono",monospace;--ssp-accent:var(--sx-gold-rgb);--ssp-default-cue:var(--sx-gold-rgb);color:var(--sx-body);font-family:var(--sx-serif);background:repeating-linear-gradient(180deg,transparent 0 1.95rem,rgba(217,164,65,.05) 1.95rem 2rem),var(--sx-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 장부 왼쪽 여백선 두 줄 */
+.ssp-message::before{inset:0 auto 0 .9rem;width:3px;border:0;border-left:1px solid var(--sx-line);border-right:1px solid var(--sx-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message::after{display:none}
+.ssp-message-head{color:var(--sx-gold);font:500 .74rem/1.3 var(--sx-mono);letter-spacing:.16em}
+.ssp-message-head::before{content:"№";width:auto;height:auto;clip-path:none;background:none;color:var(--sx-gold);font:500 .8rem/1 var(--sx-mono)}
+.ssp-message-user .ssp-message-head::before{transform:none;color:var(--sx-pink)}
+.ssp-message-head::after{background:var(--sx-line)}
+/* 사진: 장부에 끼운 증명사진 — 위 금빛 클립 */
+.ssp-image-shell{margin:1.1rem auto 1.5rem;border:1px solid var(--sx-line);padding:5px;background:#1a1816}
+.ssp-image-shell::before{z-index:2;top:-.55rem;left:50%;width:1.6rem;height:.9rem;opacity:1;transform:translateX(-50%);border:2px solid var(--sx-gold);border-bottom:0;border-radius:4px 4px 0 0;background:none}
+.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-copy{color:var(--sx-body);font-family:var(--sx-serif);font-weight:500;line-height:1.9;--ssp-em-ink:var(--sx-pink-rgb);--ssp-strong-ink:var(--sx-gold-rgb)}
+.ssp-copy strong{color:var(--sx-ink);-webkit-text-fill-color:var(--sx-ink)}
+.spark-edit-cue-label{gap:.5em;margin:.2em 0 .22em;font:700 .76em/1.4 var(--sx-serif);letter-spacing:.12em}
+.spark-cue-spark{width:5px;height:5px;clip-path:none;filter:none;transform:none}
+.spark-speaker-char{--ssp-skin-label:var(--sx-gold)}
+.spark-speaker-user{--ssp-skin-label:var(--sx-pink)}
+/* 대사: 아래 금빛 밑칠 */
+/* 대사 밑칠은 글줄마다 그린다(text-decoration). 상자 바탕 그라데이션으로 그리면 여러 줄 대사에서 상자 아래쪽 한 덩어리만 칠해졌다. */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:none;text-decoration:underline var(--sx-band,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.3));text-decoration-thickness:.44em;text-underline-offset:-.3em;text-decoration-skip-ink:none;--ssp-skin-cue-text:#f3ede3;clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--sx-serif);font-weight:500;line-height:1.72}
+.spark-speaker-char+.spark-edit-cue-dialogue{--sx-band:rgba(217,164,65,.34)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--sx-band:rgba(240,139,178,.3)}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--sx-mute);text-decoration:none}
+.ssp-story-heading::before{content:"№";color:var(--sx-gold);font:500 .9em var(--sx-mono);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--sx-gold);font:500 .68em var(--sx-mono);letter-spacing:.16em}
+.ssp-story-heading .ssp-heading-title{color:var(--sx-ink)}
+.ssp-volume-heading{border-top:1px solid var(--sx-gold);border-bottom:1px solid var(--sx-line)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--sx-line);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:12px;height:1px;background:var(--sx-gold);text-shadow:none}
+/* 시점 표시: 「№ 기록 이관 · 이름」 도장 */
+.spark-pov-marker{margin:1.6em 0 1.3em}
+.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
+.spark-pov-marker-name{--ssp-skin-pov-name:var(--sx-ink);display:flex;align-items:baseline;gap:.6em;padding:.3em 1em;border:1px solid var(--sx-gold);border-left-width:3px;background:rgba(217,164,65,.06);font:700 .84em/1.2 var(--sx-serif);letter-spacing:.1em;text-shadow:none}
+.spark-pov-marker-name::before{content:"№ 기록 이관 ·";color:var(--sx-gold);-webkit-text-fill-color:var(--sx-gold);font:500 .74em var(--sx-mono);letter-spacing:.1em}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 금빛 장부선, 장부 글씨. */
+.ip-scene{font-family:var(--sx-mono);color:var(--sx-mute);opacity:1}
+.ip-scene-place{color:var(--sx-gold)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:9px;height:1px;background:var(--sx-gold)}
+/* ip-scene>> */

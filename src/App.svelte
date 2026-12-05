@@ -1,7 +1,7 @@
 <script lang="ts">
     import { DynamicGUI, settingsOpen, sideBarStore, ShowRealmFrameStore, openPresetList, openPersonaList, MobileGUI, CustomGUISettingMenuStore, loadedStore, alertStore, LoadingStatusState, bookmarkListOpen, popupStore, easyPanelStore, popUpEditorStore, loadoutModalStore, onboardingModalStore, irisStore, customSideBarConfigDialogStore } from './ts/stores.svelte';
     import Sidebar from './lib/SideBars/Sidebar.svelte';
-    import { DBState } from './ts/stores.svelte';
+    import { DBState, selectedCharID } from './ts/stores.svelte';
     import ChatScreen from './lib/ChatScreens/ChatScreen.svelte';
     import AlertComp from './lib/Others/AlertComp.svelte';
     import RealmPopUp from './lib/UI/Realm/RealmPopUp.svelte';
@@ -41,7 +41,18 @@
     import ExecutionOrderManager from './lib/Others/ExecutionOrderManager.svelte';
     import AssetGodPanel from './lib/Others/AssetGodPanel.svelte';
     import OrganizeGodPanel from './lib/Others/OrganizeGodPanel.svelte';
+    import SparkSettingsPanel from './lib/Others/SparkSettingsPanel.svelte';
+    import SparkCutinOverlay from './lib/Others/SparkCutinOverlay.svelte';
+    import SparkTouchEffects from './lib/Others/SparkTouchEffects.svelte';
     import { minirisuPanels } from './ts/gui/minirisuPanels.svelte';
+    import {
+        markDailyCutinShown,
+        resolveSparkConfigForBot,
+        shouldShowDailyCutin,
+        sparkSettings,
+    } from './ts/spark/sparkSettings.svelte';
+    import { SPARK_SKINS, syncSparkStylesToDom } from './ts/spark/sparkSkins';
+    import { getFileSrc } from './ts/globalApi.svelte';
     import { bigEditor, requestCloseBigEditor } from './ts/gui/bigEditor.svelte';
     import LoadoutModal from './lib/Others/LoadoutModal.svelte';
     import OnboardingModal from './lib/Others/OnboardingModal.svelte';
@@ -90,6 +101,54 @@
             return
         }
         return startAuroraArt(dark)
+    })
+
+    // MINIRisu Built-in Spark Theme: lazy-load only the current bot's skin CSS & trigger 1x/day cut-in.
+    let activeSparkCutin = $state<{ name: string; imageUrl: string; skinLabel: string } | null>(null)
+    let activeSparkConfig = $derived.by(() => {
+        sparkSettings.enabled
+        sparkSettings.defaultSkinId
+        sparkSettings.defaultChatBg
+        sparkSettings.defaultNarrationColor
+        sparkSettings.defaultDialogueColor
+        sparkSettings.defaultThemeBotSettings
+        sparkSettings.defaultDailyCutin
+        sparkSettings.defaultTouchEffects
+        sparkSettings.perBot
+        const cur = $selectedCharID >= 0 ? DBState.db.characters?.[$selectedCharID] : null
+        return resolveSparkConfigForBot(cur?.chaId)
+    })
+
+    $effect(() => {
+        const cfg = activeSparkConfig
+        void syncSparkStylesToDom({
+            enabled: cfg.enabled,
+            skinId: cfg.skinId,
+            chatBg: cfg.chatBg,
+            narrationColor: cfg.narrationColor,
+            dialogueColor: cfg.dialogueColor,
+            themeBotSettings: cfg.themeBotSettings,
+        })
+    })
+
+    $effect(() => {
+        const idx = $selectedCharID
+        if (idx < 0 || !activeSparkConfig.enabled) return
+        const char = DBState.db.characters?.[idx]
+        if (!char?.chaId) return
+        if (!shouldShowDailyCutin(char.chaId)) return
+        markDailyCutinShown(char.chaId)
+        const skinLabel = SPARK_SKINS.find((s) => s.id === activeSparkConfig.skinId)?.label ?? ''
+        const name = char.name || ''
+        if (char.image) {
+            getFileSrc(char.image).then((imageUrl) => {
+                activeSparkCutin = { name, imageUrl: imageUrl || '', skinLabel }
+            }).catch(() => {
+                activeSparkCutin = { name, imageUrl: '', skinLabel }
+            })
+        } else {
+            activeSparkCutin = { name, imageUrl: '', skinLabel }
+        }
     })
 
 </script>
@@ -294,6 +353,19 @@
         <OrganizeGodPanel fullscreen={true} />
         <BackLayer onback={() => { minirisuPanels.organizeGod = false }} />
     {/if}
+    {#if minirisuPanels.sparkTheme}
+        <SparkSettingsPanel />
+        <BackLayer onback={() => { minirisuPanels.sparkTheme = false }} />
+    {/if}
+    {#if activeSparkCutin}
+        <SparkCutinOverlay
+            botName={activeSparkCutin.name}
+            botImageUrl={activeSparkCutin.imageUrl}
+            skinLabel={activeSparkCutin.skinLabel}
+            onDone={() => { activeSparkCutin = null }}
+        />
+    {/if}
+    <SparkTouchEffects enabled={activeSparkConfig.enabled && activeSparkConfig.touchEffects} />
     <ImageQuickZoom />
     {#if pluginContainerState.open}
         <BackLayer onback={() => { pluginContainerState.close?.() }} />

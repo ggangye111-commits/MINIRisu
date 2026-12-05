@@ -1,0 +1,54 @@
+/* @skin
+id: mesu-therapy-salon
+label: 메스 테라피 M · 살롱
+description: 애프터톤 메스 테라피 M 테마. 차콜과 금, 프라이빗 살롱 안내 화보, 끝이 반듯한 연한 칠 + 가는 밑선.
+order: 280
+keyframes: ms
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap");
+/* 애프터톤 app/themes/packs/mesu-therapy-salon을 옮긴 것. 블랙·골드(새까맣지 않은 차콜 #1b1a1c). 세련되게: 꼬리 장식·금박 부스러기 없음.
+   대사 = 끝이 반듯한 아주 연한 칠 + 가는 밑선, 칠 색은 말한 사람의 색. 수위 높은 단어를 장식에 쓰지 않는다. */
+.ssp-message{--ms-ground:#1b1a1c;--ms-raise:#232124;--ms-ink:#ece9e2;--ms-strong:#f6f3ec;--ms-sub:#b8b2a5;--ms-rule:#3a3226;--ms-gold:#b9975b;--ms-gold-hi:#e2c58c;--ms-gold-rgb:226,197,140;--ms-rose:#e89aa8;--ms-rose-rgb:232,154,168;--ms-sans:"Noto Sans KR",sans-serif;--ms-italic:"Cormorant Garamond",serif;--ssp-accent:var(--ms-gold-rgb);--ssp-default-cue:var(--ms-gold-rgb);color:var(--ms-ink);font-family:var(--ms-sans);background:var(--ms-ground);backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message::before{inset:0;border:0;border-top:1px solid var(--ms-gold);box-shadow:none;filter:none;opacity:1}
+.ssp-message::after{display:none}
+.ssp-message-head{color:var(--ms-gold-hi);font:500 .76rem/1.3 var(--ms-sans);letter-spacing:.28em}
+.ssp-message-head::before{content:"M";width:auto;height:auto;clip-path:none;background:none;color:var(--ms-gold);font:italic 500 1.05rem/1 var(--ms-italic);letter-spacing:0}
+.ssp-message-user .ssp-message-head::before{transform:none}
+.ssp-message-head::after{background:var(--ms-rule)}
+/* 사진: 화보 — 가는 금선 한 줄, 아래 캡션 띠 */
+.ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid var(--ms-gold);padding:5px;background:var(--ms-raise)}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-copy{color:var(--ms-ink);font-family:var(--ms-sans);font-weight:400;line-height:1.86;letter-spacing:.01em;--ssp-em-ink:var(--ms-rose-rgb);--ssp-strong-ink:var(--ms-gold-rgb)}
+.ssp-copy strong{color:var(--ms-strong);-webkit-text-fill-color:var(--ms-strong)}
+.spark-edit-cue-label{gap:.55em;margin:.2em 0 .22em;font:500 .72em/1.4 var(--ms-sans);letter-spacing:.2em}
+.spark-cue-spark{width:5px;height:1px;clip-path:none;filter:none;transform:none}
+.spark-speaker-char{--ssp-skin-label:var(--ms-gold-hi)}
+.spark-speaker-user{--ssp-skin-label:var(--ms-rose)}
+/* 대사: 아주 연한 칠 + 가는 밑선 */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--ms-strong);--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;box-shadow:inset 0 -1px var(--ms-under,rgb(from var(--spark-cue-background,rgba(226,197,140,.5)) r g b / .7));font-family:var(--ms-sans);font-weight:400;line-height:1.72}
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--ms-gold-rgb),.1);--ms-under:var(--ms-gold)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--ms-rose-rgb),.1);--ms-under:var(--ms-rose)}
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--ms-sub);box-shadow:none}
+.ssp-story-heading::before{content:"M";color:var(--ms-gold);font:italic 500 1.1em/1 var(--ms-italic);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:var(--ms-gold);letter-spacing:.28em}
+.ssp-story-heading .ssp-heading-title{color:var(--ms-strong);font-weight:500;letter-spacing:.06em}
+.ssp-volume-heading{border-top:1px solid var(--ms-gold);border-bottom:1px solid var(--ms-rule)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--ms-rule);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:12px;height:1px;background:var(--ms-gold);text-shadow:none}
+/* 시점 표시: 방문 상태 띠 「IN SESSION」 + 등 */
+.spark-pov-marker{flex-direction:row;justify-content:space-between;align-items:center;gap:.8em;margin:1.6em 0 1.3em;padding:.8em 1em;border-top:1px solid var(--ms-gold);background:#0d0c0d}
+.spark-pov-marker-stem{display:none}
+.spark-pov-marker-mark{order:2;width:8px;height:8px;border-radius:50%;background:var(--ms-gold-hi);box-shadow:0 0 8px var(--ms-gold-hi)}
+.spark-pov-marker-mark::before{content:none}
+.ssp-message-current .spark-pov-marker-mark{animation:ms-glow 2.4s ease-in-out infinite}
+.spark-pov-marker-name{--ssp-skin-pov-name:var(--ms-strong);order:1;display:flex;flex-direction:column;align-items:flex-start;gap:.3em;padding-left:0;font:500 .9em/1.2 var(--ms-sans);letter-spacing:.14em;text-shadow:none}
+.spark-pov-marker-name::before{content:"IN SESSION";color:var(--ms-gold);-webkit-text-fill-color:var(--ms-gold);font:500 .62em var(--ms-sans);letter-spacing:.3em}
+@keyframes ms-glow{0%,100%{opacity:.6}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.spark-pov-marker-mark{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 금 밑선. */
+.ip-scene{font-family:var(--ms-sans);color:var(--ms-sub);opacity:1}
+.ip-scene-place{color:var(--ms-gold)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:9px;height:1px;background:var(--ms-gold)}
+/* ip-scene>> */

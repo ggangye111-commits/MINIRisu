@@ -1,0 +1,74 @@
+/* @skin
+id: jewon-twin-wall
+label: 제원 · 벽 하나 사이
+description: 애프터톤 주제원 테마. 하얀 분필색 바탕에 남색 글씨, 창문 틀 사진, 마주 보는 두 창문.
+order: 60
+keyframes: jw
+*/
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Do+Hyeon&family=IBM+Plex+Mono:wght@500&display=swap");
+/* 애프터톤 app/themes/packs/jewon-twin-wall의 로그 안쪽을 옮긴 것.
+   벽 하나를 같이 쓰는 쌍둥이 집. 안쪽은 하얀 분필색 바탕에 남색 글. 주제원 = 남색 줄 + 랭킹 금색 한 칸, 나 = 분홍.
+   밝은 바탕이라 글씨 색은 모듈의 --ssp-skin-* 변수로 모두 어둡게 돌린다(스파크 기본은 어두운 바탕용 흰 글씨). */
+.ssp-message{--jw-chalk:#f4f3ef;--jw-ink:#1a1f2b;--jw-body:#2b3140;--jw-sub:#5d6371;--jw-cold:#8a93a8;--jw-rule:rgba(28,38,64,.16);--jw-navy:#1c2640;--jw-navy-rgb:28,38,64;--jw-ash:#e3d8c4;--jw-rank:#c8a24a;--jw-rank-rgb:200,162,74;--jw-night:#141b2e;--jw-pink:#e8679a;--jw-pink-rgb:232,103,154;--jw-whisper:#ff8fc8;--jw-sans:"IBM Plex Sans KR","Noto Sans KR",system-ui,sans-serif;--jw-game:"Do Hyeon","IBM Plex Sans KR",sans-serif;--jw-mono:"IBM Plex Mono",ui-monospace,monospace;--ssp-accent:var(--jw-navy-rgb);--ssp-default-cue:var(--jw-navy-rgb);--ssp-skin-strong:var(--jw-ink);--ssp-skin-translation:#5d6371;--ssp-skin-thought-translation:#6d7381;--ssp-skin-history-bg:var(--jw-chalk);--ssp-skin-history-ink:var(--jw-body);color:var(--jw-body);font-family:var(--jw-sans);background:linear-gradient(180deg,var(--jw-chalk),#efeee9);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 테두리: 남색 가는 선 한 줄. 별가루 대신 아무것도 없다. */
+.ssp-message::before{inset:.4rem;border:1px solid var(--jw-rule);box-shadow:none;filter:none;opacity:1}
+.ssp-message::after{display:none}
+.ssp-message-head{color:var(--jw-navy);font:700 .8rem/1.3 var(--jw-sans);letter-spacing:.06em}
+/* 이름 앞 작은 창문(남색 틀 + 십자 창살) */
+.ssp-message-head::before{width:.62rem;height:.72rem;clip-path:none;background:linear-gradient(var(--jw-navy),var(--jw-navy)) 50% 0/1.5px 100% no-repeat,linear-gradient(var(--jw-navy),var(--jw-navy)) 0 48%/100% 1.5px no-repeat,#ffe9a8;box-shadow:inset 0 0 0 1.5px var(--jw-navy)}
+.ssp-message-user .ssp-message-head::before{transform:none;background:linear-gradient(var(--jw-navy),var(--jw-navy)) 50% 0/1.5px 100% no-repeat,linear-gradient(var(--jw-navy),var(--jw-navy)) 0 48%/100% 1.5px no-repeat,#ffd3e4}
+.ssp-message-head::after{background:linear-gradient(90deg,var(--jw-rule),transparent 82%)}
+/* 사진: 창문 틀 안. 굵은 남색 틀 + 아래 창턱. 사진은 원래 색 그대로, 크게. */
+.ssp-image-shell{margin:.7rem auto 1.7rem;border:5px solid var(--jw-navy);background:var(--jw-night);box-shadow:0 6px 18px rgba(28,38,64,.18)}
+.ssp-image-shell::before{display:none}
+.ssp-image-shell::after{z-index:-1;left:-12px;right:-12px;bottom:-13px;top:auto;width:auto;height:8px;opacity:1;transform:none;background:var(--jw-navy);box-shadow:0 2px 0 var(--jw-rank)}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-orbit-star,.ssp-orbit-dot{display:none}
+/* 본문: 남색 글 */
+.ssp-copy{color:var(--jw-body);font-family:var(--jw-sans);font-weight:500;line-height:1.82;--ssp-em-ink:var(--jw-pink-rgb);--ssp-strong-ink:var(--jw-rank-rgb);--ssp-ink:var(--jw-navy)}
+.ssp-copy strong,.spark-inline-quote{color:var(--jw-ink);-webkit-text-fill-color:var(--jw-ink)}
+.ssp-copy em{color:#c2427a;-webkit-text-fill-color:#c2427a}
+/* 이름표: 굵은 고딕 이름. 인물 색은 밝은 바탕에서 읽히게 남색 쪽으로 눌러 쓴다. */
+.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 52%,var(--jw-ink));gap:.45em;margin:.2em 0 .2em;font:700 .76em/1.5 var(--jw-sans);letter-spacing:.06em}
+.spark-cue-spark{width:5px;height:5px;clip-path:none;filter:none;transform:none;opacity:1}
+.spark-speaker-char{--ssp-skin-label:var(--jw-navy);--ssp-skin-accent:var(--jw-rank)}
+.spark-speaker-user{--ssp-skin-label:var(--jw-pink);--ssp-skin-accent:var(--jw-pink)}
+/* 대사: 띠 대신 왼쪽 세로줄(인물 색). 주제원은 남색 줄 위에 랭킹 금색 한 칸. */
+/* 이름 붙은 그 밖의 인물(모브) 대사는 스파크가 정한 그 사람 색(--spark-cue-background)으로 칠한다 — 누가 말하는지 색으로 구분되게. 주인공·나는 아래에서 테마 색으로. */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.24),rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.05) 85%);--ssp-skin-cue-text:var(--jw-ink);clip-path:none;-webkit-mask-image:none;mask-image:none;--ssp-skin-cue-pad-left:.7em;box-shadow:inset 3px 0 0 var(--jw-bar,rgb(from var(--spark-cue-background,rgba(28,38,64,.4)) r g b / .85));font-family:var(--jw-sans);font-weight:500;line-height:1.66}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--jw-pink) r g b / .16),rgb(from var(--jw-pink) r g b / .04) 85%)}
+.spark-edit-orphan{--jw-bar:var(--jw-cold)}
+/* 금색 한 칸은 대사 바탕 그림 변수로 넘긴다(모듈 기본 규칙이 --ssp-skin-cue-sheen으로 그린다). */
+.spark-speaker-char+.spark-edit-cue-dialogue{--jw-bar:var(--jw-navy);--ssp-skin-cue-sheen:linear-gradient(var(--jw-rank),var(--jw-rank));background-position:0 0;background-size:3px 10px;background-repeat:no-repeat}
+.spark-speaker-user+.spark-edit-cue-dialogue{--jw-bar:var(--jw-pink)}
+/* 속마음: 회색 글씨, 점선 줄 */
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:var(--jw-sub);--ssp-skin-cue-sheen:linear-gradient(var(--jw-cold) 50%,transparent 50%);box-shadow:none;background-position:0 0;background-size:2px 6px;background-repeat:repeat-y}
+/* 제목: 남색 굵은 제목, 숫자는 랭킹 금색 고정폭 */
+.ssp-story-heading{color:var(--jw-ink)}
+.ssp-story-heading::before{content:"";width:.5em;height:.5em;background:var(--jw-rank);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:#9a7a2a;font:500 .68em var(--jw-mono);letter-spacing:.12em}
+.ssp-story-heading .ssp-heading-title{color:var(--jw-ink)}
+.ssp-volume-heading{border-top:2px solid var(--jw-navy);border-bottom:1px solid var(--jw-rule)}
+.ssp-chapter-heading::after{background:linear-gradient(90deg,var(--jw-rule),transparent)}
+/* 장면 구분선: 남색 선 사이 금색 네모 한 칸 */
+.spark-scene-break::before,.spark-scene-break::after{background:var(--jw-rule);box-shadow:none}
+.spark-scene-break-mark{width:6px;height:6px;font-size:0;background:var(--jw-rank);text-shadow:none}
+/* 시점 표시: 마주 보는 창문 둘 — 한쪽에 불이 켜지고 그 옆에 이름 */
+.spark-pov-marker{flex-direction:row;justify-content:center;gap:.7em;margin:1.7em 0 1.4em}
+.spark-pov-marker-stem{display:none}
+.spark-pov-marker-mark{position:relative;width:24px;height:28px;margin-right:46px;flex:none;box-shadow:inset 0 0 0 3px var(--jw-navy);background:linear-gradient(var(--jw-navy),var(--jw-navy)) 50% 0/2px 100% no-repeat,linear-gradient(var(--jw-navy),var(--jw-navy)) 0 48%/100% 2px no-repeat,#1a2134}
+.spark-pov-marker-mark::before{content:"";position:absolute;left:42px;top:0;width:24px;height:28px;box-shadow:inset 0 0 0 3px var(--jw-navy),0 0 12px rgba(255,214,120,.65);background:linear-gradient(var(--jw-navy),var(--jw-navy)) 50% 0/2px 100% no-repeat,linear-gradient(var(--jw-navy),var(--jw-navy)) 0 48%/100% 2px no-repeat,#ffe9a8;text-shadow:none}
+.spark-pov-marker-mark::after{content:"";position:absolute;left:26px;top:50%;width:14px;height:1px;background:var(--jw-cold)}
+.ssp-message-current .spark-pov-marker-mark::before{animation:jw-lit 1.6s ease-out both}
+.spark-pov-marker-name{--ssp-skin-pov-name:var(--jw-ink);padding-left:0;font:700 .86em/1.2 var(--jw-sans);letter-spacing:.12em;text-shadow:none}
+.ssp-message-history-lite .spark-pov-marker-name,.ssp-message-history-lite .spark-pov-marker-mark::before{opacity:1}
+/* 이름 없는 속마음: 모듈 기본 규칙의 바탕 묶음이 크기 지정을 덮으므로 점선은 왼쪽 테두리로 긋는다. */
+.spark-edit-orphan.spark-edit-thought{--ssp-skin-cue-sheen:none;border-left:2px dashed var(--jw-cold)}
+@keyframes jw-lit{from{background-color:#1a2134;box-shadow:inset 0 0 0 3px #1c2640}to{}}
+@media (prefers-reduced-motion:reduce){.spark-pov-marker-mark::before{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 금색 네모 한 칸. */
+.ip-scene{font-family:var(--jw-sans);color:var(--jw-sub);opacity:1}
+.ip-scene-place{color:var(--jw-navy)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:4px;background:var(--jw-rank)}
+/* ip-scene>> */

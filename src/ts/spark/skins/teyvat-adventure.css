@@ -1,0 +1,66 @@
+/* @skin
+id: teyvat-adventure
+label: 원신 · 테이바트 모험
+description: 애프터톤 원신 테마. 밝은 탐험 일지 바탕에 금빛 테, 청록 웨이포인트와 여행자의 별.
+order: 110
+keyframes: ty
+*/
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600&family=Noto+Sans+KR:wght@500;700&display=swap");
+/* 애프터톤 app/themes/packs/teyvat-adventure의 리더를 옮긴 것. 탐험 HUD: 금빛 테, 청록 웨이포인트, 여행자의 별 문장.
+   밝은 바탕이라 글씨 색은 --ssp-skin-* 변수로 어둡게 돌린다. */
+.ssp-message{--ty-paper:#f6f1e4;--ty-ink:#334354;--ty-strong:#1f2d3d;--ty-mute:#6b7d88;--ty-gold:#c9952f;--ty-gold-light:#f3c568;--ty-gold-rgb:201,149,47;--ty-cyan:#3aa9c2;--ty-cyan-rgb:105,199,220;--ty-navy:#26364c;--ty-rule:rgba(168,121,40,.32);--ty-serif:"Noto Serif KR",Batang,serif;--ty-sans:Pretendard,"Noto Sans KR",sans-serif;--ssp-accent:var(--ty-gold-rgb);--ssp-default-cue:var(--ty-cyan-rgb);--ssp-skin-strong:var(--ty-strong);--ssp-skin-translation:#5a6b78;--ssp-skin-thought-translation:#6b7d88;--ssp-skin-pov-name:#4a3a1f;--ssp-skin-history-bg:var(--ty-paper);--ssp-skin-history-ink:var(--ty-ink);color:var(--ty-ink);font-family:var(--ty-serif);background:radial-gradient(90% 50% at 50% 0,rgba(120,215,229,.16),transparent 70%),linear-gradient(180deg,#fbf7ec,var(--ty-paper));backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 금빛 이중 테(게임 대화창처럼) */
+.ssp-message::before{inset:.35rem;border:1px solid var(--ty-rule);box-shadow:inset 0 0 0 3px rgba(246,241,228,.9),inset 0 0 0 4px rgba(201,149,47,.22);filter:none;opacity:1}
+.ssp-message::after{display:none}
+.ssp-message-head{color:var(--ty-navy);font:700 .8rem/1.3 var(--ty-sans);letter-spacing:.08em}
+.ssp-message-head::before{width:.6rem;height:.6rem;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);background:var(--ty-gold)}
+.ssp-message-head::after{background:linear-gradient(90deg,var(--ty-rule),transparent 82%)}
+/* 사진: 금빛 테 액자 + 위 가운데 웨이포인트 */
+.ssp-image-shell{margin:1rem auto 1.5rem;border:1px solid #cbbd99;outline:1px solid rgba(201,149,47,.45);outline-offset:4px;background:#e7dfcc;box-shadow:0 14px 34px rgba(73,61,40,.14)}
+.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
+.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-s1,.ssp-image-shell:hover .ssp-s1,.ssp-image-shell:active .ssp-s1{display:block;top:-9px;left:50%;right:auto;bottom:auto;width:16px;height:16px;margin-left:-8px;clip-path:none;border:2px solid #fff;background:var(--ty-cyan);box-shadow:0 0 12px #8aebfa;opacity:1;transform:rotate(45deg);animation:ty-bob 2s ease-in-out infinite}
+/* 본문 */
+.ssp-copy{color:var(--ty-ink);font-family:var(--ty-serif);font-weight:500;line-height:1.86;--ssp-em-ink:var(--ty-gold-rgb);--ssp-strong-ink:var(--ty-cyan-rgb);--ssp-ink:var(--ty-gold)}
+.ssp-copy strong,.spark-inline-quote{color:var(--ty-strong);-webkit-text-fill-color:var(--ty-strong)}
+.ssp-copy em{color:#9a6c17;-webkit-text-fill-color:#9a6c17}
+/* 이름표: 작은 마름모 웨이포인트 + 고딕 이름. 인물 색은 밝은 바탕에서 읽히게 짙게. */
+.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 50%,var(--ty-strong));gap:.5em;margin:.2em 0 .24em;font:700 .74em/1.4 var(--ty-sans);letter-spacing:.1em}
+.spark-cue-spark{--ssp-skin-accent:transparent;width:8px;height:8px;clip-path:none;border:1px solid var(--spark-accent);filter:none;transform:rotate(45deg)}
+/* 주인공: 청록 웨이포인트 + 옅은 지도광 띠 */
+.spark-speaker-char{--ssp-skin-label:#1f7f96}
+.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:var(--ty-cyan);border-color:#fff;box-shadow:0 0 6px #8aebfa}
+.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(105,199,220,.22),rgba(105,199,220,.04))}
+/* 나: 여행자의 별 문장 — 금빛 별표 사이에 놓인 이름 */
+.spark-speaker-user{--ssp-skin-label:#9a6c17}
+.spark-speaker-user .spark-cue-spark{display:none}
+.spark-speaker-user::before,.spark-speaker-user::after{content:"";width:14px;height:1px;background:var(--ty-gold)}
+.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(243,197,104,.3),rgba(243,197,104,.05))}
+/* 대사: 오른쪽으로 옅어지는 띠, 왼쪽 금선 */
+.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--ty-strong);--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.28),rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.04));clip-path:none;-webkit-mask-image:none;mask-image:none;box-shadow:inset 2px 0 0 var(--ty-gold);--ssp-skin-cue-pad-left:.6em;font-family:var(--ty-serif);font-weight:500;line-height:1.68}
+/* 속마음: 청록빛 회색, 띠 없음 */
+.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:#4f6b76;box-shadow:none;--ssp-skin-cue-pad-left:0}
+/* 제목: 퀘스트 이름처럼 — 금빛 마름모 + 세리프 */
+.ssp-story-heading{color:var(--ty-strong)}
+.ssp-story-heading::before{content:"";width:.6em;height:.6em;border:1px solid var(--ty-gold);transform:rotate(45deg);text-shadow:none}
+.ssp-story-heading .ssp-heading-kicker{color:#a87928;font-family:var(--ty-sans);letter-spacing:.14em}
+.ssp-story-heading .ssp-heading-title{color:var(--ty-strong);font-weight:600}
+.ssp-volume-heading{border-top:1px solid var(--ty-gold);border-bottom:1px solid var(--ty-rule)}
+.ssp-chapter-heading::after{background:linear-gradient(90deg,var(--ty-rule),transparent)}
+.spark-scene-break::before,.spark-scene-break::after{background:var(--ty-rule);box-shadow:none}
+.spark-scene-break-mark{font-size:0;width:9px;height:9px;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);background:var(--ty-gold);text-shadow:none}
+/* 시점 표시: 파티 4번 자리에 이름이 들어온다 */
+.spark-pov-marker{flex-direction:row;justify-content:center;gap:0;margin:1.7em 0 1.4em}
+.spark-pov-marker-stem{display:none}
+.spark-pov-marker-mark{width:26px;height:30px;margin-right:-4px;flex:none;background:linear-gradient(rgba(51,67,84,.18),rgba(51,67,84,.18)) 0 0/26px 8px no-repeat,linear-gradient(rgba(51,67,84,.18),rgba(51,67,84,.18)) 0 11px/26px 8px no-repeat,linear-gradient(rgba(51,67,84,.18),rgba(51,67,84,.18)) 0 22px/26px 8px no-repeat}
+.spark-pov-marker-mark::before{content:none}
+.spark-pov-marker-name{display:flex;align-items:center;gap:.6em;padding:.3em 1.1em .3em .4em;border:1px solid #d9c38f;background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(255,250,235,.9));box-shadow:0 0 0 1px #fff;font:700 .84em/1.2 var(--ty-sans);letter-spacing:.06em;text-shadow:none}
+.spark-pov-marker-name::before{content:"4";display:grid;place-items:center;width:18px;height:18px;background:#b6852d;color:#fff;-webkit-text-fill-color:#fff;font:700 11px/1 var(--ty-sans);transform:rotate(45deg)}
+@keyframes ty-bob{0%,100%{translate:0 0}50%{translate:0 -3px}}
+@media (prefers-reduced-motion:reduce){.ssp-s1{animation:none}}
+/* <<ip-scene */
+/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 금빛 별. */
+.ip-scene{font-family:var(--ty-serif);color:var(--ty-mute);opacity:1}
+.ip-scene-place{color:var(--ty-navy)}
+.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:6px;height:6px;background:var(--ty-gold);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+/* ip-scene>> */
