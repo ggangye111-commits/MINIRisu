@@ -45,13 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 내장 스파크가 켜진 상태에서는 리스 기본 '문단 바로 고치기'(`blockEditEnabled`)가 스파크 터치 수정과 동시에 중복으로 뜨지 않도록 정리 (`Chat.svelte`).
-- `ParseMarkdown`이 간이 봇 객체(`simpleCharacterArgument`)를 넘길 때도 `scripts.ts`가 `getCurrentCharacter()`로 실제 봇 스킨을 읽고, 스킨·설정 변경 시 `resetScriptCache()`를 함께 호출해 화면 CSS가 즉시 적용되도록 수정 (`scripts.ts`, `App.svelte`, `sparkSettings.svelte.ts`).
-- `정리의 신` 정규식·로어북 카드 헤더를 2줄 구조(위: 제목 전체 폭 / 아래: 뱃지 + `↑↓`)로 개선해 좁은 사이드바에서도 제목이 잘리지 않게 수정 (`OrganizeGodPanel.svelte`).
-- 스파크 사진 카드 탭에 현재 적용 사진 미리보기, 검색창, 2열 지연 로드 썸네일 그리드 추가 (`SparkSettingsPanel.svelte`).
-- `ImageQuickZoom`의 `z-index`를 `z-[120]`으로 올려 전체 화면 에셋의 신(`z-65`) 위에서 확대 미리보기가 정상 표시되도록 수정 (`ImageQuickZoom.svelte`).
-- `computeForeignDisplayClaims`에서 `CUE_LINE_RE` 예외를 제거해 `💬간단 메세지 모듈(Simple Text Message Mode v8)`의 `• message sent by ...:` 같은 외부 모듈 `editdisplay` 정규식 줄을 스파크가 절대 잡아먹지 않도록 복원 (`sparkEngine.ts`).
-- Android 백그라운드 유지(`MainActivity.kt`, `keepAlive.ts`): 활성 작업(응답·HypaV3·플러그인 hold) 중에만 `dispatchWindowVisibilityChanged(View.VISIBLE)`로 WebView 타이머·iframe 동결을 풀고, 작업 종료 시 `View.GONE`으로 복구하며 응답 후 바통 대기(`REPLY_HANDOFF_MS`)를 25초로 연장.
+- (empty — 0.3.20 released)
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
