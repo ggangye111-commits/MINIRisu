@@ -1,10 +1,17 @@
 # 스파크 테마 편입 메모 (MINIRisu에 앱 기능으로 넣을 때)
 
-> **구현 완료 상태 (2026-12-06)**: `src/ts/spark/` (`sparkSettings.svelte.ts`, `sparkEngine.ts`, `sparkModuleAssets.ts`, `sparkSkins.ts`, `sparkWorldPacks.ts`) 및 `SparkSettingsPanel.svelte`, `SparkCutinOverlay.svelte`, `SparkTouchEffects.svelte`, `SparkTapEditModal.svelte`에 100% 무손실 편입 완료.
-> - `ParseMarkdown` → `processScriptFull(..., 'editdisplay')` 정식 파이프라인 내부 실행 (S2·S4 해결)
-> - 원본 `pluginCustomStorage` 5종 키 직결 및 `스파크 사진 카드` 모듈 에셋 보호/복원 (S3·S5·S7·X1 해결)
-> - `msg.data` 원문 슬라이스 검증 기반 터치 수정 및 불일치 시 전체 메시지 편집 폴백 (S1 해결)
-> - 38개 스킨 3분리 색상(`bg`/`ncolor`/`dcolor`) + 18개 세부 파츠 스위치 + 38종 테마별 컷인(마운트 후 날짜 기록)·터치·상단바·입력창·삽화·TIP·봇 설정창 테마 (S6·S8 해결)
+> **지금 상태 (0.3.19, 2026-12-06)** — 위에서부터 읽을 것. 아래 "편입 메모"는 계획 당시 기록이다.
+> - 끝난 것: `ParseMarkdown` → `processScriptFull(..., 'editdisplay')` 안에서 실행, 터치 수정(`msg.data` 원문 대조),
+>   38개 스킨 + 색 3분리 + 세부 파츠 18개, 원래 스파크 플러그인 설정 읽기·쓰기(**`pluginStorage` 경유**, 0.3.19에서 고침),
+>   스파크가 켜지면 리스 기본 아이콘·이름 줄 숨김(`HideIconStore`, 0.3.19).
+> - **안 끝난 것 ① 컷인**: 지금 `SparkCutinOverlay.svelte`는 모든 테마가 같은 글자 띠(임시)이고 `dailyCutin` 기본값은 꺼짐이다.
+>   정민이 원하는 건 **애프터톤 컷인 그대로**(아래 5절). `tools/aftertone-cutins/render-cutins.mjs`가 애프터톤 테마마다
+>   CharacterCutin(없으면 EntryCutin)을 HTML + 쓰는 CSS만 뽑아 `src/ts/spark/cutins/<스킨>.json`으로 만든다(별·꽃은 애프터톤에 없음 → 정민에게 물을 것).
+>   남은 일: 그 파일을 오버레이에서 재생(애니메이션 끝날 때까지 `getAnimations({subtree:true})`로 기다리기), 스파크 설정의 테마별
+>   「컷인 미리보기」(날짜 기록 안 함), `dailyCutin` 기본값 켜기. 글자 띠나 공용 카드로 "대충" 채우지 말 것.
+> - **안 끝난 것 ② 설정 화면**: MINIRisu 설정 한 페이지에 기능이 다 쌓여 있고 모두 같은 둥근 네모+네이비라 구분이 안 된다.
+>   무리별로 나누고 기능마다 생김새를 다르게 — 묶는 방법은 정민에게 먼저 보여 주고 고르게 할 것.
+> - 정민이 직접 고친 것: 모듈 「이름: 대사」 CSS가 스파크 대사창을 덮던 문제는 정민이 모듈을 고쳐 해결했다.
 
 기준 원본: [spark-theme](https://github.com/ggangye111-commits/spark-theme) `personal/스파크 개인판.js`(r070, 2026-12-06 기준) +
 `personal/스파크 테마 모듈 개인판.risum` + `personal/skins/*.css`. 안정판은 `stable` 브랜치(플러그인 r062 + 모듈 r054).

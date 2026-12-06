@@ -48,6 +48,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - (empty — 0.3.19 released)
 
 ## Not done yet (Jeongmin decides when)
+Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
 - The daily cut-in is still a generic text ribbon and `dailyCutin` defaults to off (`resolveSparkConfigForBot`).
   The real fix is porting AFTERTONE's own cut-ins: `tools/aftertone-cutins/render-cutins.mjs` already renders every
   AFTERTONE pack's CharacterCutin/EntryCutin to HTML + only the CSS it uses (`src/ts/spark/cutins/<skinId>.json`,
@@ -154,7 +155,17 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   - Hydrates single lazy chats via `hydrateChat` before editing chat lore (never `hydrateAllLazyChats`), exposes full Risu `loreBook` fields with instant dirty tracking, Risu `{ type: 'regex', data }` import/export, visible-list-aware ↑/↓ movement, folder-key-remapping copy/paste, real `processScriptFull` step-trace hook (`onStepTrace`), module conflict inspector, and `[정리의 신 뷰 | 리스 기본 뷰]` toggle in `CharConfig` scripts tab.
 - Built-in Spark Theme (`src/ts/spark/sparkSettings.svelte.ts`, `sparkEngine.ts`, `sparkModuleAssets.ts`, `sparkSkins.ts`, `sparkWorldPacks.ts`, `SparkSettingsPanel.svelte`, `SparkCutinOverlay.svelte`, `SparkTouchEffects.svelte`, `SparkTapEditModal.svelte`):
   - Runs inside `processScriptFull(..., 'editdisplay')` inside `ParseMarkdown` (preserving Ipari_Status, 간단 메시지, GigaTrans, S2D.TTS `x-risu-spark-tts`, and Markdown) with exact Spark r057 base CSS + 4 layout regexes.
-  - Directly reads/writes original `pluginCustomStorage` keys (`public_soft_spark_skins_v1`, `palette_settings_v1`, `auto_colors_v2`, `room_speakers_v1`, `avatar_cards_v1`) and supports `스파크 사진 카드` module assets without disabling photo-card modules.
+  - Reads/writes the original Spark plugin keys (`public_soft_spark_skins_v1`, `palette_settings_v1`, `auto_colors_v2`,
+    `room_speakers_v1`, `avatar_cards_v1`) plus its own `minirisu_spark_runtime_v1` **through `pluginStorage`
+    (`process/coldstorage.svelte.ts`), never `DBState.db.pluginCustomStorage[key]` directly**: plugin storage lives in
+    cold storage and the DB keeps only the `_coldpluginIndex` pointer. A value written inline into
+    `pluginCustomStorage` is treated as legacy, moved into the index on the next load and deleted from the DB — that
+    is why the on/off toggle reset on every restart and the old plugin settings showed as 0 before 0.3.19.
+    `ensureSparkLoaded()` is async; nothing draws Spark until it finishes (`runtime.enabled` starts false).
+  - Supports `스파크 사진 카드` module assets without disabling photo-card modules.
+  - While Spark is on, `moduleUpdate()` folds `sparkStore.runtime.enabled` into `HideIconStore`, so Risu's own icon +
+    name row is hidden (Spark draws its own head and photo card). App.svelte re-runs it only when on/off changes.
+  - Daily cut-in: see "Not done yet" — the current `SparkCutinOverlay.svelte` is a temporary text ribbon, not AFTERTONE's.
   - 38 lazy-loaded compiled skins with 3-way color split (`bg` / `ncolor` / `dcolor`), 18 granular global+per-bot part toggles, raw-slice-verified tap-to-edit (`msg.data`), and 38 theme-specific world packs (topBar, inputBar, inlayFrame, tipBox, botSettings, dailyCutin recorded after mount, touchEffects).
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
