@@ -45,7 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 내장 에셋의 신(`r017`)·정리의 신(`r011`)·스파크 테마(`r070`+모듈 `r057`+38종 월드 팩) 100% 무손실 전면 재이식 (점검 보고서 S1~S8, A1~A6, O1~O7, D1, X1 전수 해결: `extensions.assetGod.folders` 직결, 중앙 디렉터리 ZIP64+manifest 스트리밍, 해시 중복 검사, `hydrateChat` 채팅 로어 깨우기, 리스 원본 로어 필드·정규식 형식·실제 `processScriptFull` 추적기, `ParseMarkdown` 정식 스파크 파이프라인, 기존 `pluginCustomStorage` 6종 키 직결 및 사진 카드 모듈 에셋 복원, 18개 세부 파츠·색상 3분리·38개 테마 컷인/터치/상단바/입력창/삽화/TIP 지원)
+- (empty — 0.3.17 released)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
