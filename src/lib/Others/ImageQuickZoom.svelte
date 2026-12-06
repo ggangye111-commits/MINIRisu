@@ -207,7 +207,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-        class="fixed inset-0 z-50 bg-black/92 flex flex-col items-center justify-center touch-none select-none overflow-hidden"
+        class="fixed inset-0 z-[120] bg-black/92 flex flex-col items-center justify-center touch-none select-none overflow-hidden"
         onclick={() => { if (!movedInOverlay) closeImageQuickZoom() }}
         onpointerdown={onStagePointerDown}
         onpointermove={onStagePointerMove}
@@ -216,7 +216,7 @@
     >
         <button
             type="button"
-            class="fixed top-4 right-4 z-50 w-10 h-10 rounded-full bg-black/60 text-white/90 flex items-center justify-center active:scale-95"
+            class="fixed top-4 right-4 z-[121] w-10 h-10 rounded-full bg-black/60 text-white/90 flex items-center justify-center active:scale-95"
             aria-label="닫기"
             onclick={(e) => { e.stopPropagation(); closeImageQuickZoom() }}
         >
@@ -233,7 +233,7 @@
         />
 
         <div
-            class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5"
+            class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[121] flex flex-col items-center gap-1.5"
             onclick={(e) => e.stopPropagation()}
         >
             {#if saveError}

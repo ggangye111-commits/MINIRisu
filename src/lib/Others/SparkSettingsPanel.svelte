@@ -5,6 +5,7 @@
     //  2) 세부 파츠 (18 granular independent toggles: 3-way color + 8 skin parts + 7 MINIRisu world chrome parts)
     //  3) 화자 팔레트 (original public_soft_spark_palette_settings_v1 entries + userAliases + TTS/inline split)
     //  4) 사진 카드 (original public_soft_spark_avatar_cards_v1 char/persona/pair + 스파크 사진 카드 module assets)
+    import { untrack } from "svelte";
     import {
         AlertTriangleIcon,
         ImageIcon,
@@ -43,6 +44,7 @@
     } from "src/ts/spark/sparkSettings.svelte";
     import { resetScriptCache } from "src/ts/process/scripts";
     import { moduleUpdate } from "src/ts/process/modules";
+    import { getFileSrc } from "src/ts/globalApi.svelte";
 
     let activeTab = $state<'skins' | 'parts' | 'palette' | 'avatar'>('skins')
     let scope = $state<'bot' | 'global'>($selectedCharID >= 0 ? 'bot' : 'global')
@@ -191,23 +193,54 @@
 
     let avatarRoleTarget = $state<'char' | 'user'>('char')
     let selectedPersonaName = $state(DBState.db.personas?.[DBState.db.selectedPersona ?? 0]?.name ?? '')
+    let avatarQuery = $state('')
+    let avatarVisibleLimit = $state(48)
+    let avatarPreviewUrls = $state<Record<string, string>>({})
+    const loadingAvatarPaths = new Set<string>()
+
+    function requestAvatarPreview(srcPath: string) {
+        if (!srcPath) return
+        const existing = untrack(() => avatarPreviewUrls[srcPath])
+        if (existing || loadingAvatarPaths.has(srcPath)) return
+        loadingAvatarPaths.add(srcPath)
+        void getFileSrc(srcPath)
+            .then((url) => {
+                if (url) {
+                    avatarPreviewUrls = { ...untrack(() => avatarPreviewUrls), [srcPath]: url }
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                loadingAvatarPaths.delete(srcPath)
+            })
+    }
 
     let availableAvatarAssets = $derived.by(() => {
-        const list: Array<{ ref: string; label: string; group: string }> = [
-            { ref: 'main', label: avatarRoleTarget === 'char' ? '캐릭터 기본 사진' : '페르소나 기본 사진', group: '기본' },
+        const selectedPersonaObj = (DBState.db.personas ?? []).find((p) => p.name === selectedPersonaName)
+            ?? DBState.db.personas?.[DBState.db.selectedPersona ?? 0]
+        const mainSrcPath = avatarRoleTarget === 'char'
+            ? String((currentChar as any)?.image ?? '')
+            : String((selectedPersonaObj as any)?.icon ?? '')
+        const list: Array<{ ref: string; label: string; group: string; srcPath: string }> = [
+            {
+                ref: 'main',
+                label: avatarRoleTarget === 'char' ? '캐릭터 기본 사진' : '페르소나 기본 사진',
+                group: '기본',
+                srcPath: mainSrcPath,
+            },
         ]
         const seen = new Set<string>(['main'])
-        const pushUnique = (ref: string, label: string, group: string) => {
+        const pushUnique = (ref: string, label: string, group: string, srcPath: string) => {
             if (seen.has(ref)) return
             seen.add(ref)
-            list.push({ ref, label, group })
+            list.push({ ref, label, group, srcPath })
         }
         if (currentChar) {
             for (const a of (currentChar as any).additionalAssets ?? []) {
-                if (a?.[0]) pushUnique(`asset:${a[0]}`, a[0], '봇 에셋')
+                if (a?.[0]) pushUnique(`asset:${a[0]}`, a[0], '봇 에셋', String(a[1] ?? ''))
             }
             for (const e of (currentChar as any).emotionImages ?? []) {
-                if (e?.[0]) pushUnique(`emotion:${e[0]}`, e[0], '감정 이미지')
+                if (e?.[0]) pushUnique(`emotion:${e[0]}`, e[0], '감정 이미지', String(e[1] ?? ''))
             }
         }
         const enabledModIds = new Set<string>(DBState.db.enabledModules ?? [])
@@ -216,11 +249,37 @@
             const ns = m.namespace || 'hokhok'
             for (const a of m.assets) {
                 if (a?.[0]) {
-                    pushUnique(`modasset:${ns}:${a[0]}`, `${a[0]}`, `모듈 · ${m.name}`)
+                    pushUnique(`modasset:${ns}:${a[0]}`, `${a[0]}`, `모듈 · ${m.name}`, String(a[1] ?? ''))
                 }
             }
         }
         return list
+    })
+
+    let filteredAvatarAssets = $derived.by(() => {
+        const q = avatarQuery.trim().toLowerCase()
+        if (!q) return availableAvatarAssets
+        return availableAvatarAssets.filter((item) =>
+            item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q)
+        )
+    })
+
+    let displayedAvatarAssets = $derived(filteredAvatarAssets.slice(0, avatarVisibleLimit))
+
+    let currentAvatarItem = $derived(
+        availableAvatarAssets.find((item) => item.ref === currentAvatarRef) ?? availableAvatarAssets[0] ?? null
+    )
+
+    $effect(() => {
+        if (activeTab !== 'avatar') return
+        const items = displayedAvatarAssets
+        const current = currentAvatarItem
+        untrack(() => {
+            if (current?.srcPath) requestAvatarPreview(current.srcPath)
+            for (const item of items) {
+                if (item.srcPath) requestAvatarPreview(item.srcPath)
+            }
+        })
     })
 
     let currentAvatarRef = $derived.by(() => {
@@ -498,22 +557,49 @@
                         {/each}
                     </select>
                 {/if}
-                <div class="text-xs opacity-75">
-                    현재 적용: <b>{currentAvatarRef}</b>
+                <div class="sp-avatar-current">
+                    <div class="sp-avatar-current-thumb">
+                        {#if currentAvatarItem?.srcPath && avatarPreviewUrls[currentAvatarItem.srcPath]}
+                            <img src={avatarPreviewUrls[currentAvatarItem.srcPath]} alt={currentAvatarItem.label} />
+                        {:else}
+                            <ImageIcon size={22} class="opacity-45" />
+                        {/if}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs opacity-70">현재 적용된 사진 카드</div>
+                        <div class="text-sm font-bold truncate">{currentAvatarItem?.label ?? currentAvatarRef}</div>
+                        <div class="text-[11px] opacity-65 truncate">{currentAvatarItem?.group ?? currentAvatarRef}</div>
+                    </div>
                 </div>
-                <div class="sp-avatar-list">
-                    {#each availableAvatarAssets as item, aIdx (item.ref + ':' + aIdx)}
+                <div class="sp-search">
+                    <SearchIcon size={15} class="opacity-60" />
+                    <input type="text" placeholder="사진 이름 · 모듈 이름 검색..." bind:value={avatarQuery} oninput={() => { avatarVisibleLimit = 48 }} />
+                </div>
+                <div class="sp-avatar-grid">
+                    {#each displayedAvatarAssets as item, aIdx (item.ref + ':' + aIdx)}
                         <button
                             type="button"
-                            class="sp-skin-item"
+                            class="sp-avatar-card"
                             class:active={currentAvatarRef === item.ref}
                             onclick={() => setAvatarCardRef(item.ref)}
                         >
-                            <span class="sp-skin-label">{item.label}</span>
-                            <span class="sp-skin-desc">{item.group}</span>
+                            <div class="sp-avatar-thumb">
+                                {#if item.srcPath && avatarPreviewUrls[item.srcPath]}
+                                    <img src={avatarPreviewUrls[item.srcPath]} alt={item.label} loading="lazy" />
+                                {:else}
+                                    <ImageIcon size={20} class="opacity-40" />
+                                {/if}
+                            </div>
+                            <span class="sp-avatar-label">{item.label}</span>
+                            <span class="sp-avatar-group">{item.group}</span>
                         </button>
                     {/each}
                 </div>
+                {#if filteredAvatarAssets.length > avatarVisibleLimit}
+                    <button type="button" class="sp-reset-btn" onclick={() => { avatarVisibleLimit += 48 }}>
+                        더 보기 ({displayedAvatarAssets.length} / {filteredAvatarAssets.length})
+                    </button>
+                {/if}
             </div>
         {/if}
     </div>
@@ -542,7 +628,17 @@
     .sp-reset-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px; border-radius: 8px; font-size: 12px; border: 1px solid var(--risu-theme-darkborderc); color: var(--risu-theme-textcolor2); }
     .sp-search { display: flex; align-items: center; gap: 7px; padding: 0 10px; height: 38px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
     .sp-search input { flex: 1; background: transparent; border: 0; outline: none; color: var(--risu-theme-textcolor); font-size: 13px; }
-    .sp-skin-list, .sp-avatar-list { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
+    .sp-skin-list { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
+    .sp-avatar-current { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); }
+    .sp-avatar-current-thumb { width: 52px; height: 52px; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: var(--risu-theme-darkbg); display: flex; align-items: center; justify-content: center; border: 1px solid var(--risu-theme-darkborderc); }
+    .sp-avatar-current-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+    .sp-avatar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; padding-right: 2px; }
+    .sp-avatar-card { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 9px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); text-align: left; min-width: 0; }
+    .sp-avatar-card.active { border-color: #60a5fa; background: rgba(96, 165, 250, 0.16); box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.45); }
+    .sp-avatar-thumb { width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: var(--risu-theme-darkbg); display: flex; align-items: center; justify-content: center; }
+    .sp-avatar-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+    .sp-avatar-label { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sp-avatar-group { font-size: 10px; color: var(--risu-theme-textcolor2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sp-skin-item { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); text-align: left; }
     .sp-skin-item.active { border-color: #60a5fa; background: rgba(96, 165, 250, 0.14); }
     .sp-skin-label { font-size: 13px; font-weight: 700; }

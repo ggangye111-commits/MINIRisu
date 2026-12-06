@@ -112,6 +112,10 @@ class MainActivity : TauriActivity() {
         bgHandler.post {
             if (inForeground || !keepAlive.hasActiveWork() || !::webView.isInitialized) return@post
             try {
+                // Keep Chromium's PageVisibility active while a reply/HypaV3/plugin hold is running,
+                // so Android WebView does not clamp timers (1/min) or freeze sandboxed plugin iframes
+                // (AssetMaid, MemoryNote, S2D.TTS) between pipeline steps.
+                webView.dispatchWindowVisibilityChanged(android.view.View.VISIBLE)
                 webView.onResume()
                 webView.resumeTimers()
             } catch (_: Exception) {}
@@ -125,6 +129,16 @@ class MainActivity : TauriActivity() {
     private fun stopBgTicker() {
         bgTickerRunning = false
         bgHandler.removeCallbacks(bgTickRunnable)
+    }
+
+    private fun restoreWebViewBackgroundVisibilityIfIdle() {
+        if (inForeground || keepAlive.hasActiveWork() || !::webView.isInitialized) return
+        bgHandler.post {
+            if (inForeground || keepAlive.hasActiveWork() || !::webView.isInitialized) return@post
+            try {
+                webView.dispatchWindowVisibilityChanged(android.view.View.GONE)
+            } catch (_: Exception) {}
+        }
     }
 
     override fun onResume() {
@@ -211,6 +225,7 @@ class MainActivity : TauriActivity() {
                 show()
             } else {
                 stopBgTicker()
+                restoreWebViewBackgroundVisibilityIfIdle()
                 KeepAliveService.stop(this@MainActivity)
             }
         }

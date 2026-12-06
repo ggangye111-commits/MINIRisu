@@ -24,6 +24,7 @@
     import AutoresizeArea from "../UI/GUI/TextAreaResizable.svelte"
     import ChatBody from './ChatBody.svelte'
     import PopupButton from "../UI/PopupButton.svelte";
+    import { sparkStore } from 'src/ts/spark/sparkSettings.svelte';
     import PartialEditController from './PartialEditController.svelte';
     import { getLLMCache, setLLMCache } from "../../ts/translator/translator"
     import { bubbleActionConfig, type BubbleActionPlacement } from "src/ts/gui/chatBubbleActions.svelte"
@@ -586,7 +587,7 @@
                 messageData={message}
                 chatIndex={idx}
                 {bodyRoot}
-                blockEditEnabled={DBState.db.enableBlockPartialEdit}
+                blockEditEnabled={DBState.db.enableBlockPartialEdit && !sparkStore.runtime.enabled}
                 dragEditEnabled={DBState.db.enableDragPartialEdit}
                 translatedView={translated}
                 getTranslationEditContext={getTranslationPartialEditContext}

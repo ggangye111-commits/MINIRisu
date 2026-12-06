@@ -53,6 +53,7 @@
         shouldShowDailyCutin,
         sparkStore,
     } from './ts/spark/sparkSettings.svelte';
+    import { resetScriptCache } from './ts/process/scripts';
     import { SPARK_SKINS, syncSparkStylesToDom } from './ts/spark/sparkSkins';
     import { getFileSrc } from './ts/globalApi.svelte';
     import { bigEditor, requestCloseBigEditor } from './ts/gui/bigEditor.svelte';
@@ -117,7 +118,7 @@
     let activeSparkConfig = $derived.by(() => {
         sparkStore.revision
         const cur = $selectedCharID >= 0 ? DBState.db.characters?.[$selectedCharID] : null
-        return resolveSparkConfigForBot(cur?.chaId, cur?.name)
+        return resolveSparkConfigForBot(cur?.chaId, String((cur as any)?.nickname || cur?.name || ''), cur?.name)
     })
 
     // Built-in Spark draws its own speaker head and photo card, so Risu's own icon + name row is hidden while it is on
@@ -130,6 +131,7 @@
 
     $effect(() => {
         const cfg = activeSparkConfig
+        resetScriptCache()
         void syncSparkStylesToDom({
             enabled: cfg.enabled,
             skinId: cfg.skinId,

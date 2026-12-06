@@ -164,7 +164,10 @@ export async function processScriptFull(
     let effectiveScripts = scripts
     if (mode === 'editdisplay' && !isDryRun) {
         if (sparkStore.runtime.enabled) {
-            const curChar = char as any
+            // ParseMarkdown often receives a `simpleCharacterArgument` (no chaId/name/chats);
+            // always fall back to the real active character so per-bot skin/parts/avatar apply reliably!
+            const rawChar = char as any
+            const curChar = (rawChar?.chaId ? rawChar : getCurrentCharacter()) as any
             const chat = curChar?.chats?.[curChar?.chatPage ?? 0]
             const roomKey = chat?.id ? `chat:${chat.id}` : (curChar?.chaId ? `char:${curChar.chaId}` : undefined)
             const activePersona =

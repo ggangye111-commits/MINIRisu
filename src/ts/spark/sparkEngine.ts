@@ -129,10 +129,6 @@ export function computeForeignDisplayClaims(text: string, scripts?: readonly cus
             const re = new RegExp(s.in, safeFlag)
             for (const m of text.matchAll(re)) {
                 if (!m[0] || m[0].includes('<') || m.index === undefined) continue
-                // Never let a preset dialogue regex hijack normal `이름: "대사"` lines from Spark!
-                // Only protect structured widget/messenger/status blocks (e.g. `[SMS|...]`, multi-line cards).
-                const chunk = m[0].trim()
-                if (!chunk.includes('\n') && CUE_LINE_RE.test(chunk) && !chunk.startsWith('[')) continue
                 claims.push([m.index, m.index + m[0].length])
             }
         } catch {

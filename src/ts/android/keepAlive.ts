@@ -112,7 +112,7 @@ function progressNotification(replies: ReplyProgress[]): { title: string; text: 
 // REPLY_HANDOFF_MS after the reply ends (the chat hold lingers that long so a `messageUpdated` listener can take over).
 
 /** How long the chat hold stays after a reply ends, so a plugin reacting to it can take over the keep-alive. */
-export const REPLY_HANDOFF_MS = 10_000
+export const REPLY_HANDOFF_MS = 25_000
 /** A plugin hold ends by itself after this long unless released or renewed (guards against a plugin that forgets). */
 export const PLUGIN_HOLD_DEFAULT_MS = 10 * 60_000
 export const PLUGIN_HOLD_MAX_MS = 30 * 60_000

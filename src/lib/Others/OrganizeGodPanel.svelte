@@ -984,17 +984,23 @@
                         {@const isOpen = expandedIndex === index}
                         {@const isSel = selectedIndices.has(index)}
                         <div class="og-card" class:selected={isSel}>
-                            <div class="og-card-row">
-                                {#if selectMode}
-                                    <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
-                                {/if}
-                                <button type="button" class="og-card-toggle" onclick={() => { expandedIndex = isOpen ? null : index }}>
-                                    {#if isOpen}<ChevronDownIcon size={15} />{:else}<ChevronRightIcon size={15} />{/if}
-                                    <span class="og-card-title">{item.comment || item.in || `정규식 #${index + 1}`}</span>
-                                </button>
-                                <span class="og-type-badge" class:disabled={item.type === 'disabled'}>{REGEX_TYPE_LABELS[item.type] ?? item.type}</span>
-                                <button type="button" class="og-mini-btn" aria-label="위로" onclick={() => handleMoveRegex(index, -1)}><ArrowUpIcon size={13} /></button>
-                                <button type="button" class="og-mini-btn" aria-label="아래로" onclick={() => handleMoveRegex(index, 1)}><ArrowDownIcon size={13} /></button>
+                            <div class="og-card-head">
+                                <div class="og-card-top">
+                                    {#if selectMode}
+                                        <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
+                                    {/if}
+                                    <button type="button" class="og-card-toggle" onclick={() => { expandedIndex = isOpen ? null : index }}>
+                                        {#if isOpen}<ChevronDownIcon size={15} class="shrink-0" />{:else}<ChevronRightIcon size={15} class="shrink-0" />{/if}
+                                        <span class="og-card-title">{item.comment || item.in || `정규식 #${index + 1}`}</span>
+                                    </button>
+                                </div>
+                                <div class="og-card-meta">
+                                    <span class="og-type-badge" class:disabled={item.type === 'disabled'}>{REGEX_TYPE_LABELS[item.type] ?? item.type}</span>
+                                    <div class="og-card-arrows">
+                                        <button type="button" class="og-mini-btn" aria-label="위로" onclick={() => handleMoveRegex(index, -1)}><ArrowUpIcon size={13} /></button>
+                                        <button type="button" class="og-mini-btn" aria-label="아래로" onclick={() => handleMoveRegex(index, 1)}><ArrowDownIcon size={13} /></button>
+                                    </div>
+                                </div>
                             </div>
                             {#if isOpen}
                                 <div class="og-editor">
@@ -1036,28 +1042,34 @@
                     {@const isOpen = expandedIndex === index}
                     {@const isSel = selectedIndices.has(index)}
                     <div class="og-card" class:selected={isSel}>
-                        <div class="og-card-row">
-                            {#if selectMode}
-                                <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
-                            {/if}
-                            <button type="button" class="og-card-toggle" onclick={() => { expandedIndex = isOpen ? null : index }}>
-                                {#if isOpen}<ChevronDownIcon size={15} />{:else}<ChevronRightIcon size={15} />{/if}
-                                <span class="og-card-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
-                            </button>
-                            {#if item.mode && item.mode !== 'normal'}
-                                <span class="og-type-badge">{item.mode}</span>
-                            {/if}
-                            <button
-                                type="button"
-                                class="og-active-pill"
-                                class:always={item.alwaysActive}
-                                onclick={() => { item.alwaysActive = !item.alwaysActive; markCurrentDirty() }}
-                            >
-                                {item.alwaysActive ? '항상' : '키워드'}
-                            </button>
-                            <button type="button" class="og-order" title="순서 위치 이동" onclick={() => handleJumpLorePosition(index)}>#{item.insertorder}</button>
-                            <button type="button" class="og-mini-btn" aria-label="위로" onclick={() => handleMoveLore(index, -1)}><ArrowUpIcon size={13} /></button>
-                            <button type="button" class="og-mini-btn" aria-label="아래로" onclick={() => handleMoveLore(index, 1)}><ArrowDownIcon size={13} /></button>
+                        <div class="og-card-head">
+                            <div class="og-card-top">
+                                {#if selectMode}
+                                    <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
+                                {/if}
+                                <button type="button" class="og-card-toggle" onclick={() => { expandedIndex = isOpen ? null : index }}>
+                                    {#if isOpen}<ChevronDownIcon size={15} class="shrink-0" />{:else}<ChevronRightIcon size={15} class="shrink-0" />{/if}
+                                    <span class="og-card-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
+                                </button>
+                            </div>
+                            <div class="og-card-meta">
+                                {#if item.mode && item.mode !== 'normal'}
+                                    <span class="og-type-badge">{item.mode}</span>
+                                {/if}
+                                <button
+                                    type="button"
+                                    class="og-active-pill"
+                                    class:always={item.alwaysActive}
+                                    onclick={() => { item.alwaysActive = !item.alwaysActive; markCurrentDirty() }}
+                                >
+                                    {item.alwaysActive ? '항상' : '키워드'}
+                                </button>
+                                <button type="button" class="og-order" title="순서 위치 이동" onclick={() => handleJumpLorePosition(index)}>#{item.insertorder}</button>
+                                <div class="og-card-arrows">
+                                    <button type="button" class="og-mini-btn" aria-label="위로" onclick={() => handleMoveLore(index, -1)}><ArrowUpIcon size={13} /></button>
+                                    <button type="button" class="og-mini-btn" aria-label="아래로" onclick={() => handleMoveLore(index, 1)}><ArrowDownIcon size={13} /></button>
+                                </div>
+                            </div>
                         </div>
                         {#if isOpen}
                             <!-- O2: Complete Risu LoreBookData fields + instant dirty tracking -->
@@ -1355,11 +1367,15 @@
     .og-empty { padding: 28px 12px; text-align: center; font-size: 13px; color: var(--risu-theme-textcolor2); }
     .og-card { border-radius: 9px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); overflow: hidden; }
     .og-card.selected { border-color: #60a5fa; }
+    .og-card-head { display: flex; flex-direction: column; gap: 4px; padding: 8px 9px 6px; }
+    .og-card-top { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+    .og-card-meta { display: flex; align-items: center; gap: 6px; padding-left: 20px; }
+    .og-card-arrows { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
     .og-card-row { display: flex; align-items: center; gap: 6px; padding: 8px 9px; }
     .og-check { width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--risu-theme-darkborderc); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
     .og-check.checked { background: #3b82f6; border-color: #3b82f6; color: #fff; }
-    .og-card-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; text-align: left; }
-    .og-card-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .og-card-toggle { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 5px; text-align: left; }
+    .og-card-title { font-size: 13px; font-weight: 600; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .og-active-pill { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--risu-theme-darkborderc); color: var(--risu-theme-textcolor2); flex-shrink: 0; }
     .og-active-pill.always { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
     .og-type-badge { font-size: 10px; padding: 2px 6px; border-radius: 6px; background: rgba(96, 165, 250, 0.15); color: #93c5fd; flex-shrink: 0; }

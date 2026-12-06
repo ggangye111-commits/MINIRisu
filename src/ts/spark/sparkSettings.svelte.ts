@@ -442,15 +442,19 @@ export function saveSparkAvatarCards(): void {
 // ------------------------------------------------------------------ Resolution Helpers
 
 /** Pure read-only resolver — safe to call inside Svelte `$derived`. */
-export function resolveSparkConfigForBot(chaId?: string, charName?: string): ResolvedSparkBotConfig {
+export function resolveSparkConfigForBot(chaId?: string, charName?: string, altName?: string): ResolvedSparkBotConfig {
     const skinId =
         (chaId && sparkStore.skins.charById[chaId]) ||
         (charName && sparkStore.skins.characters[charName]) ||
+        (altName && sparkStore.skins.characters[altName]) ||
         sparkStore.runtime.defaultSkinId ||
         'star'
 
     const globalParts = sparkStore.skins.parts.global ?? {}
-    const nameParts = (charName && sparkStore.skins.parts.characters[charName]) || {}
+    const nameParts =
+        (charName && sparkStore.skins.parts.characters[charName]) ||
+        (altName && sparkStore.skins.parts.characters[altName]) ||
+        {}
     const idParts = (chaId && sparkStore.skins.parts.charById[chaId]) || {}
 
     const parts = {} as Record<SparkPartId, boolean>
