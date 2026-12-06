@@ -14,7 +14,7 @@ import { pluginV2 } from "../plugins/plugins.svelte";
 import { runTrigger } from "./triggers";
 import { decorateSparkDisplay } from "../spark/sparkEngine";
 import { SPARK_MODULE_REGEXES } from "../spark/sparkModuleAssets";
-import { sparkStore, ensureSparkLoaded } from "../spark/sparkSettings.svelte";
+import { sparkStore } from "../spark/sparkSettings.svelte";
 
 const dreg = /{{data}}/g
 const randomness = /\|\|\|/g
@@ -163,7 +163,6 @@ export async function processScriptFull(
     const scripts = options?.customScriptsOverride ?? (db.presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
     let effectiveScripts = scripts
     if (mode === 'editdisplay' && !isDryRun) {
-        ensureSparkLoaded()
         if (sparkStore.runtime.enabled) {
             const curChar = char as any
             const chat = curChar?.chats?.[curChar?.chatPage ?? 0]
@@ -179,7 +178,9 @@ export async function processScriptFull(
                 chatID,
                 foreignEditDisplayScripts: scripts,
             })
-            effectiveScripts = SPARK_MODULE_REGEXES.concat(scripts)
+            // Run other module editdisplay scripts (e.g. Ipari status card) FIRST so Spark's
+            // outer <section class="ssp-message"> layout wraps them cleanly inside the response box.
+            effectiveScripts = scripts.concat(SPARK_MODULE_REGEXES)
         }
     }
 
