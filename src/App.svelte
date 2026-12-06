@@ -11,7 +11,7 @@
     import Settings from './lib/Setting/Settings.svelte';
     import { showRealmInfoStore, importCharacterProcess } from './ts/characterCards';
     import { importPreset, getDatabase, setDatabase } from './ts/storage/database.svelte';
-    import { readModule } from './ts/process/modules';
+    import { readModule, moduleUpdate } from './ts/process/modules';
     import { alertNormal, dismissAlert } from './ts/alert';
     import BackLayer from './lib/UI/BackLayer.svelte';
     import LoadingDiagnostics from './lib/Others/LoadingDiagnostics.svelte';
@@ -121,6 +121,8 @@
 
     $effect(() => {
         const cfg = activeSparkConfig
+        // Sync Risu's HideIconStore whenever built-in Spark is toggled so default left icon & floating name hide cleanly
+        moduleUpdate()
         void syncSparkStylesToDom({
             enabled: cfg.enabled,
             skinId: cfg.skinId,
@@ -130,7 +132,7 @@
 
     $effect(() => {
         const idx = $selectedCharID
-        if (idx < 0 || !activeSparkConfig.enabled) return
+        if (idx < 0 || !activeSparkConfig.enabled || $sideBarStore || $settingsOpen) return
         const char = DBState.db.characters?.[idx]
         if (!char?.chaId) return
         if (!shouldShowDailyCutin(char.chaId, char.name)) return

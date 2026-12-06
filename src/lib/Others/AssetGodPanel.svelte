@@ -4,6 +4,7 @@
     //  1) Bot edit screen -> Assets tab (CharConfig.svelte)
     //  2) Module edit screen -> Assets tab (ModuleMenu.svelte)
     //  3) Fullscreen tool from Settings -> MINIRisu -> Tools (minirisuPanels.assetGod)
+    import { untrack } from "svelte";
     import {
         CheckSquareIcon,
         ClipboardCopyIcon,
@@ -194,7 +195,8 @@
     const loadingPreviews = new Set<string>()
 
     function revokePreviewCache() {
-        for (const url of Object.values(previewUrls)) {
+        const urls = untrack(() => Object.values(previewUrls))
+        for (const url of urls) {
             if (url.startsWith('blob:')) {
                 try { URL.revokeObjectURL(url) } catch {}
             }
@@ -205,16 +207,18 @@
 
     $effect(() => {
         const key = scopeKey
-        const owner = targetOwner
-        const entries = rawAssets
-        revokePreviewCache()
-        undoStack.clear()
-        refreshUndoBadge()
-        folderState = loadAssetFoldersFromOwner(owner, entries, key)
-        activeFolder = '__all__'
-        selectedIndices = new Set()
-        selectMode = false
-        visibleLimit = 60
+        untrack(() => {
+            const owner = targetOwner
+            const entries = rawAssets
+            revokePreviewCache()
+            undoStack.clear()
+            refreshUndoBadge()
+            folderState = loadAssetFoldersFromOwner(owner, entries, key)
+            activeFolder = '__all__'
+            selectedIndices = new Set()
+            selectMode = false
+            visibleLimit = 60
+        })
         return () => {
             revokePreviewCache()
         }
@@ -1040,7 +1044,7 @@
             </div>
             {#if activeMode === 'bot'}
                 <select class="ag-select" bind:value={pickedCharIdx}>
-                    {#each DBState.db.characters as c, idx (c.chaId ?? idx)}
+                    {#each DBState.db.characters as c, idx ((c.chaId || 'c') + ':' + idx)}
                         {#if c.type === 'character'}
                             <option value={idx}>{c.name} ({c.additionalAssets?.length ?? 0})</option>
                         {/if}
@@ -1048,7 +1052,7 @@
                 </select>
             {:else}
                 <select class="ag-select" bind:value={pickedModuleId}>
-                    {#each DBState.db.modules as m (m.id)}
+                    {#each DBState.db.modules as m, mIdx ((m.id || 'm') + ':' + mIdx)}
                         <option value={m.id}>{m.name} ({m.assets?.length ?? 0})</option>
                     {/each}
                 </select>
@@ -1128,7 +1132,7 @@
             <button type="button" class="ag-folder-pill" class:active={activeFolder === '__unfiled__'} onclick={() => { activeFolder = '__unfiled__' }}>
                 미분류
             </button>
-            {#each folderState.folders as f (f)}
+            {#each folderState.folders as f, fIdx (f + ':' + fIdx)}
                 <button type="button" class="ag-folder-pill" class:active={activeFolder === f} onclick={() => { activeFolder = f }}>
                     <FolderIcon size={12} /> {f}
                 </button>
@@ -1512,7 +1516,7 @@
                 {/if}
 
                 <div class="ag-folder-list">
-                    {#each folderState.folders as f (f)}
+                    {#each folderState.folders as f, fIdx (f + ':' + fIdx)}
                         <div class="ag-folder-item">
                             {#if renamingFolder === f}
                                 <input class="ag-input" type="text" bind:value={renameFolderInput} onkeydown={(e) => { if (e.key === 'Enter') handleConfirmRenameFolder() }} />

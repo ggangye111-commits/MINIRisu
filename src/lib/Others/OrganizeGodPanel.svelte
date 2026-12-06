@@ -9,6 +9,7 @@
     // - O5: Real `processScriptFull` step-hook trace tester (dryRun) + pick real message from active chat
     // - O6: Visible-list-aware ↑/↓ movement + jump-to-position
     // - O7: Folder-preserving copy/paste/import with fresh folder keys
+    import { untrack } from "svelte";
     import {
         AlertTriangleIcon,
         ArrowDownIcon,
@@ -130,7 +131,7 @@
         if (!c || c.type !== 'character') return
         const chatIdx = c.chatPage ?? 0
         const key = `${c.chaId}:${chatIdx}`
-        if (hydratedChatKey === key) return
+        if (untrack(() => hydratedChatKey) === key) return
         hydratingChat = true
         void hydrateChat(c.chats?.[chatIdx])
             .catch(() => {})
@@ -743,7 +744,7 @@
         <div class="og-target-row">
             {#if activeMode === 'moduleLore' || activeMode === 'moduleRegex'}
                 <select class="og-select" bind:value={pickedModuleId}>
-                    {#each DBState.db.modules as m (m.id)}
+                    {#each DBState.db.modules as m, mIdx ((m.id || 'm') + ':' + mIdx)}
                         <option value={m.id}>
                             {enabledModuleIds.has(m.id) ? '● ' : '○ '}{m.name} ({activeMode === 'moduleRegex' ? (m.regex?.length ?? 0) : (m.lorebook?.length ?? 0)})
                         </option>
@@ -751,7 +752,7 @@
                 </select>
             {:else}
                 <select class="og-select" bind:value={pickedCharIdx}>
-                    {#each DBState.db.characters as c, idx (c.chaId ?? idx)}
+                    {#each DBState.db.characters as c, idx ((c.chaId || 'c') + ':' + idx)}
                         {#if c.type === 'character'}
                             <option value={idx}>{c.name}</option>
                         {/if}
@@ -764,7 +765,7 @@
     {#if activeMode === 'chatManager'}
         <div class="og-list">
             {#if targetChar}
-                {#each targetChar.chats as chat, cIdx (chat.id ?? cIdx)}
+                {#each targetChar.chats as chat, cIdx ((chat.id || 'chat') + ':' + cIdx)}
                     <div class="og-card p-2.5 flex flex-col gap-2">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2 min-w-0">
@@ -791,7 +792,7 @@
                                 onchange={(e) => handleBindPersonaToChat(cIdx, e.currentTarget.value)}
                             >
                                 <option value="">(기본 페르소나 따르기)</option>
-                                {#each DBState.db.personas ?? [] as p (p.id)}
+                                {#each DBState.db.personas ?? [] as p, pIdx ((p.id || p.name || 'p') + ':' + pIdx)}
                                     <option value={p.id}>{p.name}</option>
                                 {/each}
                             </select>
@@ -927,7 +928,7 @@
                     <button type="button" class="og-pill" class:active={activeFolderKey === '__unfiled__'} onclick={() => { activeFolderKey = '__unfiled__' }}>
                         미분류
                     </button>
-                    {#each loreFolders as f (f.key)}
+                    {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
                         <button type="button" class="og-pill" class:active={activeFolderKey === f.key} onclick={() => { activeFolderKey = f.key }}>
                             <FolderIcon size={12} /> {f.name}
                         </button>
@@ -1129,7 +1130,7 @@
                                             markCurrentDirty()
                                         }}>
                                             <option value="">미분류</option>
-                                            {#each loreFolders as f (f.key)}
+                                            {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
                                                 <option value={f.key}>{f.name}</option>
                                             {/each}
                                         </select>
@@ -1175,7 +1176,7 @@
                     <button type="button" class="og-icon-btn" onclick={() => { showFolderManageSheet = false }}><XIcon size={18} /></button>
                 </div>
                 <div class="og-import-list">
-                    {#each loreFolders as f (f.key)}
+                    {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
                         <div class="flex items-center gap-1.5 p-2 rounded-lg border border-darkborderc bg-darkbg">
                             <FolderIcon size={14} class="shrink-0" />
                             <span class="flex-1 text-xs truncate">{f.name}</span>
@@ -1204,14 +1205,14 @@
                 </div>
                 <div class="og-import-list">
                     <div class="og-import-label">모듈</div>
-                    {#each DBState.db.modules ?? [] as m (m.id)}
+                    {#each DBState.db.modules ?? [] as m, mIdx ((m.id || 'm') + ':' + mIdx)}
                         <button type="button" class="og-import-item" onclick={() => handleImportFromOther('module', m.id)}>
                             <span>{m.name}</span>
                             <span class="text-xs opacity-70">{isRegexMode ? (m.regex?.length ?? 0) : (m.lorebook?.length ?? 0)}개</span>
                         </button>
                     {/each}
                     <div class="og-import-label">캐릭터</div>
-                    {#each DBState.db.characters ?? [] as c, ci (c.chaId ?? ci)}
+                    {#each DBState.db.characters ?? [] as c, ci ((c.chaId || 'c') + ':' + ci)}
                         {#if c.type === 'character'}
                             <button type="button" class="og-import-item" onclick={() => handleImportFromOther('char', ci)}>
                                 <span>{c.name}</span>
@@ -1303,7 +1304,7 @@
                     <div class="og-empty">켜진 모듈들 사이에 겹치는 로어 키나 중복 정규식이 없어요!</div>
                 {:else}
                     <div class="og-import-list">
-                        {#each moduleConflicts.slice(0, 40) as c (c.kind + ':' + c.signature)}
+                        {#each moduleConflicts.slice(0, 40) as c, cIdx (c.kind + ':' + c.signature + ':' + cIdx)}
                             <div class="p-2.5 rounded-lg border border-darkborderc bg-darkbg text-xs flex flex-col gap-1">
                                 <div class="font-bold">
                                     {c.kind === 'loreKeyOverlap' ? '로어 키워드 겹침' : '동일 정규식 패턴'}: {c.signature}

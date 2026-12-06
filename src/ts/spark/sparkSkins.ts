@@ -90,6 +90,48 @@ export async function loadSparkSkinCss(skinId: string): Promise<string> {
 }
 
 const SPARK_WORLD_EXTRA_CSS = risuClassSelectors(`
+/* Original Spark BASE_STYLE_RULES: prevent RisuAI's <mark risu-mark="quote1/2"> from overriding dialogue box text color! */
+.spark-edit-cue-dialogue mark[risu-mark="quote1"],
+.spark-edit-cue-dialogue mark[risu-mark="quote2"],
+[x-risu-cue-dialogue="1"] mark[risu-mark="quote1"],
+[x-risu-cue-dialogue="1"] mark[risu-mark="quote2"]{
+    color:inherit!important;-webkit-text-fill-color:currentColor!important;
+    background:transparent!important;background-color:transparent!important;
+    border:0!important;padding:0!important;margin:0!important;
+    display:inline!important;box-shadow:none!important;text-shadow:inherit!important;
+}
+.spark-quote-shell{display:inline}
+.spark-quote-shell::before,.spark-quote-shell::after{
+    color:var(--spark-quote-color,currentColor)!important;
+    -webkit-text-fill-color:var(--spark-quote-color,currentColor)!important;
+    font-weight:700;font-size:1.06em;font-style:normal;
+    opacity:var(--spark-quote-opacity,.9);
+}
+.spark-quote-nested{
+    color:var(--spark-nested-color,currentColor)!important;
+    -webkit-text-fill-color:var(--spark-nested-color,currentColor)!important;
+    background-color:var(--spark-nested-background,transparent)!important;
+    padding:.04em .18em;border-radius:.2em;font-style:normal;
+}
+
+/* Mobile horizontal overflow guard (from original Spark r070) */
+@media (max-width:768px){
+    .default-chat-screen{
+        overflow-x:hidden!important;
+        overflow-x:clip!important;
+        overscroll-behavior-x:none!important;
+    }
+}
+
+/* GigaTrans original-text toggle (from original Spark r070) */
+.spark-gt-original{display:inline;cursor:pointer}
+.spark-gt-check{display:none}
+.spark-gt-toggle{font-size:.55em;line-height:1;opacity:.45;color:var(--spark-quote-color,var(--spark-accent,currentColor));padding:10px;margin:-10px;vertical-align:baseline}
+.spark-gt-check:checked~.spark-gt-toggle{opacity:.8}
+.spark-gt-original-text{display:none;margin:.35em 0 .2em .15em;padding:.15em 0 .15em .65em;border-left:1px solid var(--spark-quote-color,var(--spark-accent,currentColor));font-size:.86em;line-height:1.5;color:var(--spark-quote-color,currentColor);opacity:.78;white-space:pre-wrap}
+.spark-gt-check:checked~.spark-gt-original-text{display:block}
+.ssp-message:not(.ssp-message-current) .spark-gt-original{display:none}
+
 /* TTS Dot (S2D.TTS compatible) */
 .spark-tts{display:none;flex:0 0 auto;width:1.3em;height:1.3em;margin:-.35em -.4em -.35em -.15em;border-radius:50%;background:radial-gradient(circle,var(--spark-accent,#b8cff2) 0 .17em,transparent .2em) center/100% 100% no-repeat;opacity:.45;vertical-align:middle;cursor:pointer;transition:opacity .25s ease}
 .spark-tts[x-risu-tts-state="loading"]{animation:spark-tts-wait 1.1s ease-in-out infinite}

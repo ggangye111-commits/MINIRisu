@@ -8,6 +8,7 @@ import { convertExternalLorebook } from "./lorebook.svelte"
 import { compressImage } from '../media'
 import { decodeRPack, encodeRPack } from "../rpack/rpack_js"
 import { DBState, HideIconStore, moduleBackgroundEmbedding, ReloadGUIPointer } from "../stores.svelte"
+import { sparkStore } from "../spark/sparkSettings.svelte"
 import {get} from "svelte/store"
 import { convertCharacterToModule, convertModuleToCharacter } from "../interchangeability"
 import { exportCharacterCard, importCharacterProcess } from "../characterCards"
@@ -582,7 +583,7 @@ export function moduleUpdate(){
     if(backgroundEmbedding){
         moduleBackgroundEmbedding.set(backgroundEmbedding)
     }
-    HideIconStore.set(getCurrentCharacter()?.hideChatIcon || moduleHideIcon)
+    HideIconStore.set(Boolean(getCurrentCharacter()?.hideChatIcon || moduleHideIcon || sparkStore.runtime.enabled))
 
     if(lastModuleIds !== ids){
         ReloadGUIPointer.set(get(ReloadGUIPointer) + 1)

@@ -4,6 +4,16 @@ vi.mock('../stores.svelte', () => ({
     DBState: { db: {} as any },
 }))
 
+vi.mock('../process/coldstorage.svelte', () => ({
+    pluginStorage: {
+        getItem: async (key: string) => (DBState.db?.pluginCustomStorage?.[key] ?? null),
+        setItem: async (key: string, val: unknown) => {
+            if (!DBState.db.pluginCustomStorage) DBState.db.pluginCustomStorage = {}
+            DBState.db.pluginCustomStorage[key] = val
+        },
+    },
+}))
+
 import { DBState } from '../stores.svelte'
 import {
     applyVerifiedRawPatch,
@@ -25,7 +35,7 @@ import {
 import type { customscript } from '../storage/database.svelte'
 
 describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         DBState.db = {
             pluginCustomStorage: {
                 minirisu_spark_runtime_v1: JSON.stringify({
@@ -67,7 +77,7 @@ describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
             ],
             enabledModules: ['m-layout', 'm-photo'],
         } as any
-        reloadSparkFromPluginStorage()
+        await reloadSparkFromPluginStorage()
     })
 
     it('S3/X1: reads original pluginCustomStorage keys directly and emits 3-way color off classes', () => {

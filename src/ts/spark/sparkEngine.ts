@@ -129,6 +129,10 @@ export function computeForeignDisplayClaims(text: string, scripts?: readonly cus
             const re = new RegExp(s.in, safeFlag)
             for (const m of text.matchAll(re)) {
                 if (!m[0] || m[0].includes('<') || m.index === undefined) continue
+                // Never let a preset dialogue regex hijack normal `이름: "대사"` lines from Spark!
+                // Only protect structured widget/messenger/status blocks (e.g. `[SMS|...]`, multi-line cards).
+                const chunk = m[0].trim()
+                if (!chunk.includes('\n') && CUE_LINE_RE.test(chunk) && !chunk.startsWith('[')) continue
                 claims.push([m.index, m.index + m[0].length])
             }
         } catch {
@@ -161,6 +165,21 @@ function hexToRgba(hex: string, alpha: number): string {
     const g = parseInt(clean.slice(2, 4), 16) || 207
     const b = parseInt(clean.slice(4, 6), 16) || 242
     return `rgba(${r},${g},${b},${alpha})`
+}
+
+function stripOuterSpokenQuotes(text: string): string {
+    const t = text.trim()
+    const pairs: Array<[string, string]> = [
+        ['"', '"'],
+        ['“', '”'],
+        ['「', '」'],
+    ]
+    for (const [open, close] of pairs) {
+        if (t.startsWith(open) && t.endsWith(close) && t.length >= 3) {
+            return t.slice(open.length, -close.length).trim()
+        }
+    }
+    return t
 }
 
 function isThoughtText(text: string): boolean {
@@ -335,12 +354,16 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             const isUser = !isChar && isUserSpeakerName(speaker, ctx.userName)
             const roleClass = isChar ? ' spark-speaker-char' : (isUser ? ' spark-speaker-user' : '')
             const thought = isThoughtText(body)
-            const bodyClass = thought ? 'spark-edit-thought' : 'spark-edit-cue-dialogue'
+            const cueKind = thought ? 'thought' : 'spoken'
+            const bodyClass = thought
+                ? 'spark-edit-cue spark-edit-cue-dialogue spark-edit-thought'
+                : 'spark-edit-cue spark-edit-cue-dialogue spark-edit-spoken'
+            const displayBody = thought ? body : stripOuterSpokenQuotes(body)
             const tts = !thought ? makeTtsDotHtml(speaker, body, cfg.ttsDots) : ''
             const bIdx = blockIndex++
             outLines.push(
-                `<span class="spark-edit-cue-label${roleClass}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg}"><span class="spark-cue-spark"></span>${speaker}</span>` +
-                `<span class="${bodyClass}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg}">${body}${tts}</span>`
+                `<span class="spark-edit-cue-label${roleClass}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg}"><span class="spark-cue-spark" x-risu-cue-spark="${cueKind}"></span><span x-risu-cue-name="1">${speaker}</span>${tts}</span>` +
+                `<span class="${bodyClass}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg}">${displayBody}</span>`
             )
             continue
         }
@@ -348,9 +371,11 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
         // 8. Orphan dialogue / thought line
         if (isOrphanDialogueLine(trimmed)) {
             const thought = isThoughtText(trimmed)
+            const cueKind = thought ? 'thought' : 'spoken'
+            const displayBody = thought ? trimmed : stripOuterSpokenQuotes(trimmed)
             const bIdx = blockIndex++
             outLines.push(
-                `<span class="spark-edit-orphan ${thought ? 'spark-edit-thought' : 'spark-edit-cue-dialogue'}" data-spark-block="${bIdx}">${trimmed}</span>`
+                `<span class="spark-edit-cue spark-edit-cue-dialogue spark-edit-orphan ${thought ? 'spark-edit-thought' : 'spark-edit-spoken'}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}">${displayBody}</span>`
             )
             continue
         }

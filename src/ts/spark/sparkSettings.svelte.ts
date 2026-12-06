@@ -8,10 +8,12 @@
 //   and MINIRisu world chrome parts (topBar / inputBar / inlayFrame / tipBox / botSettings / dailyCutin / touchEffects).
 
 import { DBState } from '../stores.svelte'
+import { pluginStorage } from '../process/coldstorage.svelte'
 
 export const SPARK_KEY_SKINS = 'public_soft_spark_skins_v1'
 export const SPARK_KEY_PALETTE = 'public_soft_spark_palette_settings_v1'
 export const SPARK_KEY_AUTO_COLORS = 'public_soft_spark_auto_colors_v2'
+export const SPARK_KEY_LEGACY_AUTO = 'public_soft_spark_auto_assignments_v1'
 export const SPARK_KEY_ROOM_SPEAKERS = 'public_soft_spark_room_speakers_v1'
 export const SPARK_KEY_AVATAR_CARDS = 'public_soft_spark_avatar_cards_v1'
 export const SPARK_KEY_RUNTIME = 'minirisu_spark_runtime_v1'
@@ -177,25 +179,9 @@ export function colorDifference(hexA: string, hexB: string): number {
 
 // ------------------------------------------------------------------ Direct pluginCustomStorage I/O (S3, X1)
 
-function readCustomStorage(): Record<string, any> | null {
-    const store = DBState.db?.pluginCustomStorage
-    return store && typeof store === 'object' ? store : null
-}
-
-function getWritableCustomStorage(): Record<string, any> | null {
-    if (!DBState.db) return null
-    if (!DBState.db.pluginCustomStorage || typeof DBState.db.pluginCustomStorage !== 'object') {
-        DBState.db.pluginCustomStorage = {}
-    }
-    return DBState.db.pluginCustomStorage
-}
-
-function readStorageJson<T>(key: string): T | null {
+function parseMaybeJson<T>(raw: unknown): T | null {
+    if (raw === null || raw === undefined || raw === '') return null
     try {
-        const store = readCustomStorage()
-        if (!store) return null
-        const raw = store[key]
-        if (!raw) return null
         if (typeof raw === 'string') return JSON.parse(raw) as T
         if (typeof raw === 'object') return raw as T
         return null
@@ -204,11 +190,35 @@ function readStorageJson<T>(key: string): T | null {
     }
 }
 
+function readInlineFallback<T>(key: string): T | null {
+    const store = DBState.db?.pluginCustomStorage
+    if (!store || typeof store !== 'object') return null
+    return parseMaybeJson<T>(store[key])
+}
+
+async function readStorageJsonAsync<T>(key: string): Promise<T | null> {
+    try {
+        const raw = await pluginStorage.getItem(key)
+        const parsed = parseMaybeJson<T>(raw)
+        if (parsed !== null) return parsed
+    } catch {
+        // Fallback to inline pluginCustomStorage (e.g. unit tests or pre-migration DB)
+    }
+    return readInlineFallback<T>(key)
+}
+
 function writeStorageJson(key: string, value: unknown): void {
     try {
-        const store = getWritableCustomStorage()
-        if (!store) return
-        store[key] = JSON.stringify(value)
+        const serialized = JSON.stringify(value)
+        void pluginStorage.setItem(key, serialized).catch(() => {
+            // Fallback for headless test environments where cold storage backend is mocked/absent
+            if (DBState.db) {
+                if (!DBState.db.pluginCustomStorage || typeof DBState.db.pluginCustomStorage !== 'object') {
+                    DBState.db.pluginCustomStorage = {}
+                }
+                DBState.db.pluginCustomStorage[key] = serialized
+            }
+        })
     } catch {
         // Ignore serialization failure
     }
@@ -338,17 +348,28 @@ export const sparkStore = $state({
 })
 
 let hydratedOnce = false
+let hydratingPromise: Promise<{ botSkinsCount: number; paletteGroupsCount: number; avatarCardsCount: number }> | null = null
 
 /**
- * Reloads all 6 original Spark storage keys directly from `DBState.db.pluginCustomStorage`.
+ * Reloads all 6 original Spark storage keys directly from MINIRisu's cold-storage-backed
+ * `pluginStorage` (the exact store used by `Risuai.pluginStorage` in `스파크 개인판.js`).
  * MUST only be called from `$effect` or explicit user actions (never from `$derived`).
  */
-export function reloadSparkFromPluginStorage(): {
+export async function reloadSparkFromPluginStorage(): Promise<{
     botSkinsCount: number
     paletteGroupsCount: number
     avatarCardsCount: number
-} {
-    const runtimeRaw = readStorageJson<Partial<SparkRuntimeData>>(SPARK_KEY_RUNTIME)
+}> {
+    const [runtimeRaw, skinsRaw, paletteRaw, autoRaw, legacyAutoRaw, roomsRaw, avatarRaw] = await Promise.all([
+        readStorageJsonAsync<Partial<SparkRuntimeData>>(SPARK_KEY_RUNTIME),
+        readStorageJsonAsync<unknown>(SPARK_KEY_SKINS),
+        readStorageJsonAsync<unknown>(SPARK_KEY_PALETTE),
+        readStorageJsonAsync<Record<string, string>>(SPARK_KEY_AUTO_COLORS),
+        readStorageJsonAsync<Record<string, string>>(SPARK_KEY_LEGACY_AUTO),
+        readStorageJsonAsync<Record<string, { seen: number; names: string[] }>>(SPARK_KEY_ROOM_SPEAKERS),
+        readStorageJsonAsync<unknown>(SPARK_KEY_AVATAR_CARDS),
+    ])
+
     if (runtimeRaw && typeof runtimeRaw === 'object') {
         sparkStore.runtime = {
             enabled: Boolean(runtimeRaw.enabled),
@@ -358,13 +379,14 @@ export function reloadSparkFromPluginStorage(): {
                 : {},
         }
     }
-    sparkStore.skins = sanitizeSkinsData(readStorageJson(SPARK_KEY_SKINS))
-    sparkStore.palette = sanitizePaletteData(readStorageJson(SPARK_KEY_PALETTE))
-    const rawAuto = readStorageJson<Record<string, string>>(SPARK_KEY_AUTO_COLORS)
-    autoColorsCache = rawAuto && typeof rawAuto === 'object' ? { ...rawAuto } : {}
-    const rawRooms = readStorageJson<Record<string, { seen: number; names: string[] }>>(SPARK_KEY_ROOM_SPEAKERS)
-    roomSpeakersCache = rawRooms && typeof rawRooms === 'object' ? { ...rawRooms } : {}
-    sparkStore.avatarCards = sanitizeAvatarCardsData(readStorageJson(SPARK_KEY_AVATAR_CARDS))
+    sparkStore.skins = sanitizeSkinsData(skinsRaw)
+    sparkStore.palette = sanitizePaletteData(paletteRaw)
+    const mergedAuto = autoRaw && typeof autoRaw === 'object'
+        ? autoRaw
+        : (legacyAutoRaw && typeof legacyAutoRaw === 'object' ? legacyAutoRaw : null)
+    autoColorsCache = mergedAuto ? { ...mergedAuto } : {}
+    roomSpeakersCache = roomsRaw && typeof roomsRaw === 'object' ? { ...roomsRaw } : {}
+    sparkStore.avatarCards = sanitizeAvatarCardsData(avatarRaw)
     sparkStore.revision++
     hydratedOnce = true
 
@@ -378,10 +400,15 @@ export function reloadSparkFromPluginStorage(): {
     return { botSkinsCount, paletteGroupsCount, avatarCardsCount }
 }
 
-export function ensureSparkLoaded(): void {
-    if (!hydratedOnce && DBState.db?.pluginCustomStorage) {
-        reloadSparkFromPluginStorage()
+export function ensureSparkLoaded(): Promise<void> {
+    if (hydratedOnce) return Promise.resolve()
+    if (!DBState.db) return Promise.resolve()
+    if (!hydratingPromise) {
+        hydratingPromise = reloadSparkFromPluginStorage().finally(() => {
+            hydratingPromise = null
+        })
     }
+    return hydratingPromise.then(() => {})
 }
 
 export function saveSparkRuntime(): void {
@@ -430,11 +457,12 @@ export function resolveSparkConfigForBot(chaId?: string, charName?: string): Res
     const offClasses: string[] = []
 
     for (const def of SPARK_PARTS_CATALOG) {
+        const defaultOn = def.id === 'dailyCutin' ? false : true
         const val =
             idParts[def.id] ??
             nameParts[def.id] ??
             globalParts[def.id] ??
-            true
+            defaultOn
         parts[def.id] = Boolean(val)
         if (!parts[def.id] && def.cssOffClass) {
             offClasses.push(def.cssOffClass)

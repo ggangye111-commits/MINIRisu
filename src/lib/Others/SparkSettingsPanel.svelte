@@ -26,6 +26,7 @@
     import {
         detectLegacySparkConflicts,
         disableConfirmedLegacySpark,
+        ensureSparkLoaded,
         reloadSparkFromPluginStorage,
         resetBotOverrides,
         resolveSparkConfigForBot,
@@ -120,8 +121,12 @@
         showToast('이 봇의 개별 테마·파츠 설정을 전체 기본값으로 되돌렸어요')
     }
 
-    function handleReloadPluginStorage() {
-        const stats = reloadSparkFromPluginStorage()
+    $effect(() => {
+        void ensureSparkLoaded()
+    })
+
+    async function handleReloadPluginStorage() {
+        const stats = await reloadSparkFromPluginStorage()
         bumpChatRender()
         showToast(`기존 스파크 설정 불러옴 · 봇 테마 ${stats.botSkinsCount}개 · 화자 그룹 ${stats.paletteGroupsCount}개 · 사진 카드 ${stats.avatarCardsCount}개`)
     }
@@ -191,12 +196,18 @@
         const list: Array<{ ref: string; label: string; group: string }> = [
             { ref: 'main', label: avatarRoleTarget === 'char' ? '캐릭터 기본 사진' : '페르소나 기본 사진', group: '기본' },
         ]
+        const seen = new Set<string>(['main'])
+        const pushUnique = (ref: string, label: string, group: string) => {
+            if (seen.has(ref)) return
+            seen.add(ref)
+            list.push({ ref, label, group })
+        }
         if (currentChar) {
             for (const a of (currentChar as any).additionalAssets ?? []) {
-                if (a?.[0]) list.push({ ref: `asset:${a[0]}`, label: a[0], group: '봇 에셋' })
+                if (a?.[0]) pushUnique(`asset:${a[0]}`, a[0], '봇 에셋')
             }
             for (const e of (currentChar as any).emotionImages ?? []) {
-                if (e?.[0]) list.push({ ref: `emotion:${e[0]}`, label: e[0], group: '감정 이미지' })
+                if (e?.[0]) pushUnique(`emotion:${e[0]}`, e[0], '감정 이미지')
             }
         }
         const enabledModIds = new Set<string>(DBState.db.enabledModules ?? [])
@@ -205,11 +216,7 @@
             const ns = m.namespace || 'hokhok'
             for (const a of m.assets) {
                 if (a?.[0]) {
-                    list.push({
-                        ref: `modasset:${ns}:${a[0]}`,
-                        label: `${a[0]}`,
-                        group: `모듈 · ${m.name}`,
-                    })
+                    pushUnique(`modasset:${ns}:${a[0]}`, `${a[0]}`, `모듈 · ${m.name}`)
                 }
             }
         }
@@ -434,7 +441,7 @@
                     <button type="button" class="sp-btn-primary" onclick={addUserAlias}><PlusIcon size={15} /></button>
                 </div>
                 <div class="flex flex-wrap gap-1.5 mt-1">
-                    {#each sparkStore.skins.userAliases as alias (alias)}
+                    {#each sparkStore.skins.userAliases as alias, uIdx (alias + ':' + uIdx)}
                         <span class="sp-tag">
                             {alias}
                             <button type="button" onclick={() => removeUserAlias(alias)}><XIcon size={11} /></button>
@@ -486,7 +493,7 @@
                 </div>
                 {#if avatarRoleTarget === 'user'}
                     <select class="sp-input" bind:value={selectedPersonaName}>
-                        {#each DBState.db.personas ?? [] as p (p.id)}
+                        {#each DBState.db.personas ?? [] as p, pIdx ((p.id || p.name || 'p') + ':' + pIdx)}
                             <option value={p.name}>{p.name}</option>
                         {/each}
                     </select>
@@ -495,7 +502,7 @@
                     현재 적용: <b>{currentAvatarRef}</b>
                 </div>
                 <div class="sp-avatar-list">
-                    {#each availableAvatarAssets as item (item.ref)}
+                    {#each availableAvatarAssets as item, aIdx (item.ref + ':' + aIdx)}
                         <button
                             type="button"
                             class="sp-skin-item"
