@@ -1,69 +1,64 @@
-/* @skin
-id: flins-moonwatch
-label: 플린스 · 달빛 관측 기록
-description: 애프터톤 플린스 테마. 노드크라이의 밤, 초승달과 푸른 등불, 뾰족한 아치 창 안의 사진.
-order: 100
-keyframes: fm
-*/
-@import url("https://fonts.googleapis.com/css2?family=Hahmlet:wght@400;500;600&family=Cinzel:wght@500;600&display=swap");
-/* 애프터톤 app/themes/packs/flins-moonwatch를 옮긴 것. 달의 위상, 등불이 선 길, 은빛 가는 선.
-   주인공 대사에만 은빛 세로선과 일렁이는 등불. 속마음은 보랏빛. */
-.ssp-message{--fm-bg:#060817;--fm-ink:#bcc2de;--fm-strong:#e8eaf8;--fm-mute:#8a91b4;--fm-blue:#7fb0ff;--fm-blue-rgb:127,176,255;--fm-violet:#b3a8ff;--fm-silver:#dfe5ff;--fm-line:rgba(190,198,240,.16);--fm-line-strong:rgba(190,198,240,.44);--fm-pink:#f3a9c4;--fm-pink-rgb:243,169,196;--fm-serif:"Hahmlet","Noto Serif KR",serif;--fm-numeral:"Cinzel","Hahmlet",serif;--ssp-accent:190,198,240;--ssp-default-cue:var(--fm-blue-rgb);color:var(--fm-ink);font-family:var(--fm-serif);background:radial-gradient(70% 45% at 82% 6%,rgba(127,176,255,.14),transparent 70%),linear-gradient(180deg,#0b1026,var(--fm-bg));backdrop-filter:none;-webkit-backdrop-filter:none}
-/* 오른쪽 위 초승달 하나. 기본 별가루는 은빛으로 남긴다. */
-.ssp-message::before{inset:.4rem;border:1px solid var(--fm-line);box-shadow:none;filter:none;opacity:1}
-.ssp-ambient{display:block}
-.ssp-fall,.ssp-glint{display:none}
-.ssp-ambient::before{content:"";position:absolute;top:1.1rem;right:1.4rem;width:1.5rem;height:1.5rem;border-radius:50%;box-shadow:inset -.42rem .2rem 0 var(--fm-silver);filter:drop-shadow(0 0 6px rgba(127,176,255,.8));opacity:.85}
-.ssp-message-head{color:var(--fm-silver);font:500 .8rem/1.3 var(--fm-serif);letter-spacing:.18em}
-/* 이름 앞: 일렁이는 푸른 등불 */
-.ssp-message-head::before{width:.38rem;height:.56rem;clip-path:none;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:#eaf2ff;box-shadow:0 0 8px 3px var(--fm-blue);animation:fm-flicker 2.6s ease-in-out infinite}
-.ssp-message-user .ssp-message-head::before{transform:none;box-shadow:0 0 8px 3px var(--fm-pink)}
-.ssp-message-head::after{background:linear-gradient(90deg,var(--fm-line-strong),transparent 82%)}
-/* 사진: 뾰족한 아치 창 안. 위에 나침반 별. */
-.ssp-image-shell{width:min(17rem,78%);margin:1.6rem auto 1.5rem;padding:4px;background:linear-gradient(180deg,var(--fm-line-strong),rgba(190,198,240,.12));clip-path:polygon(50% 0,64% 4%,76% 11%,86% 21%,93% 32%,97% 44%,100% 56%,100% 100%,0 100%,0 56%,3% 44%,7% 32%,14% 21%,24% 11%,36% 4%);overflow:visible}
-.ssp-avatar,.ssp-avatar-frame{aspect-ratio:3/4;clip-path:polygon(50% 0,64% 4%,76% 11%,86% 21%,93% 32%,97% 44%,100% 56%,100% 100%,0 100%,0 56%,3% 44%,7% 32%,14% 21%,24% 11%,36% 4%);filter:none;-webkit-mask-image:none;mask-image:none;object-position:center 20%}
-.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
-/* 본문 */
-.ssp-copy{color:var(--fm-ink);font-family:var(--fm-serif);font-weight:500;line-height:1.86;--ssp-em-ink:179,168,255;--ssp-strong-ink:var(--fm-blue-rgb)}
-.ssp-copy strong{color:var(--fm-strong);-webkit-text-fill-color:var(--fm-strong)}
-/* 이름표 */
-.spark-edit-cue-label{gap:.55em;margin:.2em 0 .26em;font:500 .78em/1.4 var(--fm-serif);letter-spacing:.16em}
-.spark-cue-spark{width:5px;height:5px;clip-path:none;border-radius:50%;filter:none;transform:none}
-/* 주인공: 은빛 이름 + 일렁이는 등불, 말 왼쪽에 은빛 세로선 */
-.spark-speaker-char{--ssp-skin-label:#a9c6ff}
-.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:#eaf2ff;width:6px;height:9px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;box-shadow:0 0 8px 3px #8fb6ff;animation:fm-flicker 2.6s ease-in-out infinite}
-.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(143,182,255,.1);box-shadow:inset 2px 0 0 #dfe5ff,inset 3px 0 6px rgba(143,182,255,.35);--ssp-skin-cue-pad-left:.7em}
-/* 나: 분홍 초승달 */
-.spark-speaker-user{--ssp-skin-label:var(--fm-pink)}
-.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:transparent;width:8px;height:8px;border-radius:50%;box-shadow:inset -2.5px 1px 0 var(--fm-pink)}
-.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--fm-pink-rgb),.12)}
-/* 대사: 직각, 은빛 유리 */
-.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--fm-strong);--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--fm-serif);font-weight:500;line-height:1.7}
-/* 속마음: 보랏빛 글씨 */
-.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--fm-violet);box-shadow:none;--ssp-skin-cue-pad-left:0}
-/* 제목: Cinzel 숫자, 달 */
-.ssp-story-heading::before{content:"";width:.7em;height:.7em;border-radius:50%;box-shadow:inset -.2em .1em 0 var(--fm-silver);text-shadow:none}
-.ssp-story-heading .ssp-heading-kicker{color:var(--fm-blue);font:600 .68em var(--fm-numeral);letter-spacing:.2em}
-.ssp-story-heading .ssp-heading-title{color:var(--fm-strong);font-weight:600;letter-spacing:.06em}
-.ssp-volume-heading{border-top-color:var(--fm-line-strong);border-bottom-color:var(--fm-line)}
-/* 장면 구분선: 달의 위상 셋 */
-/* 가운데 표식의 기본 ✦ 글자는 --ssp-skin-scene-mark-ink(모듈 r055)로 투명하게 숨긴다. font-size:0으로 숨기면 같은 자리의 em 크기(원 지름 등)까지 0이 되어 점처럼 보였다(r055). */
-.spark-scene-break-mark{--ssp-skin-scene-mark-ink:transparent;overflow:hidden;width:.5em;height:.5em;border-radius:50%;background:var(--fm-silver);box-shadow:-1.1em 0 0 -.06em transparent,-1em 0 0 -.12em rgba(223,229,255,.4),1em 0 0 -.12em rgba(223,229,255,.4);text-shadow:none}
-.spark-scene-break::before,.spark-scene-break::after{background:var(--fm-line-strong);box-shadow:none}
-/* 시점 표시: 망원경 시야에 들어온 관측 대상 */
-.spark-pov-marker{flex-direction:row;justify-content:center;gap:.8em;margin:1.7em 0 1.4em}
-.spark-pov-marker-stem{display:none}
-.spark-pov-marker-mark{position:relative;width:34px;height:34px;flex:none;border:1px solid rgba(174,180,210,.6);border-radius:50%;overflow:hidden;background:linear-gradient(rgba(127,176,255,.4),rgba(127,176,255,.4)) 50% 0/1px 100% no-repeat,linear-gradient(rgba(127,176,255,.4),rgba(127,176,255,.4)) 0 50%/100% 1px no-repeat,radial-gradient(circle,#101530,#060817 70%)}
-.spark-pov-marker-mark::before{content:"";position:absolute;left:9px;top:8px;width:14px;height:14px;border-radius:50%;box-shadow:inset -4px 2px 0 #e6ecff;filter:drop-shadow(0 0 4px #7fb0ff)}
-.ssp-message-current .spark-pov-marker-mark::before{animation:fm-drift 6s ease-in-out infinite}
-.spark-pov-marker-name{--ssp-skin-pov-name:#dfe5ff;display:flex;flex-direction:column;align-items:flex-start;padding-left:0;font:500 .9em/1.3 var(--fm-serif);letter-spacing:.14em;text-shadow:none}
-.spark-pov-marker-name::before{content:"관측 대상";color:var(--fm-blue);-webkit-text-fill-color:var(--fm-blue);font:500 .66em var(--fm-serif);letter-spacing:.14em}
+@import url("https://fonts.googleapis.com/css2?family=Hahmlet:wght@400%3B500%3B600&family=Cinzel:wght@500%3B600&display=swap");
+/* Spark compiled skin (3-way color): flins-moonwatch — 플린스 · 달빛 관측 기록 */
+.ssp-message.ssp-skin-flins-moonwatch{--fm-bg:#060817;--fm-ink:#bcc2de;--fm-strong:#e8eaf8;--fm-mute:#8a91b4;--fm-blue:#7fb0ff;--fm-blue-rgb:127,176,255;--fm-violet:#b3a8ff;--fm-silver:#dfe5ff;--fm-line:rgba(190,198,240,.16);--fm-line-strong:rgba(190,198,240,.44);--fm-pink:#f3a9c4;--fm-pink-rgb:243,169,196;--fm-serif:"Hahmlet","Noto Serif KR",serif;--fm-numeral:"Cinzel","Hahmlet",serif}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg){--ssp-accent:190,198,240;--ssp-default-cue:var(--fm-blue-rgb);background:radial-gradient(70% 45% at 82% 6%,rgba(127,176,255,.14),transparent 70%),linear-gradient(180deg,#0b1026,var(--fm-bg));backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-ncolor){color:var(--fm-ink)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-font){font-family:var(--fm-serif)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-flins-moonwatch::before{inset:.4rem;border:1px solid var(--fm-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-ambient{display:block}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-fall,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-glint{display:none}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-ambient::before{content:"";position:absolute;top:1.1rem;right:1.4rem;width:1.5rem;height:1.5rem;border-radius:50%;box-shadow:inset -.42rem .2rem 0 var(--fm-silver);filter:drop-shadow(0 0 6px rgba(127,176,255,.8));opacity:.85}
+.ssp-message:not(.ssp-off-bg).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .ssp-message-head{color:var(--fm-silver)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-flins-moonwatch:not(.ssp-off-font) .ssp-message-head{font:500 .8rem/1.3 var(--fm-serif);letter-spacing:.18em}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-message-head::before{width:.38rem;height:.56rem;clip-path:none;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:#eaf2ff;box-shadow:0 0 8px 3px var(--fm-blue);animation:fm-flicker 2.6s ease-in-out infinite}
+.ssp-message-user.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-message-head::before{transform:none;box-shadow:0 0 8px 3px var(--fm-pink)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,var(--fm-line-strong),transparent 82%)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-image-shell{width:min(17rem,78%);margin:1.6rem auto 1.5rem;padding:4px;background:linear-gradient(180deg,var(--fm-line-strong),rgba(190,198,240,.12));clip-path:polygon(50% 0,64% 4%,76% 11%,86% 21%,93% 32%,97% 44%,100% 56%,100% 100%,0 100%,0 56%,3% 44%,7% 32%,14% 21%,24% 11%,36% 4%);overflow:visible}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-avatar-frame{aspect-ratio:3/4;clip-path:polygon(50% 0,64% 4%,76% 11%,86% 21%,93% 32%,97% 44%,100% 56%,100% 100%,0 100%,0 56%,3% 44%,7% 32%,14% 21%,24% 11%,36% 4%);filter:none;-webkit-mask-image:none;mask-image:none;object-position:center 20%}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-orbit-dot{display:none}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-flins-moonwatch:not(.ssp-off-text) .ssp-copy{color:var(--fm-ink)}
+.ssp-message:not(.ssp-off-font).ssp-skin-flins-moonwatch:not(.ssp-off-text) .ssp-copy{font-family:var(--fm-serif);font-weight:500}
+.ssp-message:not(.ssp-off-size).ssp-skin-flins-moonwatch:not(.ssp-off-text) .ssp-copy{line-height:1.86}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-text) .ssp-copy{--ssp-em-ink:179,168,255;--ssp-strong-ink:var(--fm-blue-rgb)}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-flins-moonwatch:not(.ssp-off-text) .ssp-copy strong{color:var(--fm-strong);-webkit-text-fill-color:var(--fm-strong)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){gap:.55em;margin:.2em 0 .26em}
+.ssp-message:not(.ssp-off-char).ssp-skin-flins-moonwatch:not(.ssp-off-font) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-font).ssp-skin-flins-moonwatch:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-font).ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){font:500 .78em/1.4 var(--fm-serif);letter-spacing:.16em}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) :where(.spark-speaker-char) .spark-cue-spark,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-user) :where(.spark-speaker-user) .spark-cue-spark,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)) .spark-cue-spark{width:5px;height:5px;clip-path:none;border-radius:50%;filter:none;transform:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-flins-moonwatch:not(.ssp-off-dcolor) .spark-speaker-char{--ssp-skin-label:#a9c6ff}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) .spark-speaker-char .spark-cue-spark{--ssp-skin-accent:#eaf2ff;width:6px;height:9px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;box-shadow:0 0 8px 3px #8fb6ff;animation:fm-flicker 2.6s ease-in-out infinite}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(143,182,255,.1);box-shadow:inset 2px 0 0 #dfe5ff,inset 3px 0 6px rgba(143,182,255,.35);--ssp-skin-cue-pad-left:.7em}
+.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label:var(--fm-pink)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-user) .spark-speaker-user .spark-cue-spark{--ssp-skin-accent:transparent;width:8px;height:8px;border-radius:50%;box-shadow:inset -2.5px 1px 0 var(--fm-pink)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--fm-pink-rgb),.12)}
+.ssp-message:not(.ssp-off-char).ssp-skin-flins-moonwatch:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-text:var(--fm-strong)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-flins-moonwatch:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-flins-moonwatch:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-flins-moonwatch:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-font).ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-orphan{font-family:var(--fm-serif);font-weight:500}
+.ssp-message:not(.ssp-off-char).ssp-skin-flins-moonwatch:not(.ssp-off-size) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-size).ssp-skin-flins-moonwatch:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-flins-moonwatch:not(.ssp-off-size) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-flins-moonwatch:not(.ssp-off-size) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-mob).ssp-skin-flins-moonwatch:not(.ssp-off-size) .spark-edit-orphan{line-height:1.7}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) .spark-speaker-char+.spark-edit-thought,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;box-shadow:none;--ssp-skin-cue-pad-left:0}
+.ssp-message:not(.ssp-off-char).ssp-skin-flins-moonwatch:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-flins-moonwatch:not(.ssp-off-dcolor) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-flins-moonwatch:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:var(--fm-violet)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .ssp-story-heading::before{content:"";width:.7em;height:.7em;border-radius:50%;box-shadow:inset -.2em .1em 0 var(--fm-silver);text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-kicker{color:var(--fm-blue)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-font) .ssp-story-heading .ssp-heading-kicker{font:600 .68em var(--fm-numeral);letter-spacing:.2em}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-title{color:var(--fm-strong)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-font) .ssp-story-heading .ssp-heading-title{font-weight:600;letter-spacing:.06em}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .ssp-volume-heading{border-top-color:var(--fm-line-strong);border-bottom-color:var(--fm-line)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-scene-break-mark{--ssp-skin-scene-mark-ink:transparent;overflow:hidden;width:.5em;height:.5em;border-radius:50%;background:var(--fm-silver);box-shadow:-1.1em 0 0 -.06em transparent,-1em 0 0 -.12em rgba(223,229,255,.4),1em 0 0 -.12em rgba(223,229,255,.4);text-shadow:none}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-scene-break::before,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-scene-break::after{background:var(--fm-line-strong);box-shadow:none}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker{flex-direction:row;justify-content:center;gap:.8em;margin:1.7em 0 1.4em}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker-stem{display:none}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker-mark{position:relative;width:34px;height:34px;flex:none;border:1px solid rgba(174,180,210,.6);border-radius:50%;overflow:hidden;background:linear-gradient(rgba(127,176,255,.4),rgba(127,176,255,.4)) 50% 0/1px 100% no-repeat,linear-gradient(rgba(127,176,255,.4),rgba(127,176,255,.4)) 0 50%/100% 1px no-repeat,radial-gradient(circle,#101530,#060817 70%)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker-mark::before{content:"";position:absolute;left:9px;top:8px;width:14px;height:14px;border-radius:50%;box-shadow:inset -4px 2px 0 #e6ecff;filter:drop-shadow(0 0 4px #7fb0ff)}
+.ssp-message-current.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker-mark::before{animation:fm-drift 6s ease-in-out infinite}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker-name{--ssp-skin-pov-name:#dfe5ff;display:flex;flex-direction:column;align-items:flex-start;padding-left:0;text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-font) .spark-pov-marker-name{font:500 .9em/1.3 var(--fm-serif);letter-spacing:.14em}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker-name::before{content:"관측 대상"}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .spark-pov-marker-name::before{color:var(--fm-blue);-webkit-text-fill-color:var(--fm-blue)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-font) .spark-pov-marker-name::before{font:500 .66em var(--fm-serif);letter-spacing:.14em}
 @keyframes fm-flicker{0%,100%{opacity:.85;transform:scale(1)}40%{opacity:1;transform:scale(1.08,1.15)}70%{opacity:.7;transform:scale(.95)}}
 @keyframes fm-drift{0%,100%{transform:translate(0,0)}50%{transform:translate(3px,-2px)}}
-@media (prefers-reduced-motion:reduce){.ssp-message-head::before,.spark-speaker-char .spark-cue-spark,.spark-pov-marker-mark::before{animation:none}}
-/* <<ip-scene */
-/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 초승달. */
-.ip-scene{font-family:var(--fm-serif);color:var(--fm-mute);opacity:1}
-.ip-scene-place{color:var(--fm-silver)}
-.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:6px;height:6px;border-radius:50%;box-shadow:inset -2px 1px 0 var(--fm-silver)}
-/* ip-scene>> */
+@media (prefers-reduced-motion:reduce){.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-message-head::before,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-char) .spark-speaker-char .spark-cue-spark,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .spark-pov-marker-mark::before{animation:none}}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-font) .ip-scene{font-family:var(--fm-serif)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .ip-scene{color:var(--fm-mute)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .ip-scene{opacity:1}
+.ssp-message:not(.ssp-off-divider).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .ip-scene-place{color:var(--fm-silver)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-divider) .ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:6px;height:6px;border-radius:50%;box-shadow:inset -2px 1px 0 var(--fm-silver)}

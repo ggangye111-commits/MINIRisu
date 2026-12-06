@@ -1,267 +1,663 @@
-// MINIRisu Built-in Spark Theme Settings, Per-Bot Overrides, Daily Cut-in Tracker & Legacy Migration.
-// Stored in app localStorage keyed by chaId (NEVER inside bot cards) so exporting/sharing a bot
-// never leaks Jeongmin's personal theme preferences.
+// MINIRisu Built-in Spark Theme Settings & Storage Engine (100% lossless with 스파크 개인판.js r070)
+// Directly reads & writes the exact original keys in `DBState.db.pluginCustomStorage` so:
+// - Existing bot skins, speaker palette entries, auto-colors, room speakers, avatar cards
+//   (including `스파크 사진 카드` module assets), and part switches work immediately with ZERO migration loss (fixes S3, X1).
+// - Stored in MINIRisu's DB (travels with database backups, never leaks into exported .charx cards).
+// - Zero hardcoded substring speaker matching (fixes S5); uses exact normalized match + CIELAB perceptual distance.
+// - Granular 18-part ON/OFF controls (global default + per-bot override), including 3-way color split (bg / ncolor / dcolor)
+//   and MINIRisu world chrome parts (topBar / inputBar / inlayFrame / tipBox / botSettings / dailyCutin / touchEffects).
 
 import { DBState } from '../stores.svelte'
 
-export interface SparkBotOverride {
-    skinId?: string
-    chatBg?: boolean
-    narrationColor?: boolean
-    dialogueColor?: boolean
-    themeBotSettings?: boolean
-    dailyCutin?: boolean
-    touchEffects?: boolean
-    splitInlineDialogue?: boolean
+export const SPARK_KEY_SKINS = 'public_soft_spark_skins_v1'
+export const SPARK_KEY_PALETTE = 'public_soft_spark_palette_settings_v1'
+export const SPARK_KEY_AUTO_COLORS = 'public_soft_spark_auto_colors_v2'
+export const SPARK_KEY_ROOM_SPEAKERS = 'public_soft_spark_room_speakers_v1'
+export const SPARK_KEY_AVATAR_CARDS = 'public_soft_spark_avatar_cards_v1'
+export const SPARK_KEY_RUNTIME = 'minirisu_spark_runtime_v1'
+
+export type SparkPartId =
+    // 3-way color split
+    | 'bg'
+    | 'ncolor'
+    | 'dcolor'
+    // Original 8 Spark skin parts
+    | 'card'
+    | 'font'
+    | 'size'
+    | 'char'
+    | 'user'
+    | 'mob'
+    | 'text'
+    | 'divider'
+    // MINIRisu granular world chrome & effects
+    | 'topBar'
+    | 'inputBar'
+    | 'inlayFrame'
+    | 'tipBox'
+    | 'botSettings'
+    | 'dailyCutin'
+    | 'touchEffects'
+
+export interface SparkPartDef {
+    id: SparkPartId
+    group: 'color' | 'skin' | 'world'
+    label: string
+    hint: string
+    cssOffClass?: string
 }
 
-export interface ResolvedSparkConfig {
-    enabled: boolean
-    skinId: string
-    chatBg: boolean
-    narrationColor: boolean
-    dialogueColor: boolean
-    themeBotSettings: boolean
-    dailyCutin: boolean
-    touchEffects: boolean
+export const SPARK_PARTS_CATALOG: readonly SparkPartDef[] = [
+    // Group 1: 3-way color controls
+    { id: 'bg', group: 'color', label: '채팅 뒷배경 · 테두리 · 장식', hint: '끄면 미니리스 기본 어두운 배경이 보여요', cssOffClass: 'ssp-off-bg' },
+    { id: 'ncolor', group: 'color', label: '나레이션 · 본문 글씨색', hint: '배경을 껐을 때 함께 끄면 밝은 글씨로 또렷해요', cssOffClass: 'ssp-off-ncolor' },
+    { id: 'dcolor', group: 'color', label: '대사창 · 속마음 글씨색', hint: '밝은 대사창 안에서 테마의 어두운 글씨를 유지해요', cssOffClass: 'ssp-off-dcolor' },
+    // Group 2: Original 8 Spark parts
+    { id: 'card', group: 'skin', label: '캐릭터 · 페르소나 사진 카드 틀', hint: '프로필 사진 액자·모양 꾸밈', cssOffClass: 'ssp-off-card' },
+    { id: 'font', group: 'skin', label: '테마 글꼴', hint: '테마 전용 명조·고딕 서체', cssOffClass: 'ssp-off-font' },
+    { id: 'size', group: 'skin', label: '글자 크기 · 줄 간격', hint: '테마별 행간·크기 조정', cssOffClass: 'ssp-off-size' },
+    { id: 'char', group: 'skin', label: '대사창 · 캐릭터(주인공)', hint: '주인공 이름표와 대사 띠 꾸밈', cssOffClass: 'ssp-off-char' },
+    { id: 'user', group: 'skin', label: '대사창 · 나(페르소나)', hint: '내 이름표와 대사 띠 꾸밈', cssOffClass: 'ssp-off-user' },
+    { id: 'mob', group: 'skin', label: '대사창 · 그 외 인물', hint: '조연/모브 및 이름 없는 대사 꾸밈', cssOffClass: 'ssp-off-mob' },
+    { id: 'text', group: 'skin', label: '본문 강조 꾸밈', hint: '굵게·기울임·인라인 따옴표 색', cssOffClass: 'ssp-off-text' },
+    { id: 'divider', group: 'skin', label: '구분선 · 제목 · 시점 · 장면 표시', hint: '볼륨/챕터 제목, 시점 배지, [Scene] 줄', cssOffClass: 'ssp-off-divider' },
+    // Group 3: MINIRisu granular world extensions
+    { id: 'topBar', group: 'world', label: '채팅방 상단 바 테마', hint: '포켓몬 도감 렌즈, 카즈키 진열장 등 상단 헤더 꾸밈' },
+    { id: 'inputBar', group: 'world', label: '채팅방 하단 입력창 테마', hint: '메시지 입력칸과 보내기 버튼 테마 꾸밈' },
+    { id: 'inlayFrame', group: 'world', label: '본문 삽화(에셋메이드) 액자', hint: '채팅 중간 삽화에도 테마 액자 적용' },
+    { id: 'tipBox', group: 'world', label: '테마별 전용 TIP 상자', hint: 'TIP·시스템 안내를 테마 소품 모양으로 표시' },
+    { id: 'botSettings', group: 'world', label: '봇 설정 화면 테마', hint: '봇 편집 사이드바에도 현재 봇의 분위기 적용' },
+    { id: 'dailyCutin', group: 'world', label: '하루 1번 진입 컷인', hint: '봇 방에 하루 처음 들어갈 때 테마 전용 컷인 재생' },
+    { id: 'touchEffects', group: 'world', label: '터치 · 드래그 손끝 효과', hint: '벚꽃·별빛·불씨 등 테마별 마이크로 파티클' },
+]
+
+export interface SparkPaletteEntry {
+    names: string[]
+    color: string
+}
+
+export interface SparkPaletteData {
+    entries: SparkPaletteEntry[]
+    bilingualMode: string
+    ttsDots: boolean
     splitInlineDialogue: boolean
 }
 
-export interface SparkStoreData {
-    enabled: boolean
-    defaultSkinId: string
-    defaultChatBg: boolean
-    defaultNarrationColor: boolean
-    defaultDialogueColor: boolean
-    defaultThemeBotSettings: boolean
-    defaultDailyCutin: boolean
-    defaultTouchEffects: boolean
-    defaultSplitInlineDialogue: boolean
-    perBot: Record<string, SparkBotOverride>
-    speakerColors: Record<string, string>
-    /** chaId -> 'YYYY-MM-DD' local date when cut-in was last shown */
-    lastCutinDate: Record<string, string>
-    migratedLegacy: boolean
+export interface SparkAvatarRoleConfig {
+    mode: 'fixed' | 'random'
+    pool: string[]
+    fixed: string
 }
 
-const STORAGE_KEY = 'minirisu:spark:settings:v1'
-const LEGACY_SETTINGS_KEY = 'public_soft_spark_palette_settings_v1'
-const LEGACY_AUTO_COLORS_KEY = 'public_soft_spark_auto_colors_v2'
+export interface SparkAvatarCardsData {
+    characters: Record<string, SparkAvatarRoleConfig>
+    personas: Record<string, SparkAvatarRoleConfig>
+    pairs: Record<string, { char?: SparkAvatarRoleConfig; user?: SparkAvatarRoleConfig }>
+}
 
-const USER_PINK_NAMES = ['정민', '민', '시노자키', 'jeongmin', 'min']
+export interface SparkSkinsData {
+    characters: Record<string, string>
+    charById: Record<string, string>
+    charAliases: Record<string, string[]>
+    userAliases: string[]
+    parts: {
+        global: Partial<Record<SparkPartId, boolean>>
+        characters: Record<string, Partial<Record<SparkPartId, boolean>>>
+        charById: Record<string, Partial<Record<SparkPartId, boolean>>>
+    }
+}
+
+export interface SparkRuntimeData {
+    enabled: boolean
+    defaultSkinId: string
+    lastCutinDateByBot: Record<string, string>
+}
+
+export interface ResolvedSparkBotConfig {
+    enabled: boolean
+    skinId: string
+    parts: Record<SparkPartId, boolean>
+    offClasses: string[]
+    splitInlineDialogue: boolean
+    ttsDots: boolean
+    bilingualMode: string
+}
+
+// ------------------------------------------------------------------ Name Normalization & CIELAB Speaker Palette (S5)
+
+export function normalizeName(name: string): string {
+    return String(name ?? '').normalize('NFKC').trim().replace(/[ \t]+/g, ' ').toLocaleLowerCase()
+}
+
+export function normalizeRuleName(name: string): string {
+    return normalizeName(name).replace(/[\s·・]+/gu, '')
+}
+
+export function isHexColor(value: unknown): value is string {
+    return typeof value === 'string' && /^#[0-9a-f]{6}$/iu.test(value.trim())
+}
+
 const AUTO_SPEAKER_PALETTE = [
-    '#7dd3fc', '#fda4af', '#c4b5fd', '#6ee7b7', '#fcd34d',
-    '#f9a8d4', '#93c5fd', '#a7f3d0', '#fdba74', '#d8b4fe',
+    '#7EB6FF', '#8EE3C8', '#F6C177', '#C4A7E7', '#9CCFD8',
+    '#E8B4B8', '#A6D189', '#EF9F76', '#85C1DC', '#CA9EE6',
+    '#F4B8E4', '#E5C890', '#81C8BE', '#BABBF1', '#EA999C',
+    '#99D1DB',
 ]
+const USER_DEFAULT_PINK = '#F3A9C4'
 
-function defaultData(): SparkStoreData {
+function hexToRgb(hex: string): [number, number, number] {
+    const clean = hex.replace('#', '')
+    return [
+        parseInt(clean.slice(0, 2), 16) || 0,
+        parseInt(clean.slice(2, 4), 16) || 0,
+        parseInt(clean.slice(4, 6), 16) || 0,
+    ]
+}
+
+function rgbToLab([r, g, b]: [number, number, number]): [number, number, number] {
+    const lin = (c: number) => {
+        const s = c / 255
+        return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+    }
+    const rl = lin(r), gl = lin(g), bl = lin(b)
+    const x = (rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375) / 0.95047
+    const y = (rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750) / 1.00000
+    const z = (rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041) / 1.08883
+    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116)
+    const fx = f(x), fy = f(y), fz = f(z)
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
+}
+
+/** Perceptual CIELAB Delta-E color distance (matches 스파크 개인판.js colorDifference). */
+export function colorDifference(hexA: string, hexB: string): number {
+    const [l1, a1, b1] = rgbToLab(hexToRgb(hexA))
+    const [l2, a2, b2] = rgbToLab(hexToRgb(hexB))
+    return Math.hypot(l1 - l2, a1 - a2, b1 - b2)
+}
+
+// ------------------------------------------------------------------ Direct pluginCustomStorage I/O (S3, X1)
+
+function getCustomStorage(): Record<string, any> {
+    if (!DBState.db) return {}
+    if (!DBState.db.pluginCustomStorage || typeof DBState.db.pluginCustomStorage !== 'object') {
+        DBState.db.pluginCustomStorage = {}
+    }
+    return DBState.db.pluginCustomStorage
+}
+
+function readStorageJson<T>(key: string): T | null {
+    try {
+        const raw = getCustomStorage()[key]
+        if (!raw) return null
+        if (typeof raw === 'string') return JSON.parse(raw) as T
+        if (typeof raw === 'object') return raw as T
+        return null
+    } catch {
+        return null
+    }
+}
+
+function writeStorageJson(key: string, value: unknown): void {
+    try {
+        const store = getCustomStorage()
+        store[key] = JSON.stringify(value)
+    } catch {
+        // Ignore serialization failure
+    }
+}
+
+function defaultSkinsData(): SparkSkinsData {
+    return {
+        characters: {},
+        charById: {},
+        charAliases: {},
+        userAliases: [],
+        parts: { global: {}, characters: {}, charById: {} },
+    }
+}
+
+function defaultPaletteData(): SparkPaletteData {
+    return {
+        entries: [],
+        bilingualMode: 'keep',
+        ttsDots: true,
+        splitInlineDialogue: true,
+    }
+}
+
+function defaultAvatarCardsData(): SparkAvatarCardsData {
+    return { characters: {}, personas: {}, pairs: {} }
+}
+
+function defaultRuntimeData(): SparkRuntimeData {
     return {
         enabled: false,
         defaultSkinId: 'star',
-        defaultChatBg: true,
-        defaultNarrationColor: true,
-        defaultDialogueColor: true,
-        defaultThemeBotSettings: true,
-        defaultDailyCutin: true,
-        defaultTouchEffects: true,
-        defaultSplitInlineDialogue: true,
-        perBot: {},
-        speakerColors: {},
-        lastCutinDate: {},
-        migratedLegacy: false,
+        lastCutinDateByBot: {},
     }
 }
 
-function loadStored(): SparkStoreData {
-    const base = defaultData()
-    if (typeof localStorage === 'undefined') return base
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY)
-        if (!raw) return base
-        const parsed = JSON.parse(raw)
-        return {
-            ...base,
-            ...parsed,
-            perBot: parsed?.perBot && typeof parsed.perBot === 'object' ? parsed.perBot : {},
-            speakerColors: parsed?.speakerColors && typeof parsed.speakerColors === 'object' ? parsed.speakerColors : {},
-            lastCutinDate: parsed?.lastCutinDate && typeof parsed.lastCutinDate === 'object' ? parsed.lastCutinDate : {},
+function sanitizeSkinsData(raw: any): SparkSkinsData {
+    const base = defaultSkinsData()
+    if (!raw || typeof raw !== 'object') return base
+    if (raw.characters && typeof raw.characters === 'object') {
+        for (const [k, v] of Object.entries(raw.characters)) {
+            if (typeof k === 'string' && typeof v === 'string' && v) base.characters[k] = v
         }
-    } catch {
-        return base
+    }
+    if (raw.charById && typeof raw.charById === 'object') {
+        for (const [k, v] of Object.entries(raw.charById)) {
+            if (typeof k === 'string' && typeof v === 'string' && v) base.charById[k] = v
+        }
+    }
+    if (raw.charAliases && typeof raw.charAliases === 'object') {
+        for (const [k, v] of Object.entries(raw.charAliases)) {
+            if (typeof k === 'string' && Array.isArray(v)) {
+                base.charAliases[k] = v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            }
+        }
+    }
+    if (Array.isArray(raw.userAliases)) {
+        base.userAliases = raw.userAliases.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
+    }
+    if (raw.parts && typeof raw.parts === 'object') {
+        if (raw.parts.global && typeof raw.parts.global === 'object') {
+            base.parts.global = { ...raw.parts.global }
+        }
+        if (raw.parts.characters && typeof raw.parts.characters === 'object') {
+            for (const [k, v] of Object.entries(raw.parts.characters)) {
+                if (v && typeof v === 'object') base.parts.characters[k] = { ...(v as any) }
+            }
+        }
+        if (raw.parts.charById && typeof raw.parts.charById === 'object') {
+            for (const [k, v] of Object.entries(raw.parts.charById)) {
+                if (v && typeof v === 'object') base.parts.charById[k] = { ...(v as any) }
+            }
+        }
+    }
+    return base
+}
+
+function sanitizePaletteData(raw: any): SparkPaletteData {
+    const base = defaultPaletteData()
+    if (!raw || typeof raw !== 'object') return base
+    if (Array.isArray(raw.entries)) {
+        for (const item of raw.entries) {
+            if (!item || !isHexColor(item.color) || !Array.isArray(item.names)) continue
+            const names = item.names.map((n: unknown) => String(n ?? '').trim()).filter(Boolean)
+            if (names.length > 0) base.entries.push({ names, color: item.color.toUpperCase() })
+        }
+    }
+    if (typeof raw.bilingualMode === 'string') base.bilingualMode = raw.bilingualMode
+    base.ttsDots = raw.ttsDots !== false
+    base.splitInlineDialogue = raw.splitInlineDialogue !== false
+    return base
+}
+
+function sanitizeAvatarCardsData(raw: any): SparkAvatarCardsData {
+    const base = defaultAvatarCardsData()
+    if (!raw || typeof raw !== 'object') return base
+    if (raw.characters && typeof raw.characters === 'object') base.characters = { ...raw.characters }
+    if (raw.personas && typeof raw.personas === 'object') base.personas = { ...raw.personas }
+    if (raw.pairs && typeof raw.pairs === 'object') base.pairs = { ...raw.pairs }
+    return base
+}
+
+// Reactive store mirroring the exact original pluginCustomStorage keys!
+export const sparkStore = $state({
+    revision: 0,
+    runtime: defaultRuntimeData(),
+    skins: defaultSkinsData(),
+    palette: defaultPaletteData(),
+    autoColors: {} as Record<string, string>,
+    roomSpeakers: {} as Record<string, { seen: number; names: string[] }>,
+    avatarCards: defaultAvatarCardsData(),
+})
+
+let hydratedOnce = false
+
+/**
+ * Reloads all 6 original Spark storage keys directly from `DBState.db.pluginCustomStorage`.
+ * Safe to call repeatedly (e.g. after DB load or manual "다시 불러오기").
+ */
+export function reloadSparkFromPluginStorage(): {
+    botSkinsCount: number
+    paletteGroupsCount: number
+    avatarCardsCount: number
+} {
+    const runtimeRaw = readStorageJson<Partial<SparkRuntimeData>>(SPARK_KEY_RUNTIME)
+    if (runtimeRaw && typeof runtimeRaw === 'object') {
+        sparkStore.runtime = {
+            enabled: Boolean(runtimeRaw.enabled),
+            defaultSkinId: typeof runtimeRaw.defaultSkinId === 'string' && runtimeRaw.defaultSkinId ? runtimeRaw.defaultSkinId : 'star',
+            lastCutinDateByBot: runtimeRaw.lastCutinDateByBot && typeof runtimeRaw.lastCutinDateByBot === 'object'
+                ? { ...runtimeRaw.lastCutinDateByBot }
+                : {},
+        }
+    }
+    sparkStore.skins = sanitizeSkinsData(readStorageJson(SPARK_KEY_SKINS))
+    sparkStore.palette = sanitizePaletteData(readStorageJson(SPARK_KEY_PALETTE))
+    const rawAuto = readStorageJson<Record<string, string>>(SPARK_KEY_AUTO_COLORS)
+    sparkStore.autoColors = rawAuto && typeof rawAuto === 'object' ? { ...rawAuto } : {}
+    const rawRooms = readStorageJson<Record<string, { seen: number; names: string[] }>>(SPARK_KEY_ROOM_SPEAKERS)
+    sparkStore.roomSpeakers = rawRooms && typeof rawRooms === 'object' ? { ...rawRooms } : {}
+    sparkStore.avatarCards = sanitizeAvatarCardsData(readStorageJson(SPARK_KEY_AVATAR_CARDS))
+    sparkStore.revision++
+    hydratedOnce = true
+
+    const botSkinsCount = Object.keys(sparkStore.skins.characters).length + Object.keys(sparkStore.skins.charById).length
+    const paletteGroupsCount = sparkStore.palette.entries.length
+    const avatarCardsCount =
+        Object.keys(sparkStore.avatarCards.characters).length +
+        Object.keys(sparkStore.avatarCards.personas).length +
+        Object.keys(sparkStore.avatarCards.pairs).length
+
+    return { botSkinsCount, paletteGroupsCount, avatarCardsCount }
+}
+
+export function ensureSparkLoaded(): void {
+    if (!hydratedOnce && DBState.db?.pluginCustomStorage) {
+        reloadSparkFromPluginStorage()
     }
 }
 
-export const sparkSettings = $state<SparkStoreData>(loadStored())
-
-export function saveSparkSettings(): void {
-    if (typeof localStorage === 'undefined') return
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify($state.snapshot(sparkSettings)))
-    } catch {
-        // Ignore storage quota errors
-    }
+export function saveSparkRuntime(): void {
+    writeStorageJson(SPARK_KEY_RUNTIME, sparkStore.runtime)
+    sparkStore.revision++
 }
 
-export function resolveSparkConfigForBot(chaId: string | undefined | null): ResolvedSparkConfig {
-    const ov = chaId ? sparkSettings.perBot[chaId] : undefined
+export function saveSparkSkins(): void {
+    writeStorageJson(SPARK_KEY_SKINS, sparkStore.skins)
+    sparkStore.revision++
+}
+
+export function saveSparkPalette(): void {
+    writeStorageJson(SPARK_KEY_PALETTE, sparkStore.palette)
+    sparkStore.revision++
+}
+
+export function saveSparkAutoColors(): void {
+    writeStorageJson(SPARK_KEY_AUTO_COLORS, sparkStore.autoColors)
+}
+
+export function saveSparkRoomSpeakers(): void {
+    writeStorageJson(SPARK_KEY_ROOM_SPEAKERS, sparkStore.roomSpeakers)
+}
+
+export function saveSparkAvatarCards(): void {
+    writeStorageJson(SPARK_KEY_AVATAR_CARDS, sparkStore.avatarCards)
+    sparkStore.revision++
+}
+
+// ------------------------------------------------------------------ Resolution Helpers
+
+export function resolveSparkConfigForBot(chaId?: string, charName?: string): ResolvedSparkBotConfig {
+    ensureSparkLoaded()
+    const skinId =
+        (chaId && sparkStore.skins.charById[chaId]) ||
+        (charName && sparkStore.skins.characters[charName]) ||
+        sparkStore.runtime.defaultSkinId ||
+        'star'
+
+    const globalParts = sparkStore.skins.parts.global ?? {}
+    const nameParts = (charName && sparkStore.skins.parts.characters[charName]) || {}
+    const idParts = (chaId && sparkStore.skins.parts.charById[chaId]) || {}
+
+    const parts = {} as Record<SparkPartId, boolean>
+    const offClasses: string[] = []
+
+    for (const def of SPARK_PARTS_CATALOG) {
+        const val =
+            idParts[def.id] ??
+            nameParts[def.id] ??
+            globalParts[def.id] ??
+            true
+        parts[def.id] = Boolean(val)
+        if (!parts[def.id] && def.cssOffClass) {
+            offClasses.push(def.cssOffClass)
+        }
+    }
+
     return {
-        enabled: sparkSettings.enabled,
-        skinId: ov?.skinId ?? sparkSettings.defaultSkinId,
-        chatBg: ov?.chatBg ?? sparkSettings.defaultChatBg,
-        narrationColor: ov?.narrationColor ?? sparkSettings.defaultNarrationColor,
-        dialogueColor: ov?.dialogueColor ?? sparkSettings.defaultDialogueColor,
-        themeBotSettings: ov?.themeBotSettings ?? sparkSettings.defaultThemeBotSettings,
-        dailyCutin: ov?.dailyCutin ?? sparkSettings.defaultDailyCutin,
-        touchEffects: ov?.touchEffects ?? sparkSettings.defaultTouchEffects,
-        splitInlineDialogue: ov?.splitInlineDialogue ?? sparkSettings.defaultSplitInlineDialogue,
+        enabled: sparkStore.runtime.enabled,
+        skinId,
+        parts,
+        offClasses,
+        splitInlineDialogue: sparkStore.palette.splitInlineDialogue,
+        ttsDots: sparkStore.palette.ttsDots,
+        bilingualMode: sparkStore.palette.bilingualMode,
     }
 }
 
-export function setBotSparkOverride<K extends keyof SparkBotOverride>(
-    chaId: string,
-    key: K,
-    value: SparkBotOverride[K]
-): void {
-    if (!chaId) return
-    const next = { ...(sparkSettings.perBot[chaId] ?? {}) }
-    if (value === undefined) {
-        delete next[key]
-    } else {
-        next[key] = value
+export function setBotSkin(chaId: string | undefined, charName: string | undefined, skinId: string | null): void {
+    if (chaId) {
+        if (skinId) sparkStore.skins.charById[chaId] = skinId
+        else delete sparkStore.skins.charById[chaId]
     }
-    sparkSettings.perBot = { ...sparkSettings.perBot, [chaId]: next }
-    saveSparkSettings()
+    if (charName) {
+        if (skinId) sparkStore.skins.characters[charName] = skinId
+        else delete sparkStore.skins.characters[charName]
+    }
+    saveSparkSkins()
 }
 
-export function clearBotSparkOverrides(chaId: string): void {
-    if (!chaId || !(chaId in sparkSettings.perBot)) return
-    const next = { ...sparkSettings.perBot }
-    delete next[chaId]
-    sparkSettings.perBot = next
-    saveSparkSettings()
+export function setGlobalPart(partId: SparkPartId, enabled: boolean): void {
+    sparkStore.skins.parts.global = {
+        ...sparkStore.skins.parts.global,
+        [partId]: enabled,
+    }
+    saveSparkSkins()
 }
 
-export function getSpeakerColor(name: string, isUser = false): string {
-    const clean = (name || '').trim()
-    if (!clean) return '#7dd3fc'
-    if (sparkSettings.speakerColors[clean]) return sparkSettings.speakerColors[clean]
-    if (isUser || USER_PINK_NAMES.some((n) => clean.toLowerCase().includes(n))) {
-        return '#f4a8b8'
+export function setBotPart(chaId: string | undefined, charName: string | undefined, partId: SparkPartId, enabled: boolean | undefined): void {
+    if (chaId) {
+        const cur = { ...(sparkStore.skins.parts.charById[chaId] ?? {}) }
+        if (enabled === undefined) delete cur[partId]
+        else cur[partId] = enabled
+        sparkStore.skins.parts.charById[chaId] = cur
     }
+    if (charName) {
+        const cur = { ...(sparkStore.skins.parts.characters[charName] ?? {}) }
+        if (enabled === undefined) delete cur[partId]
+        else cur[partId] = enabled
+        sparkStore.skins.parts.characters[charName] = cur
+    }
+    saveSparkSkins()
+}
+
+export function resetBotOverrides(chaId: string | undefined, charName: string | undefined): void {
+    if (chaId) {
+        delete sparkStore.skins.charById[chaId]
+        delete sparkStore.skins.parts.charById[chaId]
+    }
+    if (charName) {
+        delete sparkStore.skins.characters[charName]
+        delete sparkStore.skins.parts.characters[charName]
+    }
+    saveSparkSkins()
+}
+
+// ------------------------------------------------------------------ Exact Speaker Role & Color (Fixes S5!)
+
+/**
+ * Checks whether a speaker name matches the active user/persona by EXACT normalized equality
+ * against DB persona names + `userAliases`. Never uses loose `.includes('민')` substring matching!
+ */
+export function isUserSpeakerName(speakerName: string, currentUserName?: string): boolean {
+    const key = normalizeRuleName(speakerName)
+    if (!key) return false
+    if (currentUserName && normalizeRuleName(currentUserName) === key) return true
+    for (const alias of sparkStore.skins.userAliases) {
+        if (normalizeRuleName(alias) === key) return true
+    }
+    for (const p of DBState.db?.personas ?? []) {
+        if (p?.name && normalizeRuleName(p.name) === key) return true
+    }
+    return false
+}
+
+export function isCharSpeakerName(speakerName: string, currentCharName?: string): boolean {
+    const key = normalizeRuleName(speakerName)
+    if (!key || !currentCharName) return false
+    if (normalizeRuleName(currentCharName) === key) return true
+    const aliases = sparkStore.skins.charAliases[currentCharName] ?? []
+    return aliases.some((a) => normalizeRuleName(a) === key)
+}
+
+export function resolveSpeakerColor(speakerName: string, roomKey?: string, currentUserName?: string): string {
+    const key = normalizeRuleName(speakerName)
+    if (!key) return AUTO_SPEAKER_PALETTE[0]
+
+    // 1. Explicit user-configured palette entries (exact normalized match)
+    for (const entry of sparkStore.palette.entries) {
+        if (entry.names.some((n) => normalizeRuleName(n) === key)) {
+            return entry.color
+        }
+    }
+
+    // 2. Exact user/persona match -> signature soft pink
+    if (isUserSpeakerName(speakerName, currentUserName)) {
+        return USER_DEFAULT_PINK
+    }
+
+    // 3. Previously memorized auto-color for this speaker (consistent across rooms)
+    const existing = sparkStore.autoColors[key]
+    if (existing && isHexColor(existing)) {
+        return existing
+    }
+
+    // 4. Pick a new color maximally distant (CIELAB) from other speakers in the same room
+    const roomNames = roomKey ? (sparkStore.roomSpeakers[roomKey]?.names ?? []) : []
+    const peerColors: string[] = []
+    for (const peer of roomNames) {
+        if (peer === key) continue
+        const c = sparkStore.autoColors[peer]
+        if (c && isHexColor(c)) peerColors.push(c)
+    }
+
+    let bestColor = AUTO_SPEAKER_PALETTE[0]
+    let bestMinDist = -1
     let hash = 0
-    for (let i = 0; i < clean.length; i++) {
-        hash = ((hash << 5) - hash + clean.charCodeAt(i)) | 0
+    for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0
+    const startIdx = Math.abs(hash) % AUTO_SPEAKER_PALETTE.length
+
+    for (let offset = 0; offset < AUTO_SPEAKER_PALETTE.length; offset++) {
+        const candidate = AUTO_SPEAKER_PALETTE[(startIdx + offset) % AUTO_SPEAKER_PALETTE.length]
+        if (peerColors.length === 0) {
+            bestColor = candidate
+            break
+        }
+        const minDist = Math.min(...peerColors.map((pc) => colorDifference(candidate, pc)))
+        if (minDist > bestMinDist) {
+            bestMinDist = minDist
+            bestColor = candidate
+        }
     }
-    return AUTO_SPEAKER_PALETTE[Math.abs(hash) % AUTO_SPEAKER_PALETTE.length]
+
+    sparkStore.autoColors[key] = bestColor
+    if (roomKey) {
+        const cur = sparkStore.roomSpeakers[roomKey] ?? { seen: Date.now(), names: [] }
+        if (!cur.names.includes(key)) {
+            cur.names.push(key)
+        }
+        cur.seen = Date.now()
+        sparkStore.roomSpeakers[roomKey] = cur
+    }
+    return bestColor
 }
 
-export function setSpeakerColor(name: string, color: string | null): void {
-    const clean = name.trim()
-    if (!clean) return
-    const next = { ...sparkSettings.speakerColors }
-    if (!color) delete next[clean]
-    else next[clean] = color
-    sparkSettings.speakerColors = next
-    saveSparkSettings()
-}
+// ------------------------------------------------------------------ Daily 1x Cut-in Tracker (Fixes S6!)
 
-// ------------------------------------------------------------------ Daily Cut-in (1x per day per bot)
-
-export function todayLocalDateKey(now = new Date()): string {
+export function getLocalDateKey(now = new Date()): string {
     const y = now.getFullYear()
     const m = String(now.getMonth() + 1).padStart(2, '0')
     const d = String(now.getDate()).padStart(2, '0')
     return `${y}-${m}-${d}`
 }
 
-export function shouldShowDailyCutin(chaId: string | undefined | null, now = new Date()): boolean {
+export function shouldShowDailyCutin(chaId: string | undefined, charName?: string): boolean {
     if (!chaId) return false
-    const cfg = resolveSparkConfigForBot(chaId)
-    if (!cfg.enabled || !cfg.dailyCutin || cfg.skinId === 'none') return false
-    return sparkSettings.lastCutinDate[chaId] !== todayLocalDateKey(now)
+    const cfg = resolveSparkConfigForBot(chaId, charName)
+    if (!cfg.enabled || !cfg.parts.dailyCutin) return false
+    const today = getLocalDateKey()
+    return sparkStore.runtime.lastCutinDateByBot[chaId] !== today
 }
 
-export function markDailyCutinShown(chaId: string, now = new Date()): void {
+/** Called ONLY AFTER the cut-in overlay actually mounts and paints its first frame! (Fixes S6) */
+export function markDailyCutinShown(chaId: string): void {
     if (!chaId) return
-    sparkSettings.lastCutinDate = {
-        ...sparkSettings.lastCutinDate,
-        [chaId]: todayLocalDateKey(now),
-    }
-    saveSparkSettings()
+    sparkStore.runtime.lastCutinDateByBot[chaId] = getLocalDateKey()
+    saveSparkRuntime()
 }
 
-// ------------------------------------------------------------------ Legacy Plugin & Module Migration / Detection
+// ------------------------------------------------------------------ Safe Legacy Spark Detection (Fixes S7!)
 
-export function detectLegacySparkPluginsAndModules(): { pluginNames: string[]; moduleIds: string[]; moduleNames: string[] } {
-    const plugins = DBState.db?.plugins ?? []
-    const pluginNames = plugins
-        .filter((p) => p?.enabled !== false && /스파크|spark/i.test(`${p?.name ?? ''} ${p?.displayName ?? ''}`))
-        .map((p) => p.displayName || p.name)
-
-    const enabledSet = new Set(DBState.db?.enabledModules ?? [])
-    const modules = (DBState.db?.modules ?? []).filter(
-        (m) => enabledSet.has(m.id) && /스파크|spark/i.test(m.name ?? '')
-    )
-    return {
-        pluginNames,
-        moduleIds: modules.map((m) => m.id),
-        moduleNames: modules.map((m) => m.name),
-    }
+export interface LegacySparkConflict {
+    plugins: Array<{ index: number; name: string; displayName: string }>
+    modules: Array<{ id: string; name: string }>
+    preservedPhotoCardModules: Array<{ id: string; name: string }>
 }
 
-/** One-time import of per-bot skins & speaker colors from legacy pluginCustomStorage. */
-export function migrateLegacySparkSettingsOnce(): { migratedBots: number; migratedSpeakers: number } {
-    if (sparkSettings.migratedLegacy) return { migratedBots: 0, migratedSpeakers: 0 }
-    let migratedBots = 0
-    let migratedSpeakers = 0
-    try {
-        const storage = (DBState.db as any)?.pluginCustomStorage ?? {}
-        const rawSettings = storage[LEGACY_SETTINGS_KEY]
-        if (typeof rawSettings === 'string' && rawSettings) {
-            const parsed = JSON.parse(rawSettings)
-            const charThemes = parsed?.charThemes ?? parsed?.characterSkins ?? parsed?.botSkins
-            if (charThemes && typeof charThemes === 'object') {
-                for (const [chaId, val] of Object.entries(charThemes)) {
-                    if (typeof val === 'string' && val) {
-                        sparkSettings.perBot[chaId] = { ...(sparkSettings.perBot[chaId] ?? {}), skinId: val }
-                        migratedBots++
-                    } else if (val && typeof val === 'object') {
-                        const obj = val as Record<string, any>
-                        sparkSettings.perBot[chaId] = {
-                            ...(sparkSettings.perBot[chaId] ?? {}),
-                            ...(typeof obj.skin === 'string' ? { skinId: obj.skin } : {}),
-                            ...(typeof obj.skinId === 'string' ? { skinId: obj.skinId } : {}),
-                        }
-                        migratedBots++
-                    }
-                }
-            }
-            const speakers = parsed?.speakers ?? parsed?.speakerColors
-            if (speakers && typeof speakers === 'object') {
-                for (const [name, col] of Object.entries(speakers)) {
-                    if (typeof col === 'string' && col) {
-                        sparkSettings.speakerColors[name] = col
-                        migratedSpeakers++
-                    }
-                }
-            }
+/**
+ * Accurately identifies ONLY the legacy Spark plugin and Spark layout module (namespace `hokhok`
+ * with `ssp-message` layout), while explicitly protecting asset-only helper modules like
+ * `스파크 사진 카드` so user avatar cards never break (fixes S7).
+ */
+export function detectLegacySparkConflicts(): LegacySparkConflict {
+    const plugins: LegacySparkConflict['plugins'] = []
+    const modules: LegacySparkConflict['modules'] = []
+    const preservedPhotoCardModules: LegacySparkConflict['preservedPhotoCardModules'] = []
+
+    const allPlugins = DBState.db?.plugins ?? []
+    allPlugins.forEach((p: any, index: number) => {
+        if (!p || p.enabled === false) return
+        const script = String(p.script ?? '')
+        const isSparkPlugin =
+            script.includes('public_soft_spark_palette_settings_v1') ||
+            script.includes('public_soft_spark_skins_v1') ||
+            /\/\/@name\s+.*(?:soft_spark|스파크)/i.test(script)
+        if (isSparkPlugin) {
+            plugins.push({
+                index,
+                name: String(p.name ?? '스파크 플러그인'),
+                displayName: String(p.displayName || p.name || '스파크 플러그인'),
+            })
         }
-        const rawAuto = storage[LEGACY_AUTO_COLORS_KEY]
-        if (typeof rawAuto === 'string' && rawAuto) {
-            const parsedAuto = JSON.parse(rawAuto)
-            if (parsedAuto && typeof parsedAuto === 'object') {
-                for (const [name, col] of Object.entries(parsedAuto)) {
-                    if (typeof col === 'string' && col && !sparkSettings.speakerColors[name]) {
-                        sparkSettings.speakerColors[name] = col
-                        migratedSpeakers++
-                    }
-                }
-            }
+    })
+
+    const enabledModSet = new Set<string>(DBState.db?.enabledModules ?? [])
+    for (const m of DBState.db?.modules ?? []) {
+        if (!m || !enabledModSet.has(m.id)) continue
+        const hasLayoutRegex = (m.regex ?? []).some((r) =>
+            String(r?.out ?? '').includes('ssp-message') ||
+            String(r?.comment ?? '').includes('소프트 스파크 메시지 레이아웃')
+        )
+        const hasBaseCss = String(m.backgroundEmbedding ?? '').includes('.ssp-message')
+        if (hasLayoutRegex || hasBaseCss) {
+            modules.push({ id: m.id, name: m.name || '스파크 테마 모듈' })
+        } else if (m.namespace === 'hokhok' || String(m.name ?? '').includes('사진 카드')) {
+            preservedPhotoCardModules.push({ id: m.id, name: m.name || '스파크 사진 카드' })
         }
-    } catch {
-        // Best-effort migration
     }
-    sparkSettings.migratedLegacy = true
-    saveSparkSettings()
-    return { migratedBots, migratedSpeakers }
+
+    return { plugins, modules, preservedPhotoCardModules }
+}
+
+export function disableConfirmedLegacySpark(conflict: LegacySparkConflict): { pluginsOff: number; modulesOff: number } {
+    let pluginsOff = 0
+    let modulesOff = 0
+    for (const p of conflict.plugins) {
+        const target = DBState.db?.plugins?.[p.index]
+        if (target && target.enabled !== false) {
+            target.enabled = false
+            pluginsOff++
+        }
+    }
+    if (conflict.modules.length > 0 && Array.isArray(DBState.db?.enabledModules)) {
+        const dropIds = new Set(conflict.modules.map((m) => m.id))
+        const before = DBState.db.enabledModules.length
+        DBState.db.enabledModules = DBState.db.enabledModules.filter((id) => !dropIds.has(id))
+        modulesOff = before - DBState.db.enabledModules.length
+    }
+    return { pluginsOff, modulesOff }
 }

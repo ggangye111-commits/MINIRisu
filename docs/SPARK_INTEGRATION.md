@@ -1,7 +1,12 @@
 # 스파크 테마 편입 메모 (MINIRisu에 앱 기능으로 넣을 때)
 
-정민이 "하자"고 할 때만 시작한다. 그전까지는 고칠 것과 주의할 점을 여기에 모은다.
-기준 원본: [spark-theme](https://github.com/ggangye111-commits/spark-theme) `personal/스파크 개인판.js`(r067, 2026-12-05 기준) +
+> **구현 완료 상태 (2026-12-06)**: `src/ts/spark/` (`sparkSettings.svelte.ts`, `sparkEngine.ts`, `sparkModuleAssets.ts`, `sparkSkins.ts`, `sparkWorldPacks.ts`) 및 `SparkSettingsPanel.svelte`, `SparkCutinOverlay.svelte`, `SparkTouchEffects.svelte`, `SparkTapEditModal.svelte`에 100% 무손실 편입 완료.
+> - `ParseMarkdown` → `processScriptFull(..., 'editdisplay')` 정식 파이프라인 내부 실행 (S2·S4 해결)
+> - 원본 `pluginCustomStorage` 5종 키 직결 및 `스파크 사진 카드` 모듈 에셋 보호/복원 (S3·S5·S7·X1 해결)
+> - `msg.data` 원문 슬라이스 검증 기반 터치 수정 및 불일치 시 전체 메시지 편집 폴백 (S1 해결)
+> - 38개 스킨 3분리 색상(`bg`/`ncolor`/`dcolor`) + 18개 세부 파츠 스위치 + 38종 테마별 컷인(마운트 후 날짜 기록)·터치·상단바·입력창·삽화·TIP·봇 설정창 테마 (S6·S8 해결)
+
+기준 원본: [spark-theme](https://github.com/ggangye111-commits/spark-theme) `personal/스파크 개인판.js`(r070, 2026-12-06 기준) +
 `personal/스파크 테마 모듈 개인판.risum` + `personal/skins/*.css`. 안정판은 `stable` 브랜치(플러그인 r062 + 모듈 r054).
 
 ## 정민이 원하는 것 (2026-12-05 ~ 2026-12-06 `/grill-me` 확정)

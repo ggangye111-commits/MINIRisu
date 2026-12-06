@@ -405,7 +405,7 @@
                 if (restored) {
                     latestChat.message = restored
                     markCharacterDirtyByIndex(DBState.db.characters, target.charIndex, target.chatIndex)
-                    alertToast('재생성이 취소되어 원래 답장으로 되돌렸어요')
+                    alertNormal('재생성이 취소되어 원래 답장으로 되돌렸어요')
                 }
             }
             if(abortControllers.get(key) === controller) abortControllers.delete(key)

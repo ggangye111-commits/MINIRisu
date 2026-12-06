@@ -1,62 +1,63 @@
-/* @skin
-id: zenin-afterdark
-label: 젠인 · 밤의 남자
-description: 애프터톤 젠인 테마. 검정과 상아색, 담뱃불 같은 주황 불씨 하나, 영화 화면의 검은 띠.
-order: 150
-keyframes: za
-*/
-@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600&family=Noto+Sans+KR:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap");
-/* 애프터톤 app/themes/packs/zenin-afterdark를 옮긴 것. 화면 가득한 그림과 담배 연기, 영화 화면의 검은 띠. 밤의 남자.
-   주인공 대사: 살짝 굵은 글씨, 옆에 불씨 하나. 나: 이름 옆 빗금. */
-.ssp-message{--za-bg:#080707;--za-ink:#c7bfb3;--za-strong:#efe7da;--za-mute:#8f877d;--za-ember:#e8593a;--za-ember-rgb:232,89,58;--za-line:rgba(239,231,218,.14);--za-line-strong:rgba(239,231,218,.38);--za-rose:#c98a8c;--za-rose-rgb:201,138,140;--za-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--za-sans:"Noto Sans KR",sans-serif;--za-mono:"IBM Plex Mono",monospace;--ssp-accent:239,231,218;--ssp-default-cue:239,231,218;color:var(--za-ink);font-family:var(--za-serif);background:var(--za-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
-/* 영화 화면의 검은 띠: 위아래로 조금 더 짙은 띠 + 아주 옅은 담배 연기 */
-.ssp-message::before{inset:0;border:0;filter:none;opacity:1;box-shadow:inset 0 .55rem 0 #030303,inset 0 -.55rem 0 #030303}
-.ssp-message::after{inset:0;background:radial-gradient(40% 25% at 78% 18%,rgba(239,231,218,.05),transparent 70%),radial-gradient(30% 20% at 70% 30%,rgba(239,231,218,.035),transparent 70%);opacity:1;animation:za-smoke 18s ease-in-out infinite alternate}
-.ssp-message-head{color:var(--za-mute);font:500 .76rem/1.3 var(--za-sans);letter-spacing:.22em}
-/* 이름 앞: 담뱃불 불씨 */
-.ssp-message-head::before{width:.34rem;height:.34rem;border-radius:50%;clip-path:none;background:var(--za-ember);box-shadow:0 0 8px 2px rgba(var(--za-ember-rgb),.65);animation:za-ember 3.4s ease-in-out infinite}
-.ssp-message-user .ssp-message-head::before{transform:none}
-.ssp-message-head::after{background:var(--za-line)}
-/* 사진: 가로로 긴 영화 스틸 — 위아래 검은 띠, 원래 색 */
-.ssp-image-shell{margin:.6rem auto 1.4rem;padding:.5rem 0;background:#030303}
-.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
-.ssp-avatar,.ssp-avatar-frame{aspect-ratio:21/10;filter:none;-webkit-mask-image:none;mask-image:none}
-/* 본문 */
-.ssp-copy{color:var(--za-ink);font-family:var(--za-serif);font-weight:500;line-height:1.9;--ssp-em-ink:var(--za-ember-rgb);--ssp-strong-ink:239,231,218}
-.ssp-copy strong{color:var(--za-strong);-webkit-text-fill-color:var(--za-strong)}
-/* 이름표: 가는 고딕, 넓은 자간 */
-.spark-edit-cue-label{gap:.55em;margin:.2em 0 .24em;font:500 .74em/1.4 var(--za-sans);letter-spacing:.2em}
-.spark-cue-spark{width:4px;height:4px;border-radius:50%;clip-path:none;filter:none;transform:none}
-/* 주인공: 상아색 이름 + 불씨, 말은 살짝 굵게 */
-.spark-speaker-char{--ssp-skin-label:var(--za-strong)}
-.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:var(--za-ember);width:5px;height:5px;box-shadow:0 0 7px 2px rgba(var(--za-ember-rgb),.6);animation:za-ember 3.4s ease-in-out infinite}
-.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(239,231,218,.08);font-weight:600}
-/* 나: 장밋빛 이름 + 빗금 */
-.spark-speaker-user{--ssp-skin-label:var(--za-rose)}
-.spark-speaker-user .spark-cue-spark{display:none}
-.spark-speaker-user::after{content:"";width:16px;height:10px;background:repeating-linear-gradient(115deg,var(--za-rose) 0 1px,transparent 1px 5px);opacity:.8}
-.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--za-rose-rgb),.12)}
-.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--za-strong);--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--za-serif);font-weight:500;line-height:1.72}
-.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--za-mute);font-weight:400}
-/* 제목: 자막처럼 */
-.ssp-story-heading::before{content:"";width:.3em;height:.3em;border-radius:50%;background:var(--za-ember);box-shadow:0 0 6px rgba(var(--za-ember-rgb),.7);text-shadow:none}
-.ssp-story-heading .ssp-heading-kicker{color:var(--za-ember);font:500 .66em var(--za-mono);letter-spacing:.2em}
-.ssp-story-heading .ssp-heading-title{color:var(--za-strong);font-weight:500;letter-spacing:.08em}
-.ssp-volume-heading{border-top:0;border-bottom:0;padding:.9em 0;background:linear-gradient(#030303,#030303) 0 0/100% .3rem no-repeat,linear-gradient(#030303,#030303) 0 100%/100% .3rem no-repeat}
-.ssp-chapter-heading::after{background:var(--za-line)}
-.spark-scene-break::before,.spark-scene-break::after{background:var(--za-line-strong);box-shadow:none}
-.spark-scene-break-mark{font-size:0;width:5px;height:5px;border-radius:50%;background:var(--za-ember);box-shadow:0 0 6px rgba(var(--za-ember-rgb),.7);text-shadow:none}
-/* 시점 표시: 필름 한 칸 — 구멍 줄 사이 「SC.」 이름 */
-.spark-pov-marker{margin:1.6em 0 1.3em}
-.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
-.spark-pov-marker-name{--ssp-skin-pov-name:#f0e8dc;display:flex;align-items:baseline;gap:.6em;padding:12px 18px;background:linear-gradient(90deg,#d8cfc2 0 4px,transparent 4px 9px) 2px 3px/9px 3px repeat-x,linear-gradient(90deg,#d8cfc2 0 4px,transparent 4px 9px) 2px calc(100% - 3px)/9px 3px repeat-x,linear-gradient(180deg,#1a1412,#0e0b0a);box-shadow:0 0 0 1px #1a1716,inset 1px 0 #2a2523,inset -1px 0 #2a2523;font:400 .84em/1.2 var(--za-sans);letter-spacing:.14em;text-shadow:none}
-.spark-pov-marker-name::before{content:"SC.";color:var(--za-ember);-webkit-text-fill-color:var(--za-ember);font:600 .7em var(--za-mono)}
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B600&family=Noto+Sans+KR:wght@400%3B500&family=IBM+Plex+Mono:wght@500&display=swap");
+/* Spark compiled skin (3-way color): zenin-afterdark — 젠인 · 밤의 남자 */
+.ssp-message.ssp-skin-zenin-afterdark{--za-bg:#080707;--za-ink:#c7bfb3;--za-strong:#efe7da;--za-mute:#8f877d;--za-ember:#e8593a;--za-ember-rgb:232,89,58;--za-line:rgba(239,231,218,.14);--za-line-strong:rgba(239,231,218,.38);--za-rose:#c98a8c;--za-rose-rgb:201,138,140;--za-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--za-sans:"Noto Sans KR",sans-serif;--za-mono:"IBM Plex Mono",monospace}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-bg){--ssp-accent:239,231,218;--ssp-default-cue:239,231,218;background:var(--za-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-ncolor){color:var(--za-ink)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-font){font-family:var(--za-serif)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-zenin-afterdark::before{inset:0;border:0;filter:none;opacity:1;box-shadow:inset 0 .55rem 0 #030303,inset 0 -.55rem 0 #030303}
+.ssp-message:not(.ssp-off-bg).ssp-skin-zenin-afterdark::after{inset:0;background:radial-gradient(40% 25% at 78% 18%,rgba(239,231,218,.05),transparent 70%),radial-gradient(30% 20% at 70% 30%,rgba(239,231,218,.035),transparent 70%);opacity:1;animation:za-smoke 18s ease-in-out infinite alternate}
+.ssp-message:not(.ssp-off-bg).ssp-skin-zenin-afterdark:not(.ssp-off-ncolor) .ssp-message-head{color:var(--za-mute)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-zenin-afterdark:not(.ssp-off-font) .ssp-message-head{font:500 .76rem/1.3 var(--za-sans);letter-spacing:.22em}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-bg) .ssp-message-head::before{width:.34rem;height:.34rem;border-radius:50%;clip-path:none;background:var(--za-ember);box-shadow:0 0 8px 2px rgba(var(--za-ember-rgb),.65);animation:za-ember 3.4s ease-in-out infinite}
+.ssp-message-user.ssp-skin-zenin-afterdark:not(.ssp-off-bg) .ssp-message-head::before{transform:none}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-bg) .ssp-message-head::after{background:var(--za-line)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-card) .ssp-image-shell{margin:.6rem auto 1.4rem;padding:.5rem 0;background:#030303}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-card) .ssp-orbit-dot{display:none}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-card) .ssp-avatar-frame{aspect-ratio:21/10;filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-zenin-afterdark:not(.ssp-off-text) .ssp-copy{color:var(--za-ink)}
+.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-text) .ssp-copy{font-family:var(--za-serif);font-weight:500}
+.ssp-message:not(.ssp-off-size).ssp-skin-zenin-afterdark:not(.ssp-off-text) .ssp-copy{line-height:1.9}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-text) .ssp-copy{--ssp-em-ink:var(--za-ember-rgb);--ssp-strong-ink:239,231,218}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-zenin-afterdark:not(.ssp-off-text) .ssp-copy strong{color:var(--za-strong);-webkit-text-fill-color:var(--za-strong)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){gap:.55em;margin:.2em 0 .24em}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-font) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){font:500 .74em/1.4 var(--za-sans);letter-spacing:.2em}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) :where(.spark-speaker-char) .spark-cue-spark,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user) .spark-cue-spark,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)) .spark-cue-spark{width:4px;height:4px;border-radius:50%;clip-path:none;filter:none;transform:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-dcolor) .spark-speaker-char{--ssp-skin-label:var(--za-strong)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) .spark-speaker-char .spark-cue-spark{--ssp-skin-accent:var(--za-ember);width:5px;height:5px;box-shadow:0 0 7px 2px rgba(var(--za-ember-rgb),.6);animation:za-ember 3.4s ease-in-out infinite}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(239,231,218,.08)}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-font) .spark-speaker-char+.spark-edit-cue-dialogue{font-weight:600}
+.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label:var(--za-rose)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-speaker-user .spark-cue-spark{display:none}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-speaker-user::after{content:"";width:16px;height:10px;background:repeating-linear-gradient(115deg,var(--za-rose) 0 1px,transparent 1px 5px);opacity:.8}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--za-rose-rgb),.12)}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-text:var(--za-strong)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-orphan{font-family:var(--za-serif);font-weight:500}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-size) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-size).ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-zenin-afterdark:not(.ssp-off-size) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-zenin-afterdark:not(.ssp-off-size) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-mob).ssp-skin-zenin-afterdark:not(.ssp-off-size) .spark-edit-orphan{line-height:1.72}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) .spark-speaker-char+.spark-edit-thought,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-dcolor) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:var(--za-mute)}
+.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-zenin-afterdark:not(.ssp-off-font) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-font).ssp-skin-zenin-afterdark:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{font-weight:400}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .ssp-story-heading::before{content:"";width:.3em;height:.3em;border-radius:50%;background:var(--za-ember);box-shadow:0 0 6px rgba(var(--za-ember-rgb),.7);text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-kicker{color:var(--za-ember)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-font) .ssp-story-heading .ssp-heading-kicker{font:500 .66em var(--za-mono);letter-spacing:.2em}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-title{color:var(--za-strong)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-font) .ssp-story-heading .ssp-heading-title{font-weight:500;letter-spacing:.08em}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .ssp-volume-heading{border-top:0;border-bottom:0;padding:.9em 0;background:linear-gradient(#030303,#030303) 0 0/100% .3rem no-repeat,linear-gradient(#030303,#030303) 0 100%/100% .3rem no-repeat}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .ssp-chapter-heading::after{background:var(--za-line)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-scene-break::before,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-scene-break::after{background:var(--za-line-strong);box-shadow:none}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-scene-break-mark{font-size:0;width:5px;height:5px;border-radius:50%;background:var(--za-ember);box-shadow:0 0 6px rgba(var(--za-ember-rgb),.7);text-shadow:none}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-pov-marker{margin:1.6em 0 1.3em}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-pov-marker-mark,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-pov-marker-stem{display:none}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-pov-marker-name{--ssp-skin-pov-name:#f0e8dc;display:flex;align-items:baseline;gap:.6em;padding:12px 18px;background:linear-gradient(90deg,#d8cfc2 0 4px,transparent 4px 9px) 2px 3px/9px 3px repeat-x,linear-gradient(90deg,#d8cfc2 0 4px,transparent 4px 9px) 2px calc(100% - 3px)/9px 3px repeat-x,linear-gradient(180deg,#1a1412,#0e0b0a);box-shadow:0 0 0 1px #1a1716,inset 1px 0 #2a2523,inset -1px 0 #2a2523;text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-font) .spark-pov-marker-name{font:400 .84em/1.2 var(--za-sans);letter-spacing:.14em}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .spark-pov-marker-name::before{content:"SC."}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-ncolor) .spark-pov-marker-name::before{color:var(--za-ember);-webkit-text-fill-color:var(--za-ember)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-font) .spark-pov-marker-name::before{font:600 .7em var(--za-mono)}
 @keyframes za-ember{0%,100%{opacity:.75}45%{opacity:1;box-shadow:0 0 11px 3px rgba(232,89,58,.75)}}
 @keyframes za-smoke{from{transform:translate(0,0)}to{transform:translate(-1rem,-.6rem)}}
-@media (prefers-reduced-motion:reduce){.ssp-message::after,.ssp-message-head::before,.spark-speaker-char .spark-cue-spark{animation:none}}
-/* <<ip-scene */
-/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 담뱃불. */
-.ip-scene{font-family:var(--za-sans);color:var(--za-mute);opacity:1}
-.ip-scene-place{color:var(--za-strong)}
-.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:4px;border-radius:50%;background:var(--za-ember);box-shadow:0 0 5px rgba(var(--za-ember-rgb),.7)}
-/* ip-scene>> */
+@media (prefers-reduced-motion:reduce){.ssp-message:not(.ssp-off-bg).ssp-skin-zenin-afterdark::after,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-bg) .ssp-message-head::before,.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-char) .spark-speaker-char .spark-cue-spark{animation:none}}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-font) .ip-scene{font-family:var(--za-sans)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-ncolor) .ip-scene{color:var(--za-mute)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .ip-scene{opacity:1}
+.ssp-message:not(.ssp-off-divider).ssp-skin-zenin-afterdark:not(.ssp-off-ncolor) .ip-scene-place{color:var(--za-strong)}
+.ssp-message.ssp-skin-zenin-afterdark:not(.ssp-off-divider) .ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:4px;border-radius:50%;background:var(--za-ember);box-shadow:0 0 5px rgba(var(--za-ember-rgb),.7)}

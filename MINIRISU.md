@@ -45,7 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (empty — 0.3.16 released)
+- 내장 에셋의 신(`r017`)·정리의 신(`r011`)·스파크 테마(`r070`+모듈 `r057`+38종 월드 팩) 100% 무손실 전면 재이식 (점검 보고서 S1~S8, A1~A6, O1~O7, D1, X1 전수 해결: `extensions.assetGod.folders` 직결, 중앙 디렉터리 ZIP64+manifest 스트리밍, 해시 중복 검사, `hydrateChat` 채팅 로어 깨우기, 리스 원본 로어 필드·정규식 형식·실제 `processScriptFull` 추적기, `ParseMarkdown` 정식 스파크 파이프라인, 기존 `pluginCustomStorage` 6종 키 직결 및 사진 카드 모듈 에셋 복원, 18개 세부 파츠·색상 3분리·38개 테마 컷인/터치/상단바/입력창/삽화/TIP 지원)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -136,6 +136,15 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   (feature `addCharacter`, `prepareCharacterForAdd` + `createBlankChar`) appends one bot with a free chaId. Both in
   `plugins/apiV3/minirisuPluginBridge.svelte.ts` / `v3.svelte.ts`, tests in `minirisuPluginBridge.test.ts`. Users: Asset
   Maid r91 (illustration save), AssetGod r016 (module → character); see `docs/PLUGINS.md`.
+- Built-in AssetGod (`src/ts/assetGod/assetGodCore.ts`, `assetGodZip.ts`, `AssetGodPanel.svelte`):
+  - Stores folders directly on character/module `extensions.assetGod.folders` (100% compatible with AssetGod plugin r017 and backups).
+  - Central-Directory + ZIP64 single-entry streaming import/export with `_assetgod_manifest.json`, SHA-256 content-hash duplicate detection, AssetMaid 2-step deletion guard, inline rename + reference updater, unused finder, emotion slimming, and metadata cleaner.
+- Built-in OrganizeGod (`src/ts/organizeGod/organizeGodCore.ts`, `OrganizeGodPanel.svelte`):
+  - Hydrates single lazy chats via `hydrateChat` before editing chat lore (never `hydrateAllLazyChats`), exposes full Risu `loreBook` fields with instant dirty tracking, Risu `{ type: 'regex', data }` import/export, visible-list-aware ↑/↓ movement, folder-key-remapping copy/paste, real `processScriptFull` step-trace hook (`onStepTrace`), module conflict inspector, and `[정리의 신 뷰 | 리스 기본 뷰]` toggle in `CharConfig` scripts tab.
+- Built-in Spark Theme (`src/ts/spark/sparkSettings.svelte.ts`, `sparkEngine.ts`, `sparkModuleAssets.ts`, `sparkSkins.ts`, `sparkWorldPacks.ts`, `SparkSettingsPanel.svelte`, `SparkCutinOverlay.svelte`, `SparkTouchEffects.svelte`, `SparkTapEditModal.svelte`):
+  - Runs inside `processScriptFull(..., 'editdisplay')` inside `ParseMarkdown` (preserving Ipari_Status, 간단 메시지, GigaTrans, S2D.TTS `x-risu-spark-tts`, and Markdown) with exact Spark r057 base CSS + 4 layout regexes.
+  - Directly reads/writes original `pluginCustomStorage` keys (`public_soft_spark_skins_v1`, `palette_settings_v1`, `auto_colors_v2`, `room_speakers_v1`, `avatar_cards_v1`) and supports `스파크 사진 카드` module assets without disabling photo-card modules.
+  - 38 lazy-loaded compiled skins with 3-way color split (`bg` / `ncolor` / `dcolor`), 18 granular global+per-bot part toggles, raw-slice-verified tap-to-edit (`msg.data`), and 38 theme-specific world packs (topBar, inputBar, inlayFrame, tipBox, botSettings, dailyCutin recorded after mount, touchEffects).
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
   `vite.config.ts` keeps `console.warn`/`console.error` in production builds so `devlog.svelte.ts` captures them.
@@ -153,16 +162,6 @@ If adb says "unauthorized": close chrome://inspect, `adb kill-server`, revoke US
 authorizations on the phone, toggle USB debugging, replug.
 
 ## Later — only when Jeongmin asks
-- Build plugins into MINIRisu as app features: Spark theme (스파크 개인판), 정리의 신 (OrganizeGod), 에셋의 신 (AssetGod).
-  She will say when; Claude usage is limited, so do not start these on your own.
-- Memory traps found 2026-12-05 in the plugins were fixed in the plugins themselves the same day (Jeongmin asked):
-  정리의 신 reads `getCharacterDirectory` for "다른 캐릭터의 로어 가져오기" and saves modules with `setDatabaseLite`;
-  에셋의 신 builds its bot list from `getCharacterListLite` + `getCharacterAssetsLite` and adds characters with
-  `addCharacter`; Asset Maid writes assets with `setCharacterAssets`. When building these plugins in, keep the same rule.
-  - 스파크 테마 (spark-theme): only reads the current bot (`getCharacter`) — no trap found. Everything else for the Spark
-    build-in (the tap-to-edit bug on broken/odd text, AFTERTONE cut-ins, theming the bot's settings screens, gesture
-    conflicts, per-bot theme storage) is in [`docs/SPARK_INTEGRATION.md`](./docs/SPARK_INTEGRATION.md). Read it first.
-  - Rule: built-in features must not call `hydrateAllLazyChats` or snapshot whole characters to read assets, names or lore.
 - Asset Maid illustrations in their own storage instead of the bot's additional assets. Today they stay in
   `additionalAssets` (Asset Maid reads and verifies that list in many places) and MINIRisu only separates them in
   the UI and in exports (`src/ts/assetMaidAssets.ts`). A real move needs Asset Maid changes in step with MINIRisu.

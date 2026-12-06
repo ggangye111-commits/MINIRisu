@@ -49,7 +49,7 @@
         markDailyCutinShown,
         resolveSparkConfigForBot,
         shouldShowDailyCutin,
-        sparkSettings,
+        sparkStore,
     } from './ts/spark/sparkSettings.svelte';
     import { SPARK_SKINS, syncSparkStylesToDom } from './ts/spark/sparkSkins';
     import { getFileSrc } from './ts/globalApi.svelte';
@@ -103,20 +103,12 @@
         return startAuroraArt(dark)
     })
 
-    // MINIRisu Built-in Spark Theme: lazy-load only the current bot's skin CSS & trigger 1x/day cut-in.
-    let activeSparkCutin = $state<{ name: string; imageUrl: string; skinLabel: string } | null>(null)
+    // MINIRisu Built-in Spark Theme: lazy-load only the current bot's skin CSS & trigger 1x/day cut-in AFTER mount.
+    let activeSparkCutin = $state<{ chaId: string; skinId: string; name: string; imageUrl: string; skinLabel: string } | null>(null)
     let activeSparkConfig = $derived.by(() => {
-        sparkSettings.enabled
-        sparkSettings.defaultSkinId
-        sparkSettings.defaultChatBg
-        sparkSettings.defaultNarrationColor
-        sparkSettings.defaultDialogueColor
-        sparkSettings.defaultThemeBotSettings
-        sparkSettings.defaultDailyCutin
-        sparkSettings.defaultTouchEffects
-        sparkSettings.perBot
+        sparkStore.revision
         const cur = $selectedCharID >= 0 ? DBState.db.characters?.[$selectedCharID] : null
-        return resolveSparkConfigForBot(cur?.chaId)
+        return resolveSparkConfigForBot(cur?.chaId, cur?.name)
     })
 
     $effect(() => {
@@ -124,10 +116,7 @@
         void syncSparkStylesToDom({
             enabled: cfg.enabled,
             skinId: cfg.skinId,
-            chatBg: cfg.chatBg,
-            narrationColor: cfg.narrationColor,
-            dialogueColor: cfg.dialogueColor,
-            themeBotSettings: cfg.themeBotSettings,
+            parts: cfg.parts,
         })
     })
 
@@ -136,18 +125,19 @@
         if (idx < 0 || !activeSparkConfig.enabled) return
         const char = DBState.db.characters?.[idx]
         if (!char?.chaId) return
-        if (!shouldShowDailyCutin(char.chaId)) return
-        markDailyCutinShown(char.chaId)
-        const skinLabel = SPARK_SKINS.find((s) => s.id === activeSparkConfig.skinId)?.label ?? ''
+        if (!shouldShowDailyCutin(char.chaId, char.name)) return
+        const chaId = char.chaId
+        const skinId = activeSparkConfig.skinId
+        const skinLabel = SPARK_SKINS.find((s) => s.id === skinId)?.label ?? ''
         const name = char.name || ''
         if (char.image) {
             getFileSrc(char.image).then((imageUrl) => {
-                activeSparkCutin = { name, imageUrl: imageUrl || '', skinLabel }
+                activeSparkCutin = { chaId, skinId, name, imageUrl: imageUrl || '', skinLabel }
             }).catch(() => {
-                activeSparkCutin = { name, imageUrl: '', skinLabel }
+                activeSparkCutin = { chaId, skinId, name, imageUrl: '', skinLabel }
             })
         } else {
-            activeSparkCutin = { name, imageUrl: '', skinLabel }
+            activeSparkCutin = { chaId, skinId, name, imageUrl: '', skinLabel }
         }
     })
 
@@ -359,13 +349,15 @@
     {/if}
     {#if activeSparkCutin}
         <SparkCutinOverlay
-            botName={activeSparkCutin.name}
-            botImageUrl={activeSparkCutin.imageUrl}
+            skinId={activeSparkCutin.skinId}
+            name={activeSparkCutin.name}
+            imageUrl={activeSparkCutin.imageUrl}
             skinLabel={activeSparkCutin.skinLabel}
-            onDone={() => { activeSparkCutin = null }}
+            onShown={() => { if (activeSparkCutin) markDailyCutinShown(activeSparkCutin.chaId) }}
+            onClose={() => { activeSparkCutin = null }}
         />
     {/if}
-    <SparkTouchEffects enabled={activeSparkConfig.enabled && activeSparkConfig.touchEffects} />
+    <SparkTouchEffects enabled={activeSparkConfig.enabled && activeSparkConfig.parts.touchEffects} skinId={activeSparkConfig.skinId} />
     <ImageQuickZoom />
     {#if pluginContainerState.open}
         <BackLayer onback={() => { pluginContainerState.close?.() }} />

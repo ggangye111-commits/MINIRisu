@@ -1,73 +1,66 @@
-/* @skin
-id: ishikawa-iori-bento
-label: 이오리 · 도시락
-description: 애프터톤 이오리 테마의 안쪽. 뚜껑을 연 도시락 속처럼 어둡고 축축한 바탕, 김 서린 사진, 호박색·복숭아색.
-order: 50
-keyframes: io
-*/
-@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600&family=Noto+Sans+KR:wght@500;600&family=Shippori+Mincho:wght@500;600&display=swap");
-/* 애프터톤 app/themes/packs/ishikawa-iori-bento의 로그 안쪽을 옮긴 것.
-   바깥은 반듯한 모범생 도시락, 뚜껑을 열면(로그) 어둡고 축축하고 질척한 속. 상아색 명조, 이오리 = 간장 조림 호박색, 나 = 복숭아색.
-   찬합(검은 옻칠 + 붉은 안쪽)의 선, 맺힌 물방울. 둥근 카드·종이 느낌 없음. */
-.ssp-message{--io-wet:#110f0b;--io-ink:#ddd1bb;--io-bright:#efe4cf;--io-dim:#a99d84;--io-amber:#d9a441;--io-amber-rgb:217,164,65;--io-peach:#e8a38c;--io-peach-rgb:232,163,140;--io-lacquer:#0d0b0b;--io-vermilion:#9e1f1c;--io-lid:#5b2a22;--io-rice:#efe6d2;--io-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--io-mincho:"Shippori Mincho","Noto Serif KR",serif;--io-sans:"Noto Sans KR",sans-serif;--ssp-accent:var(--io-amber-rgb);--ssp-default-cue:169,157,132;color:var(--io-ink);font-family:var(--io-serif);background:radial-gradient(90% 55% at 18% 0,rgba(255,236,200,.06),transparent 70%),linear-gradient(180deg,#15120d,var(--io-wet));backdrop-filter:none;-webkit-backdrop-filter:none}
-/* 찬합의 테두리: 붉은 안쪽 선 + 검은 옻칠 */
-.ssp-message::before{inset:.35rem;border:1px solid rgba(158,31,28,.5);box-shadow:inset 0 0 0 3px rgba(13,11,11,.7),inset 0 0 0 4px rgba(91,42,34,.45);filter:none;opacity:1}
-/* 맺힌 물방울 몇 개(움직이지 않는다) */
-.ssp-message::after{inset:.6rem 1rem;background:radial-gradient(ellipse 2.4px 3.2px at 7% 22%,rgba(239,228,207,.22),transparent),radial-gradient(ellipse 1.8px 2.4px at 91% 14%,rgba(239,228,207,.18),transparent),radial-gradient(ellipse 2.2px 3px at 84% 71%,rgba(239,228,207,.16),transparent),radial-gradient(ellipse 1.6px 2.2px at 12% 83%,rgba(239,228,207,.16),transparent);animation:none;opacity:1}
-.ssp-message-head{color:var(--io-amber);font:600 .78rem/1.3 var(--io-sans);letter-spacing:.12em}
-/* 이름 앞 밥알 한 톨 */
-.ssp-message-head::before{width:.36rem;height:.56rem;border-radius:50%;clip-path:none;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg)}
-.ssp-message-user .ssp-message-head::before{transform:rotate(-18deg)}
-.ssp-message-head::after{background:linear-gradient(90deg,rgba(217,164,65,.35),transparent 82%)}
-/* 사진: 김이 서린 유리 너머 — 얼굴 높이 한 줄만 손가락으로 닦아 냈다. 사진은 원래 색 그대로. */
-.ssp-image-shell{margin:.7rem auto 1.5rem;box-shadow:0 0 0 1px var(--io-lid),0 0 0 4px var(--io-lacquer),0 0 0 5px rgba(158,31,28,.55)}
-.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
-.ssp-image-shell::before{z-index:2;inset:0;width:auto;height:auto;opacity:1;transform:none;background:linear-gradient(180deg,rgba(236,228,214,.2),rgba(236,228,214,.14));-webkit-backdrop-filter:blur(1.6px);backdrop-filter:blur(1.6px);-webkit-mask-image:linear-gradient(180deg,#000 0 12%,transparent 18% 52%,#000 58%);mask-image:linear-gradient(180deg,#000 0 12%,transparent 18% 52%,#000 58%)}
-.ssp-image-shell::after{display:none}
-.ssp-orbit-star,.ssp-orbit-dot{display:none}
-/* 김 위를 흘러내리는 물방울 두 개 */
-.ssp-s1,.ssp-s2,.ssp-image-shell:hover .ssp-s1,.ssp-image-shell:hover .ssp-s2{display:block;z-index:3;width:5px;height:7px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;clip-path:none;background:radial-gradient(ellipse at 40% 35%,rgba(255,255,255,.9) 0 20%,rgba(239,228,207,.45) 60%,rgba(239,228,207,.1));opacity:.9;transform:none;animation:io-drip 9s cubic-bezier(.5,0,.8,.6) infinite}
-.ssp-s1{top:8%;left:22%;right:auto;bottom:auto}
-.ssp-s2{top:62%;right:16%;left:auto;bottom:auto;animation-delay:-4.5s;animation-duration:12s}
-/* 본문: 상아색 명조 */
-.ssp-copy{color:var(--io-ink);font-family:var(--io-serif);font-weight:500;line-height:1.86;--ssp-em-ink:var(--io-peach-rgb);--ssp-strong-ink:var(--io-amber-rgb)}
-.ssp-copy strong{color:var(--io-bright);-webkit-text-fill-color:var(--io-bright)}
-/* 이름표: 작은 고딕 이름. 표식은 반들거리는 밥알. */
-.spark-edit-cue-label{gap:.5em;margin:.2em 0 .26em;font:600 .74em/1.3 var(--io-sans);letter-spacing:.1em}
-.spark-cue-spark{width:5px;height:5px;clip-path:none;border-radius:1px;filter:none;transform:rotate(45deg);opacity:.85}
-.spark-speaker-char{--ssp-skin-label:var(--io-amber)}
-.spark-speaker-user{--ssp-skin-label:var(--io-peach)}
-.spark-speaker-char .spark-cue-spark,.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,#efe6d2 60%,#d8ccb2);width:6px;height:9px;border-radius:50%;transform:rotate(18deg);opacity:1}
-/* 대사: 아래로 고이는 시럽 같은 띠. 바깥 왼쪽만 살짝 둥근 칸막이. */
-.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--io-bright);--ssp-skin-cue-sheen:linear-gradient(180deg,transparent 8%,var(--io-band,var(--spark-cue-background,rgba(169,157,132,.16))) 70%,var(--io-band-deep,var(--io-band,var(--spark-cue-background,rgba(169,157,132,.2)))));clip-path:none;-webkit-mask-image:none;mask-image:none;border-radius:3px 0 0 3px;font-family:var(--io-serif);font-weight:500;line-height:1.7}
-.spark-speaker-char+.spark-edit-cue-dialogue{--io-band:rgba(var(--io-amber-rgb),.16);--io-band-deep:rgba(var(--io-amber-rgb),.28)}
-.spark-speaker-user+.spark-edit-cue-dialogue{--io-band:rgba(var(--io-peach-rgb),.15);--io-band-deep:rgba(var(--io-peach-rgb),.26)}
-/* 속마음: 띠 없이 바랜 상아색 */
-.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--io-dim)}
-/* 제목: 찬합 뚜껑 — 검은 옻칠 띠, 붉은 안쪽 선, 명조 제목 */
-.ssp-story-heading{font-family:var(--io-mincho)}
-.ssp-story-heading::before{content:"";width:.4em;height:.62em;border-radius:50%;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg);text-shadow:none}
-.ssp-story-heading .ssp-heading-kicker{color:var(--io-amber);font-family:var(--io-sans);letter-spacing:.14em}
-.ssp-story-heading .ssp-heading-title{color:var(--io-bright);font-weight:600;letter-spacing:.06em}
-.ssp-volume-heading{padding:.8em .9em;border:0;background:var(--io-lacquer);box-shadow:inset 0 0 0 1px rgba(158,31,28,.6),inset 0 0 0 4px var(--io-lacquer),inset 0 0 0 5px rgba(91,42,34,.6)}
-.ssp-chapter-heading::after{background:linear-gradient(90deg,rgba(217,164,65,.45),transparent)}
-/* 장면 구분선: 젓가락 두 짝 사이 밥알 */
-.spark-scene-break::before,.spark-scene-break::after{height:2px;background:linear-gradient(90deg,transparent,#5a3a22);box-shadow:none}
-.spark-scene-break::after{background:linear-gradient(270deg,transparent,#5a3a22)}
-.spark-scene-break-mark{width:6px;height:9px;font-size:0;border-radius:50%;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg);text-shadow:none}
-/* 시점 표시: 뚜껑이 들리는 도시락 — 붉은 칸에 이름, 옆 칸에 밥 */
-.spark-pov-marker{margin:2.1em 0 1.4em}
-.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
-.spark-pov-marker-name{--ssp-skin-pov-name:#f4e8d2;position:relative;display:block;margin-right:28px;padding:.3em .9em;background:#7a2f24;box-shadow:inset 0 0 0 1px #9b4635,0 0 0 5px #120f0b,0 0 0 6px var(--io-lid),0 0 0 9px #1c1812;font:600 .86em/1.3 var(--io-serif);letter-spacing:.14em;text-shadow:none}
-.spark-pov-marker-name::after{content:"";position:absolute;top:0;bottom:0;left:calc(100% + 5px);width:22px;background:radial-gradient(ellipse 2px 1.4px,#f2ece0 98%,transparent) 0 0/5px 4px,#e9e1cf}
-.spark-pov-marker-name::before{content:"";position:absolute;left:-9px;right:-36px;top:-15px;height:7px;border:1px solid var(--io-lid);background:linear-gradient(#2b2219,#120f0b);transform-origin:0 100%}
-.ssp-message-current .spark-pov-marker-name::before{animation:io-lid 4s ease-in-out infinite}
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B600&family=Noto+Sans+KR:wght@500%3B600&family=Shippori+Mincho:wght@500%3B600&display=swap");
+/* Spark compiled skin (3-way color): ishikawa-iori-bento — 이오리 · 도시락 */
+.ssp-message.ssp-skin-ishikawa-iori-bento{--io-wet:#110f0b;--io-ink:#ddd1bb;--io-bright:#efe4cf;--io-dim:#a99d84;--io-amber:#d9a441;--io-amber-rgb:217,164,65;--io-peach:#e8a38c;--io-peach-rgb:232,163,140;--io-lacquer:#0d0b0b;--io-vermilion:#9e1f1c;--io-lid:#5b2a22;--io-rice:#efe6d2;--io-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--io-mincho:"Shippori Mincho","Noto Serif KR",serif;--io-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-bg){--ssp-accent:var(--io-amber-rgb);--ssp-default-cue:169,157,132;background:radial-gradient(90% 55% at 18% 0,rgba(255,236,200,.06),transparent 70%),linear-gradient(180deg,#15120d,var(--io-wet));backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-ncolor){color:var(--io-ink)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-font){font-family:var(--io-serif)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-ishikawa-iori-bento::before{inset:.35rem;border:1px solid rgba(158,31,28,.5);box-shadow:inset 0 0 0 3px rgba(13,11,11,.7),inset 0 0 0 4px rgba(91,42,34,.45);filter:none;opacity:1}
+.ssp-message:not(.ssp-off-bg).ssp-skin-ishikawa-iori-bento::after{inset:.6rem 1rem;background:radial-gradient(ellipse 2.4px 3.2px at 7% 22%,rgba(239,228,207,.22),transparent),radial-gradient(ellipse 1.8px 2.4px at 91% 14%,rgba(239,228,207,.18),transparent),radial-gradient(ellipse 2.2px 3px at 84% 71%,rgba(239,228,207,.16),transparent),radial-gradient(ellipse 1.6px 2.2px at 12% 83%,rgba(239,228,207,.16),transparent);animation:none;opacity:1}
+.ssp-message:not(.ssp-off-bg).ssp-skin-ishikawa-iori-bento:not(.ssp-off-ncolor) .ssp-message-head{color:var(--io-amber)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) .ssp-message-head{font:600 .78rem/1.3 var(--io-sans);letter-spacing:.12em}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-bg) .ssp-message-head::before{width:.36rem;height:.56rem;border-radius:50%;clip-path:none;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg)}
+.ssp-message-user.ssp-skin-ishikawa-iori-bento:not(.ssp-off-bg) .ssp-message-head::before{transform:rotate(-18deg)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,rgba(217,164,65,.35),transparent 82%)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;box-shadow:0 0 0 1px var(--io-lid),0 0 0 4px var(--io-lacquer),0 0 0 5px rgba(158,31,28,.55)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-image-shell::before{z-index:2;inset:0;width:auto;height:auto;opacity:1;transform:none;background:linear-gradient(180deg,rgba(236,228,214,.2),rgba(236,228,214,.14));-webkit-backdrop-filter:blur(1.6px);backdrop-filter:blur(1.6px);-webkit-mask-image:linear-gradient(180deg,#000 0 12%,transparent 18% 52%,#000 58%);mask-image:linear-gradient(180deg,#000 0 12%,transparent 18% 52%,#000 58%)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-image-shell::after{display:none}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-orbit-dot{display:none}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-s1,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-s2,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-image-shell:hover .ssp-s1,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-image-shell:hover .ssp-s2{display:block;z-index:3;width:5px;height:7px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;clip-path:none;background:radial-gradient(ellipse at 40% 35%,rgba(255,255,255,.9) 0 20%,rgba(239,228,207,.45) 60%,rgba(239,228,207,.1));opacity:.9;transform:none;animation:io-drip 9s cubic-bezier(.5,0,.8,.6) infinite}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-s1{top:8%;left:22%;right:auto;bottom:auto}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-s2{top:62%;right:16%;left:auto;bottom:auto;animation-delay:-4.5s;animation-duration:12s}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-text) .ssp-copy{color:var(--io-ink)}
+.ssp-message:not(.ssp-off-font).ssp-skin-ishikawa-iori-bento:not(.ssp-off-text) .ssp-copy{font-family:var(--io-serif);font-weight:500}
+.ssp-message:not(.ssp-off-size).ssp-skin-ishikawa-iori-bento:not(.ssp-off-text) .ssp-copy{line-height:1.86}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-text) .ssp-copy{--ssp-em-ink:var(--io-peach-rgb);--ssp-strong-ink:var(--io-amber-rgb)}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-text) .ssp-copy strong{color:var(--io-bright);-webkit-text-fill-color:var(--io-bright)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-char) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){gap:.5em;margin:.2em 0 .26em}
+.ssp-message:not(.ssp-off-char).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-font).ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-font).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){font:600 .74em/1.3 var(--io-sans);letter-spacing:.1em}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-char) :where(.spark-speaker-char) .spark-cue-spark,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) :where(.spark-speaker-user) .spark-cue-spark,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)) .spark-cue-spark{width:5px;height:5px;clip-path:none;border-radius:1px;filter:none;transform:rotate(45deg);opacity:.85}
+.ssp-message:not(.ssp-off-char).ssp-skin-ishikawa-iori-bento:not(.ssp-off-dcolor) .spark-speaker-char{--ssp-skin-label:var(--io-amber)}
+.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label:var(--io-peach)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-char) .spark-speaker-char .spark-cue-spark,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) .spark-speaker-user .spark-cue-spark{--ssp-skin-accent:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,#efe6d2 60%,#d8ccb2);width:6px;height:9px;border-radius:50%;transform:rotate(18deg);opacity:1}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(180deg,transparent 8%,var(--io-band,var(--spark-cue-background,rgba(169,157,132,.16))) 70%,var(--io-band-deep,var(--io-band,var(--spark-cue-background,rgba(169,157,132,.2)))));clip-path:none;-webkit-mask-image:none;mask-image:none;border-radius:3px 0 0 3px}
+.ssp-message:not(.ssp-off-char).ssp-skin-ishikawa-iori-bento:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-text:var(--io-bright)}
+.ssp-message:not(.ssp-off-char).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-font).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-orphan{font-family:var(--io-serif);font-weight:500}
+.ssp-message:not(.ssp-off-char).ssp-skin-ishikawa-iori-bento:not(.ssp-off-size) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-size).ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-ishikawa-iori-bento:not(.ssp-off-size) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-ishikawa-iori-bento:not(.ssp-off-size) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-mob).ssp-skin-ishikawa-iori-bento:not(.ssp-off-size) .spark-edit-orphan{line-height:1.7}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{--io-band:rgba(var(--io-amber-rgb),.16);--io-band-deep:rgba(var(--io-amber-rgb),.28)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{--io-band:rgba(var(--io-peach-rgb),.15);--io-band-deep:rgba(var(--io-peach-rgb),.26)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-char) .spark-speaker-char+.spark-edit-thought,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-ishikawa-iori-bento:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-ishikawa-iori-bento:not(.ssp-off-dcolor) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-ishikawa-iori-bento:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:var(--io-dim)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) .ssp-story-heading{font-family:var(--io-mincho)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .ssp-story-heading::before{content:"";width:.4em;height:.62em;border-radius:50%;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg);text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-kicker{color:var(--io-amber)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) .ssp-story-heading .ssp-heading-kicker{font-family:var(--io-sans);letter-spacing:.14em}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-title{color:var(--io-bright)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) .ssp-story-heading .ssp-heading-title{font-weight:600;letter-spacing:.06em}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .ssp-volume-heading{padding:.8em .9em;border:0;background:var(--io-lacquer);box-shadow:inset 0 0 0 1px rgba(158,31,28,.6),inset 0 0 0 4px var(--io-lacquer),inset 0 0 0 5px rgba(91,42,34,.6)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .ssp-chapter-heading::after{background:linear-gradient(90deg,rgba(217,164,65,.45),transparent)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-scene-break::before,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-scene-break::after{height:2px;background:linear-gradient(90deg,transparent,#5a3a22);box-shadow:none}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-scene-break::after{background:linear-gradient(270deg,transparent,#5a3a22)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-scene-break-mark{width:6px;height:9px;font-size:0;border-radius:50%;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg);text-shadow:none}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker{margin:2.1em 0 1.4em}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker-mark,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker-stem{display:none}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker-name{--ssp-skin-pov-name:#f4e8d2;position:relative;display:block;margin-right:28px;padding:.3em .9em;background:#7a2f24;box-shadow:inset 0 0 0 1px #9b4635,0 0 0 5px #120f0b,0 0 0 6px var(--io-lid),0 0 0 9px #1c1812;text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) .spark-pov-marker-name{font:600 .86em/1.3 var(--io-serif);letter-spacing:.14em}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker-name::after{content:"";position:absolute;top:0;bottom:0;left:calc(100% + 5px);width:22px;background:radial-gradient(ellipse 2px 1.4px,#f2ece0 98%,transparent) 0 0/5px 4px,#e9e1cf}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker-name::before{content:"";position:absolute;left:-9px;right:-36px;top:-15px;height:7px;border:1px solid var(--io-lid);background:linear-gradient(#2b2219,#120f0b);transform-origin:0 100%}
+.ssp-message-current.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker-name::before{animation:io-lid 4s ease-in-out infinite}
 @keyframes io-drip{0%{transform:translateY(0) scaleY(1);opacity:0}10%{opacity:.9}55%{transform:translateY(1.6rem) scaleY(1.25)}100%{transform:translateY(4.2rem) scaleY(1.1);opacity:0}}
 @keyframes io-lid{0%,55%,100%{transform:none}70%,85%{transform:rotate(-7deg)}}
-@media (prefers-reduced-motion:reduce){.ssp-s1,.ssp-s2,.spark-pov-marker-name::before{animation:none}}
-/* <<ip-scene */
-/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 밥알. */
-.ip-scene{font-family:var(--io-mincho);color:var(--io-dim);opacity:1}
-.ip-scene-place{color:var(--io-amber)}
-.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:6px;border-radius:50%;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg)}
-/* ip-scene>> */
+@media (prefers-reduced-motion:reduce){.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-s1,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-card) .ssp-s2,.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .spark-pov-marker-name::before{animation:none}}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-font) .ip-scene{font-family:var(--io-mincho)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-ncolor) .ip-scene{color:var(--io-dim)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .ip-scene{opacity:1}
+.ssp-message:not(.ssp-off-divider).ssp-skin-ishikawa-iori-bento:not(.ssp-off-ncolor) .ip-scene-place{color:var(--io-amber)}
+.ssp-message.ssp-skin-ishikawa-iori-bento:not(.ssp-off-divider) .ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:4px;height:6px;border-radius:50%;background:radial-gradient(ellipse at 38% 30%,#fffdf6 0 25%,var(--io-rice) 60%,#d8ccb2);transform:rotate(18deg)}

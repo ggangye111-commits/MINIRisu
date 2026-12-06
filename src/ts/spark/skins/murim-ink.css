@@ -1,54 +1,61 @@
-/* @skin
-id: murim-ink
-label: 무림 · 먹과 검
-description: 애프터톤 무림 테마. 흰 화선지, 짙은 먹, 자두빛 인장, 칼날과 칼자루 시점 표시.
-order: 360
-keyframes: mu
-*/
-@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700;900&display=swap");
-/* 애프터톤 app/themes/packs/murim-ink를 옮긴 것. 화선지(#f5f4f2) 위 먹(#2a2628), 포인트는 자두빛(#b0466e). */
-.ssp-message{--mu-paper:#f5f4f2;--mu-ink:#2a2628;--mu-body:#3a3537;--mu-sub:#6e6669;--mu-rule:rgba(42,38,40,.16);--mu-plum:#b0466e;--mu-plum-rgb:176,70,110;--mu-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ssp-accent:42,38,40;--ssp-default-cue:var(--mu-plum-rgb);--ssp-skin-strong:var(--mu-ink);--ssp-skin-translation:#5a5356;--ssp-skin-thought-translation:#6e6669;--ssp-skin-pov-name:var(--mu-ink);--ssp-skin-history-bg:var(--mu-paper);--ssp-skin-history-ink:var(--mu-body);color:var(--mu-body);font-family:var(--mu-serif);background:radial-gradient(50% 24% at 100% 0,rgba(42,38,40,.1),transparent 70%),var(--mu-paper);backdrop-filter:none;-webkit-backdrop-filter:none}
-/* 왼쪽 굵은 먹 붓자국 */
-.ssp-message::before{inset:0 auto 0 0;width:.32rem;border:0;box-shadow:none;filter:none;opacity:.85;background:linear-gradient(180deg,transparent,var(--mu-ink) 8% 70%,rgba(42,38,40,.4) 85%,transparent)}
-.ssp-message::after{display:none}
-.ssp-message-head{color:var(--mu-ink);font:900 .84rem/1.3 var(--mu-serif);letter-spacing:.22em}
-.ssp-message-head::before{width:.55rem;height:.55rem;clip-path:none;border-radius:1px;background:var(--mu-plum)}
-.ssp-message-user .ssp-message-head::before{transform:none;background:none;box-shadow:inset 0 0 0 1.5px var(--mu-plum)}
-.ssp-message-head::after{background:var(--mu-rule)}
-.ssp-image-shell{margin:.7rem auto 1.5rem;box-shadow:0 0 0 1px var(--mu-ink),6px 6px 0 rgba(42,38,40,.12)}
-.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
-.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
-.ssp-copy{color:var(--mu-body);font-family:var(--mu-serif);font-weight:500;line-height:1.9;--ssp-em-ink:var(--mu-plum-rgb);--ssp-strong-ink:42,38,40;--ssp-ink:var(--mu-plum)}
-.ssp-copy strong,.spark-inline-quote{color:var(--mu-ink);-webkit-text-fill-color:var(--mu-ink)}
-.ssp-copy em{color:#8e3356;-webkit-text-fill-color:#8e3356}
-.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 40%,var(--mu-ink));gap:.5em;margin:.2em 0 .22em;font:700 .78em/1.4 var(--mu-serif);letter-spacing:.14em}
-.spark-cue-spark{width:12px;height:2px;clip-path:none;filter:none;transform:none}
-.spark-speaker-char{--ssp-skin-label:var(--mu-ink)}
-.spark-speaker-char+.spark-edit-cue-dialogue{box-shadow:inset 2px 0 0 var(--mu-ink);--ssp-skin-cue-pad-left:.65em}
-.spark-speaker-user{--ssp-skin-label:var(--mu-plum)}
-.spark-speaker-user+.spark-edit-cue-dialogue{box-shadow:inset 2px 0 0 var(--mu-plum);--ssp-skin-cue-pad-left:.65em}
-/* 이름 붙은 그 밖의 인물(모브) 대사는 스파크가 정한 그 사람 색(--spark-cue-background)으로 칠한다 — 누가 말하는지 색으로 구분되게. 주인공·나는 아래에서 테마 색으로. */
-.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.32),rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.06) 85%);--ssp-skin-cue-text:var(--mu-ink);clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--mu-serif);font-weight:500;line-height:1.72}
-.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(42,38,40,.11),rgba(42,38,40,.03) 85%)}
-.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(var(--mu-plum-rgb),.15),rgba(var(--mu-plum-rgb),.03) 85%)}
-.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--mu-sub);box-shadow:none;--ssp-skin-cue-pad-left:0}
-.ssp-story-heading{color:var(--mu-ink)}
-.ssp-story-heading::before{content:"";width:.5em;height:.5em;border-radius:1px;background:var(--mu-plum);text-shadow:none}
-.ssp-story-heading .ssp-heading-kicker{color:var(--mu-sub);letter-spacing:.2em}
-.ssp-story-heading .ssp-heading-title{color:var(--mu-ink);font-weight:900}
-.ssp-volume-heading{border-top:2px solid var(--mu-ink);border-bottom:1px solid var(--mu-rule)}
-.spark-scene-break::before,.spark-scene-break::after{background:var(--mu-rule);box-shadow:none}
-.spark-scene-break-mark{font-size:0;width:14px;height:2px;background:var(--mu-ink);text-shadow:none}
-/* 시점 표시: 칼 한 자루(칼날 → 코등이 → 이름이 칼자루) */
-.spark-pov-marker{flex-direction:row;justify-content:center;align-items:center;gap:0;margin:1.6em 0 1.3em}
-.spark-pov-marker-stem{display:none}
-.spark-pov-marker-mark{width:4.2rem;height:4px;flex:none;background:linear-gradient(90deg,transparent,#9a9497 30%,var(--mu-ink));clip-path:polygon(0 50%,12% 0,100% 0,100% 100%,12% 100%)}
-.spark-pov-marker-mark::before{content:none}
-.spark-pov-marker-name{display:flex;align-items:center;gap:.55em;padding:.2em .9em .2em .4em;border-radius:0 3px 3px 0;background:var(--mu-ink);font:700 .82em/1.2 var(--mu-serif);letter-spacing:.14em;text-shadow:none;--ssp-skin-pov-name:#f5f4f2}
-.spark-pov-marker-name::before{content:"";width:3px;height:1.3em;background:var(--mu-plum)}
-/* <<ip-scene */
-/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 먹 한 획. */
-.ip-scene{font-family:var(--mu-serif);color:var(--mu-sub);opacity:1}
-.ip-scene-place{color:var(--mu-ink)}
-.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:10px;height:1.5px;background:var(--mu-ink)}
-/* ip-scene>> */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700%3B900&display=swap");
+/* Spark compiled skin (3-way color): murim-ink — 무림 · 먹과 검 */
+.ssp-message.ssp-skin-murim-ink{--mu-paper:#f5f4f2;--mu-ink:#2a2628;--mu-body:#3a3537;--mu-sub:#6e6669;--mu-rule:rgba(42,38,40,.16);--mu-plum:#b0466e;--mu-plum-rgb:176,70,110;--mu-serif:"Noto Serif KR","Noto Serif CJK KR",serif}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-bg){--ssp-accent:42,38,40;--ssp-default-cue:var(--mu-plum-rgb);--ssp-skin-history-bg:var(--mu-paper);background:radial-gradient(50% 24% at 100% 0,rgba(42,38,40,.1),transparent 70%),var(--mu-paper);backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-ncolor){--ssp-skin-strong:var(--mu-ink);--ssp-skin-translation:#5a5356;--ssp-skin-history-ink:var(--mu-body);color:var(--mu-body)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#6e6669}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider){--ssp-skin-pov-name:var(--mu-ink)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-font){font-family:var(--mu-serif)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-murim-ink::before{inset:0 auto 0 0;width:.32rem;border:0;box-shadow:none;filter:none;opacity:.85;background:linear-gradient(180deg,transparent,var(--mu-ink) 8% 70%,rgba(42,38,40,.4) 85%,transparent)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-murim-ink::after{display:none}
+.ssp-message:not(.ssp-off-bg).ssp-skin-murim-ink:not(.ssp-off-ncolor) .ssp-message-head{color:var(--mu-ink)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-murim-ink:not(.ssp-off-font) .ssp-message-head{font:900 .84rem/1.3 var(--mu-serif);letter-spacing:.22em}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-bg) .ssp-message-head::before{width:.55rem;height:.55rem;clip-path:none;border-radius:1px;background:var(--mu-plum)}
+.ssp-message-user.ssp-skin-murim-ink:not(.ssp-off-bg) .ssp-message-head::before{transform:none;background:none;box-shadow:inset 0 0 0 1.5px var(--mu-plum)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-bg) .ssp-message-head::after{background:var(--mu-rule)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;box-shadow:0 0 0 1px var(--mu-ink),6px 6px 0 rgba(42,38,40,.12)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-card) .ssp-orbit-dot{display:none}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-murim-ink:not(.ssp-off-text) .ssp-copy{color:var(--mu-body);--ssp-ink:var(--mu-plum)}
+.ssp-message:not(.ssp-off-font).ssp-skin-murim-ink:not(.ssp-off-text) .ssp-copy{font-family:var(--mu-serif);font-weight:500}
+.ssp-message:not(.ssp-off-size).ssp-skin-murim-ink:not(.ssp-off-text) .ssp-copy{line-height:1.9}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-text) .ssp-copy{--ssp-em-ink:var(--mu-plum-rgb);--ssp-strong-ink:42,38,40}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-murim-ink:not(.ssp-off-text) .ssp-copy strong,.ssp-message:not(.ssp-off-ncolor).ssp-skin-murim-ink:not(.ssp-off-text) .spark-inline-quote{color:var(--mu-ink);-webkit-text-fill-color:var(--mu-ink)}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-murim-ink:not(.ssp-off-text) .ssp-copy em{color:#8e3356;-webkit-text-fill-color:#8e3356}
+.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-dcolor) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 40%,var(--mu-ink))}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-char) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message.ssp-skin-murim-ink:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message.ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){gap:.5em;margin:.2em 0 .22em}
+.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-font) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-font).ssp-skin-murim-ink:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-font).ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){font:700 .78em/1.4 var(--mu-serif);letter-spacing:.14em}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-char) :where(.spark-speaker-char) .spark-cue-spark,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-user) :where(.spark-speaker-user) .spark-cue-spark,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)) .spark-cue-spark{width:12px;height:2px;clip-path:none;filter:none;transform:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-dcolor) .spark-speaker-char{--ssp-skin-label:var(--mu-ink)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{box-shadow:inset 2px 0 0 var(--mu-ink);--ssp-skin-cue-pad-left:.65em}
+.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label:var(--mu-plum)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{box-shadow:inset 2px 0 0 var(--mu-plum);--ssp-skin-cue-pad-left:.65em}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message.ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.32),rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.06) 85%);clip-path:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-text:var(--mu-ink)}
+.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-murim-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-murim-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-font).ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-orphan{font-family:var(--mu-serif);font-weight:500}
+.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-size) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-size).ssp-skin-murim-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-murim-ink:not(.ssp-off-size) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-murim-ink:not(.ssp-off-size) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-mob).ssp-skin-murim-ink:not(.ssp-off-size) .spark-edit-orphan{line-height:1.72}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(42,38,40,.11),rgba(42,38,40,.03) 85%)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(var(--mu-plum-rgb),.15),rgba(var(--mu-plum-rgb),.03) 85%)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message.ssp-skin-murim-ink:not(.ssp-off-char) .spark-speaker-char+.spark-edit-thought,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;box-shadow:none;--ssp-skin-cue-pad-left:0}
+.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-murim-ink:not(.ssp-off-dcolor) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-murim-ink:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:var(--mu-sub)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-ncolor) .ssp-story-heading{color:var(--mu-ink)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .ssp-story-heading::before{content:"";width:.5em;height:.5em;border-radius:1px;background:var(--mu-plum);text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-kicker{color:var(--mu-sub)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-font) .ssp-story-heading .ssp-heading-kicker{letter-spacing:.2em}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-title{color:var(--mu-ink)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-font) .ssp-story-heading .ssp-heading-title{font-weight:900}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .ssp-volume-heading{border-top:2px solid var(--mu-ink);border-bottom:1px solid var(--mu-rule)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-scene-break::before,.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-scene-break::after{background:var(--mu-rule);box-shadow:none}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-scene-break-mark{font-size:0;width:14px;height:2px;background:var(--mu-ink);text-shadow:none}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-pov-marker{flex-direction:row;justify-content:center;align-items:center;gap:0;margin:1.6em 0 1.3em}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-pov-marker-stem{display:none}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-pov-marker-mark{width:4.2rem;height:4px;flex:none;background:linear-gradient(90deg,transparent,#9a9497 30%,var(--mu-ink));clip-path:polygon(0 50%,12% 0,100% 0,100% 100%,12% 100%)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-pov-marker-mark::before{content:none}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-pov-marker-name{display:flex;align-items:center;gap:.55em;padding:.2em .9em .2em .4em;border-radius:0 3px 3px 0;background:var(--mu-ink);text-shadow:none;--ssp-skin-pov-name:#f5f4f2}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-font) .spark-pov-marker-name{font:700 .82em/1.2 var(--mu-serif);letter-spacing:.14em}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .spark-pov-marker-name::before{content:"";width:3px;height:1.3em;background:var(--mu-plum)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-font) .ip-scene{font-family:var(--mu-serif)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-ncolor) .ip-scene{color:var(--mu-sub)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .ip-scene{opacity:1}
+.ssp-message:not(.ssp-off-divider).ssp-skin-murim-ink:not(.ssp-off-ncolor) .ip-scene-place{color:var(--mu-ink)}
+.ssp-message.ssp-skin-murim-ink:not(.ssp-off-divider) .ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:10px;height:1.5px;background:var(--mu-ink)}

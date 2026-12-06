@@ -6,7 +6,7 @@
     import { isAssetMaidChatIllustration } from 'src/ts/assetMaidAssets';
     import AssetGodPanel from '../Others/AssetGodPanel.svelte';
     // MINIRisu: Asset Maid chat illustrations are shown apart from the bot's own assets.
-    let assetSection: 'bot' | 'am' = $state('bot')
+    let assetSection = $state<'bot' | 'am'>('bot')
     import { untrack } from 'svelte';
     import { CharConfigSubMenu, MobileGUI, ShowRealmFrameStore, selectedCharID, hypaV3ModalOpen } from "../../ts/stores.svelte";
     import { PlusIcon, SmileIcon, TrashIcon, UserIcon, ActivityIcon, BookIcon, User, Braces, Volume2Icon, DownloadIcon, HardDriveUploadIcon, Share2Icon, ImageIcon, ImageOffIcon, ArrowUp, ArrowDown } from '@lucide/svelte'
@@ -28,6 +28,7 @@
     import SelectInput from "../UI/GUI/SelectInput.svelte";
     import OptionInput from "../UI/GUI/OptionInput.svelte";
     import RegexList from "./Scripts/RegexList.svelte";
+    import OrganizeGodPanel from "../Others/OrganizeGodPanel.svelte";
     import TriggerList from "./Scripts/TriggerList.svelte";
     import CheckInput from "../UI/GUI/CheckInput.svelte";
     import { updateInlayScreen } from "src/ts/process/inlayScreen";
@@ -151,6 +152,8 @@
             };
         }
     });
+
+    let charRegexViewMode: 'organize' | 'stock' = $state('organize')
 
     let fishSpeechModels:{
         _id:string,
@@ -639,28 +642,38 @@
         <span class="text-textcolor mt-2">{language.backgroundHTML} <Help key="backgroundHTML" /></span>
         <TextAreaInput highlight margin="both" autocomplete="off" bind:value={DBState.db.characters[$selectedCharID].backgroundHTML}></TextAreaInput>
 
-        <span class="text-textcolor mt-4">{language.regexScript} <Help key="regexScript"/></span>
-        <RegexList bind:value={DBState.db.characters[$selectedCharID].customscript} />
-        <div class="text-textcolor2 mt-2 flex gap-2 risu-icon-row">
-            <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
-                if(DBState.db.characters[$selectedCharID].type === 'character'){
-                    let script = DBState.db.characters[$selectedCharID].customscript
-                    script.push({
-                    comment: "",
-                    in: "",
-                    out: "",
-                    type: "editinput"
-                    })
-                    DBState.db.characters[$selectedCharID].customscript = script
-                }
-            }}><PlusIcon /></button>
-            <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
-                exportRegex(DBState.db.characters[$selectedCharID].customscript)
-            }}><DownloadIcon /></button>
-            <button class="font-medium cursor-pointer hover:text-green-500" onclick={async () => {
-                DBState.db.characters[$selectedCharID].customscript = await importRegex(DBState.db.characters[$selectedCharID].customscript)
-            }}><HardDriveUploadIcon /></button>
+        <div class="flex items-center justify-between mt-4 mb-2">
+            <span class="text-textcolor">{language.regexScript} <Help key="regexScript"/></span>
+            <div class="flex rounded-md border border-darkborderc overflow-hidden text-xs">
+                <button type="button" class="px-2.5 py-1" class:bg-selected={charRegexViewMode === 'organize'} onclick={() => { charRegexViewMode = 'organize' }}>정리의 신 뷰</button>
+                <button type="button" class="px-2.5 py-1" class:bg-selected={charRegexViewMode === 'stock'} onclick={() => { charRegexViewMode = 'stock' }}>리스 기본 뷰</button>
+            </div>
         </div>
+        {#if charRegexViewMode === 'organize'}
+            <OrganizeGodPanel mode="charRegex" charIndex={$selectedCharID} />
+        {:else}
+            <RegexList bind:value={DBState.db.characters[$selectedCharID].customscript} />
+            <div class="text-textcolor2 mt-2 flex gap-2 risu-icon-row">
+                <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
+                    if(DBState.db.characters[$selectedCharID].type === 'character'){
+                        let script = DBState.db.characters[$selectedCharID].customscript
+                        script.push({
+                        comment: "",
+                        in: "",
+                        out: "",
+                        type: "editinput"
+                        })
+                        DBState.db.characters[$selectedCharID].customscript = script
+                    }
+                }}><PlusIcon /></button>
+                <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
+                    exportRegex(DBState.db.characters[$selectedCharID].customscript)
+                }}><DownloadIcon /></button>
+                <button class="font-medium cursor-pointer hover:text-green-500" onclick={async () => {
+                    DBState.db.characters[$selectedCharID].customscript = await importRegex(DBState.db.characters[$selectedCharID].customscript)
+                }}><HardDriveUploadIcon /></button>
+            </div>
+        {/if}
 
         <span class="text-textcolor mt-4">{language.triggerScript} <Help key="triggerScript"/></span>
         <TriggerList bind:value={(DBState.db.characters[$selectedCharID] as character).triggerscript} lowLevelAble={DBState.db.characters[$selectedCharID].lowLevelAccess} />

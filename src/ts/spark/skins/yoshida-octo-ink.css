@@ -1,71 +1,69 @@
-/* @skin
-id: yoshida-octo-ink
-label: 요시다 · 심해의 문어
-description: 애프터톤 요시다 테마. 짙은 바다, 문어의 붉은 빨판 다리, 해파리와 발광 플랑크톤, 거품.
-order: 180
-keyframes: yo
-*/
-@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700&family=Noto+Sans+KR:wght@500;700&display=swap");
-/* 애프터톤 app/themes/packs/yoshida-octo-ink를 옮긴 것. 위는 바다 표면, 아래로 갈수록 심해.
-   주인공 = 감겨 내려오는 빨판 다리, 나 = 해파리 + 발광 플랑크톤, 다른 사람 = 거품. */
-.ssp-message{--yo-surface:#0d2a3a;--yo-deep:#06141f;--yo-abyss:#020709;--yo-pale:#d4e3ea;--yo-ink:#c3d2d9;--yo-mute:#86a0ad;--yo-line:rgba(170,210,225,.14);--yo-octo:#c4677f;--yo-octo-rgb:196,103,127;--yo-sucker:#e9b9c4;--yo-glow:#6fe0d0;--yo-glow-rgb:111,224,208;--yo-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--yo-sans:"Noto Sans KR",sans-serif;--ssp-accent:170,210,225;--ssp-default-cue:170,210,225;color:var(--yo-ink);font-family:var(--yo-serif);background:linear-gradient(180deg,var(--yo-surface),var(--yo-deep) 45%,var(--yo-abyss));backdrop-filter:none;-webkit-backdrop-filter:none}
-/* 위에서 내려오는 물결 빛 */
-.ssp-message::before{inset:0;border:0;filter:none;opacity:1;box-shadow:none;background:repeating-linear-gradient(100deg,rgba(159,243,255,.05) 0 2px,transparent 2px 38px) 0 0/100% 7rem no-repeat;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000 0,transparent 7rem)}
-/* 올라가는 거품 셋(최신 메시지) */
-.ssp-ambient{display:block}
-.ssp-glint,.ssp-f2,.ssp-f4{display:none}
-.ssp-fall{position:absolute;bottom:-1rem;width:7px;height:7px;border:1px solid rgba(159,243,255,.5);border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.5),transparent 60%);animation:yo-bubble 11s linear infinite}
-.ssp-f1{left:10%}
-.ssp-f3{left:48%;width:5px;height:5px;animation-delay:-4s;animation-duration:14s}
-.ssp-f5{left:84%;animation-delay:-8s;animation-duration:12s}
-.ssp-message-head{color:var(--yo-pale);font:700 .78rem/1.3 var(--yo-sans);letter-spacing:.12em}
-.ssp-message-head::before{width:.5rem;height:.5rem;border:1.5px solid var(--yo-octo);border-radius:50%;background:none;clip-path:none}
-.ssp-message-user .ssp-message-head::before{transform:none;border-color:var(--yo-glow)}
-.ssp-message-head::after{background:var(--yo-line)}
-/* 사진: 수조 유리 — 양옆에 빨판 다리가 감긴다 */
-.ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid rgba(95,224,255,.35);box-shadow:inset 0 0 14px rgba(95,224,255,.15),0 0 20px rgba(95,224,255,.1)}
-.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
-.ssp-image-shell::before,.ssp-image-shell::after{z-index:3;width:12px;height:62%;opacity:1;transform:none;border-radius:6px;background:radial-gradient(circle 2px,var(--yo-sucker) 95%,transparent) 50% 0/12px 10px repeat-y,linear-gradient(90deg,#7c2f45,var(--yo-octo),#7c2f45)}
-.ssp-image-shell::before{top:18%;left:-6px}
-.ssp-image-shell::after{top:auto;right:-6px;bottom:6%}
-.ssp-orbit-star,.ssp-orbit-dot{display:none}
-/* 본문 */
-.ssp-copy{color:var(--yo-ink);font-family:var(--yo-serif);font-weight:500;line-height:1.9;--ssp-em-ink:var(--yo-glow-rgb);--ssp-strong-ink:var(--yo-octo-rgb)}
-.ssp-copy strong{color:var(--yo-pale);-webkit-text-fill-color:var(--yo-pale)}
-/* 이름표: 거품 표식 */
-.spark-edit-cue-label{gap:.5em;margin:.2em 0 .24em;font:700 .74em/1.4 var(--yo-sans);letter-spacing:.1em}
-.spark-cue-spark{--ssp-skin-accent:transparent;width:7px;height:7px;border:1.5px solid var(--spark-accent);border-radius:50%;clip-path:none;filter:none;transform:none}
-/* 주인공: 문어 빛 이름 + 빨판, 말 왼쪽으로 감겨 내려오는 다리 */
-.spark-speaker-char{--ssp-skin-label:#e08ba1}
-.spark-speaker-char .spark-cue-spark{border-color:var(--yo-octo);background:radial-gradient(circle 1.5px,var(--yo-sucker) 95%,transparent)}
-.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--yo-octo-rgb),.13);box-shadow:inset 5px 0 0 -1px var(--yo-octo);--ssp-skin-cue-pad-left:.8em}
-/* 나: 해파리 + 발광 플랑크톤 */
-.spark-speaker-user{--ssp-skin-label:var(--yo-glow)}
-.spark-speaker-user .spark-cue-spark{border:0;width:9px;height:7px;border-radius:50% 50% 20% 20%;--ssp-skin-accent:radial-gradient(ellipse at 50% 30%,rgba(255,255,255,.7),rgba(111,224,208,.7));box-shadow:0 0 8px var(--yo-glow);animation:yo-pulse 2.8s ease-in-out infinite}
-.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--yo-glow-rgb),.1);box-shadow:0 0 12px -5px rgba(var(--yo-glow-rgb),.6)}
-.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:var(--yo-pale);--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--yo-serif);font-weight:500;line-height:1.72}
-.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--yo-mute);box-shadow:none;--ssp-skin-cue-pad-left:0}
-/* 제목 */
-.ssp-story-heading::before{content:"";width:.5em;height:.5em;border:1.5px solid var(--yo-octo);border-radius:50%;text-shadow:none}
-.ssp-story-heading .ssp-heading-kicker{color:#5fe0ff;font-family:var(--yo-sans);letter-spacing:.16em}
-.ssp-story-heading .ssp-heading-title{color:var(--yo-pale)}
-.ssp-volume-heading{border-top-color:rgba(95,224,255,.3);border-bottom-color:var(--yo-line)}
-.spark-scene-break::before,.spark-scene-break::after{background:rgba(95,224,255,.25);box-shadow:none}
-.spark-scene-break-mark{font-size:0;width:7px;height:7px;border:1px solid rgba(159,243,255,.6);border-radius:50%;text-shadow:none}
-/* 시점 표시: 수조 안 「展示」 이름표, 물고기 둘이 지나간다 */
-.spark-pov-marker{margin:1.6em 0 1.3em}
-.spark-pov-marker-mark,.spark-pov-marker-stem{display:none}
-.spark-pov-marker-name{--ssp-skin-pov-name:#dcecf2;position:relative;display:flex;align-items:baseline;gap:.5em;padding:.6em 1.6em;overflow:hidden;border:1px solid rgba(95,224,255,.35);background:linear-gradient(#0d2a3a,#071a26);box-shadow:inset 0 0 14px rgba(95,224,255,.15);font:700 .86em/1.2 var(--yo-sans);letter-spacing:.1em;text-shadow:none}
-.spark-pov-marker-name::before{content:"展示";color:#5fe0ff;-webkit-text-fill-color:#5fe0ff;font:700 .7em var(--yo-serif)}
-.spark-pov-marker-name::after{content:"";position:absolute;top:5px;left:-14px;width:10px;height:5px;border-radius:50%;background:#9ff3ff;opacity:.5;box-shadow:0 0 5px #9ff3ff}
-.ssp-message-current .spark-pov-marker-name::after{animation:yo-swim 6s linear infinite}
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Noto+Sans+KR:wght@500%3B700&display=swap");
+/* Spark compiled skin (3-way color): yoshida-octo-ink — 요시다 · 심해의 문어 */
+.ssp-message.ssp-skin-yoshida-octo-ink{--yo-surface:#0d2a3a;--yo-deep:#06141f;--yo-abyss:#020709;--yo-pale:#d4e3ea;--yo-ink:#c3d2d9;--yo-mute:#86a0ad;--yo-line:rgba(170,210,225,.14);--yo-octo:#c4677f;--yo-octo-rgb:196,103,127;--yo-sucker:#e9b9c4;--yo-glow:#6fe0d0;--yo-glow-rgb:111,224,208;--yo-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--yo-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg){--ssp-accent:170,210,225;--ssp-default-cue:170,210,225;background:linear-gradient(180deg,var(--yo-surface),var(--yo-deep) 45%,var(--yo-abyss));backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor){color:var(--yo-ink)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-font){font-family:var(--yo-serif)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-yoshida-octo-ink::before{inset:0;border:0;filter:none;opacity:1;box-shadow:none;background:repeating-linear-gradient(100deg,rgba(159,243,255,.05) 0 2px,transparent 2px 38px) 0 0/100% 7rem no-repeat;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000 0,transparent 7rem)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-ambient{display:block}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-glint,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f2,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f4{display:none}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-fall{position:absolute;bottom:-1rem;width:7px;height:7px;border:1px solid rgba(159,243,255,.5);border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.5),transparent 60%);animation:yo-bubble 11s linear infinite}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f1{left:10%}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f3{left:48%;width:5px;height:5px;animation-delay:-4s;animation-duration:14s}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f5{left:84%;animation-delay:-8s;animation-duration:12s}
+.ssp-message:not(.ssp-off-bg).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .ssp-message-head{color:var(--yo-pale)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--yo-sans);letter-spacing:.12em}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-message-head::before{width:.5rem;height:.5rem;border:1.5px solid var(--yo-octo);border-radius:50%;background:none;clip-path:none}
+.ssp-message-user.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-message-head::before{transform:none;border-color:var(--yo-glow)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-message-head::after{background:var(--yo-line)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid rgba(95,224,255,.35);box-shadow:inset 0 0 14px rgba(95,224,255,.15),0 0 20px rgba(95,224,255,.1)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell::after{z-index:3;width:12px;height:62%;opacity:1;transform:none;border-radius:6px;background:radial-gradient(circle 2px,var(--yo-sucker) 95%,transparent) 50% 0/12px 10px repeat-y,linear-gradient(90deg,#7c2f45,var(--yo-octo),#7c2f45)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell::before{top:18%;left:-6px}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell::after{top:auto;right:-6px;bottom:6%}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-orbit-dot{display:none}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-text) .ssp-copy{color:var(--yo-ink)}
+.ssp-message:not(.ssp-off-font).ssp-skin-yoshida-octo-ink:not(.ssp-off-text) .ssp-copy{font-family:var(--yo-serif);font-weight:500}
+.ssp-message:not(.ssp-off-size).ssp-skin-yoshida-octo-ink:not(.ssp-off-text) .ssp-copy{line-height:1.9}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-text) .ssp-copy{--ssp-em-ink:var(--yo-glow-rgb);--ssp-strong-ink:var(--yo-octo-rgb)}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-text) .ssp-copy strong{color:var(--yo-pale);-webkit-text-fill-color:var(--yo-pale)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-char) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){gap:.5em;margin:.2em 0 .24em}
+.ssp-message:not(.ssp-off-char).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-font).ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-font).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){font:700 .74em/1.4 var(--yo-sans);letter-spacing:.1em}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-char) :where(.spark-speaker-char) .spark-cue-spark,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) :where(.spark-speaker-user) .spark-cue-spark,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)) .spark-cue-spark{--ssp-skin-accent:transparent;width:7px;height:7px;border:1.5px solid var(--spark-accent);border-radius:50%;clip-path:none;filter:none;transform:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-yoshida-octo-ink:not(.ssp-off-dcolor) .spark-speaker-char{--ssp-skin-label:#e08ba1}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-char) .spark-speaker-char .spark-cue-spark{border-color:var(--yo-octo);background:radial-gradient(circle 1.5px,var(--yo-sucker) 95%,transparent)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--yo-octo-rgb),.13);box-shadow:inset 5px 0 0 -1px var(--yo-octo);--ssp-skin-cue-pad-left:.8em}
+.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label:var(--yo-glow)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-speaker-user .spark-cue-spark{border:0;width:9px;height:7px;border-radius:50% 50% 20% 20%;--ssp-skin-accent:radial-gradient(ellipse at 50% 30%,rgba(255,255,255,.7),rgba(111,224,208,.7));box-shadow:0 0 8px var(--yo-glow);animation:yo-pulse 2.8s ease-in-out infinite}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--yo-glow-rgb),.1);box-shadow:0 0 12px -5px rgba(var(--yo-glow-rgb),.6)}
+.ssp-message:not(.ssp-off-char).ssp-skin-yoshida-octo-ink:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-text:var(--yo-pale)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-yoshida-octo-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-font).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-orphan{font-family:var(--yo-serif);font-weight:500}
+.ssp-message:not(.ssp-off-char).ssp-skin-yoshida-octo-ink:not(.ssp-off-size) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-size).ssp-skin-yoshida-octo-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-yoshida-octo-ink:not(.ssp-off-size) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-yoshida-octo-ink:not(.ssp-off-size) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-mob).ssp-skin-yoshida-octo-ink:not(.ssp-off-size) .spark-edit-orphan{line-height:1.72}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-char) .spark-speaker-char+.spark-edit-thought,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;box-shadow:none;--ssp-skin-cue-pad-left:0}
+.ssp-message:not(.ssp-off-char).ssp-skin-yoshida-octo-ink:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-yoshida-octo-ink:not(.ssp-off-dcolor) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:var(--yo-mute)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .ssp-story-heading::before{content:"";width:.5em;height:.5em;border:1.5px solid var(--yo-octo);border-radius:50%;text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-kicker{color:#5fe0ff}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .ssp-story-heading .ssp-heading-kicker{font-family:var(--yo-sans);letter-spacing:.16em}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-title{color:var(--yo-pale)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .ssp-volume-heading{border-top-color:rgba(95,224,255,.3);border-bottom-color:var(--yo-line)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-scene-break::before,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-scene-break::after{background:rgba(95,224,255,.25);box-shadow:none}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-scene-break-mark{font-size:0;width:7px;height:7px;border:1px solid rgba(159,243,255,.6);border-radius:50%;text-shadow:none}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker{margin:1.6em 0 1.3em}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker-mark,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker-stem{display:none}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker-name{--ssp-skin-pov-name:#dcecf2;position:relative;display:flex;align-items:baseline;gap:.5em;padding:.6em 1.6em;overflow:hidden;border:1px solid rgba(95,224,255,.35);background:linear-gradient(#0d2a3a,#071a26);box-shadow:inset 0 0 14px rgba(95,224,255,.15);text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .spark-pov-marker-name{font:700 .86em/1.2 var(--yo-sans);letter-spacing:.1em}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker-name::before{content:"展示"}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .spark-pov-marker-name::before{color:#5fe0ff;-webkit-text-fill-color:#5fe0ff}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .spark-pov-marker-name::before{font:700 .7em var(--yo-serif)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker-name::after{content:"";position:absolute;top:5px;left:-14px;width:10px;height:5px;border-radius:50%;background:#9ff3ff;opacity:.5;box-shadow:0 0 5px #9ff3ff}
+.ssp-message-current.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker-name::after{animation:yo-swim 6s linear infinite}
 @keyframes yo-bubble{from{transform:translateY(0);opacity:0}10%{opacity:.8}to{transform:translateY(-40rem);opacity:0}}
 @keyframes yo-pulse{0%,100%{opacity:.7}50%{opacity:1;box-shadow:0 0 12px #6fe0d0}}
 @keyframes yo-swim{to{transform:translateX(14rem)}}
-@media (prefers-reduced-motion:reduce){.ssp-fall,.spark-speaker-user .spark-cue-spark,.spark-pov-marker-name::after{animation:none}}
-/* <<ip-scene */
-/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 거품. */
-.ip-scene{font-family:var(--yo-serif);color:var(--yo-mute);opacity:1}
-.ip-scene-place{color:var(--yo-pale)}
-.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;box-sizing:border-box;border:1px solid rgba(159,243,255,.6);border-radius:50%}
-/* ip-scene>> */
+@media (prefers-reduced-motion:reduce){.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-fall,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-user) .spark-speaker-user .spark-cue-spark,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .spark-pov-marker-name::after{animation:none}}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .ip-scene{font-family:var(--yo-serif)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .ip-scene{color:var(--yo-mute)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .ip-scene{opacity:1}
+.ssp-message:not(.ssp-off-divider).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .ip-scene-place{color:var(--yo-pale)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-divider) .ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;box-sizing:border-box;border:1px solid rgba(159,243,255,.6);border-radius:50%}

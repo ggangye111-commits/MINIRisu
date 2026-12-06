@@ -12,6 +12,9 @@ import { HypaProcesser } from "./memory/hypamemory";
 import { runLuaEditTrigger } from "./scriptings";
 import { pluginV2 } from "../plugins/plugins.svelte";
 import { runTrigger } from "./triggers";
+import { decorateSparkDisplay } from "../spark/sparkEngine";
+import { SPARK_MODULE_REGEXES } from "../spark/sparkModuleAssets";
+import { sparkStore, ensureSparkLoaded } from "../spark/sparkSettings.svelte";
 
 const dreg = /{{data}}/g
 const randomness = /\|\|\|/g
@@ -97,12 +100,38 @@ export function resetScriptCache(){
     processScriptCache = new Map()
 }
 
-export async function processScriptFull(char:character|groupChat|simpleCharacterArgument, data:string, mode:ScriptMode, chatID = -1, cbsConditions:CbsConditions = {}){
+export interface ScriptTraceStep {
+    index: number
+    comment: string
+    type: string
+    matched: boolean
+    before: string
+    after: string
+    error?: string
+}
+
+export interface ProcessScriptOptions {
+    onStepTrace?: (step: ScriptTraceStep) => void
+    customScriptsOverride?: customscript[]
+    dryRun?: boolean
+}
+
+export async function processScriptFull(
+    char:character|groupChat|simpleCharacterArgument,
+    data:string,
+    mode:ScriptMode,
+    chatID = -1,
+    cbsConditions:CbsConditions = {},
+    options?: ProcessScriptOptions
+){
     let db = getDatabase()
     let emoChanged = false
-    data = await runLuaEditTrigger(char, mode, data, { index:chatID })
+    const isDryRun = Boolean(options?.dryRun || options?.onStepTrace)
+    if (!isDryRun) {
+        data = await runLuaEditTrigger(char, mode, data, { index:chatID })
+    }
 
-    if(mode === 'editdisplay'){
+    if(mode === 'editdisplay' && !isDryRun){
         const currentChar = getCurrentCharacter()
         if(currentChar.type !== 'group'){
             try{
@@ -122,7 +151,7 @@ export async function processScriptFull(char:character|groupChat|simpleCharacter
         }
     }
 
-    if(pluginV2[mode].size > 0){
+    if(pluginV2[mode].size > 0 && !isDryRun){
         for(const plugin of pluginV2[mode]){
             const res = await plugin(data)
             if(res !== null && res !== undefined){
@@ -131,16 +160,40 @@ export async function processScriptFull(char:character|groupChat|simpleCharacter
         }
     }
 
+    const scripts = options?.customScriptsOverride ?? (db.presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
+    let effectiveScripts = scripts
+    if (mode === 'editdisplay' && !isDryRun) {
+        ensureSparkLoaded()
+        if (sparkStore.runtime.enabled) {
+            const curChar = char as any
+            const chat = curChar?.chats?.[curChar?.chatPage ?? 0]
+            const roomKey = chat?.id ? `chat:${chat.id}` : (curChar?.chaId ? `char:${curChar.chaId}` : undefined)
+            const activePersona =
+                (chat?.bindedPersona && db.personas?.find((p: any) => p?.id === chat.bindedPersona)) ||
+                db.personas?.[db.selectedPersona ?? 0]
+            data = decorateSparkDisplay(data, {
+                chaId: curChar?.chaId,
+                charName: String(curChar?.nickname || curChar?.name || ''),
+                userName: String(activePersona?.name || db.username || ''),
+                roomKey,
+                chatID,
+                foreignEditDisplayScripts: scripts,
+            })
+            effectiveScripts = SPARK_MODULE_REGEXES.concat(scripts)
+        }
+    }
+
     data = risuChatParser(data, { chatID: chatID, cbsConditions })
-    const scripts = (db.presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
-    const hash = generateScriptCacheKey(scripts, data, mode, chatID, cbsConditions)
-    const cached = getScriptCache(hash)
-    if(cached){
-        return {data: cached, emoChanged: false}
+    const hash = generateScriptCacheKey(effectiveScripts, data, mode, chatID, cbsConditions)
+    if (!isDryRun) {
+        const cached = getScriptCache(hash)
+        if(cached){
+            return {data: cached, emoChanged: false}
+        }
     }
     
-    if(scripts.length === 0){
-        cacheScript(hash, data)
+    if(effectiveScripts.length === 0){
+        if (!isDryRun) cacheScript(hash, data)
         return {data, emoChanged}
     }
     function executeScript(pscript:pScript){
@@ -182,7 +235,7 @@ export async function processScriptFull(char:character|groupChat|simpleCharacter
             const reg = new RegExp(input, flag)
             if(outScript.startsWith('@@') || pscript.actions.length > 0){
                 if(reg.test(data)){
-                    if(outScript.startsWith('@@emo ')){
+                    if(outScript.startsWith('@@emo ') && !isDryRun){
                         const emoName = script.out.substring(6).trim()
                         let charemotions = get(CharEmotion)
                         let tempEmotion = charemotions[char.chaId]
@@ -206,8 +259,10 @@ export async function processScriptFull(char:character|groupChat|simpleCharacter
                         }
                     }
                     else if((outScript.startsWith('@@inject') || pscript.actions.includes('inject')) && chatID !== -1){
-                        const selchar = db.characters[workingCharIndex()]
-                        selchar.chats[selchar.chatPage].message[chatID].data = data
+                        if (!isDryRun) {
+                            const selchar = db.characters[workingCharIndex()]
+                            selchar.chats[selchar.chatPage].message[chatID].data = data
+                        }
                         data = data.replace(reg, "")
                     }
                     else if(
@@ -296,7 +351,7 @@ export async function processScriptFull(char:character|groupChat|simpleCharacter
 
     let parsedScripts:pScript[] = []
     let orderChanged = false
-    for (const script of scripts){
+    for (const script of effectiveScripts){
         if(script.ableFlag && script.flag?.includes('<')){
             const rregex = /<(.+?)>/g
             const scriptData = safeStructuredClone(script)
@@ -333,11 +388,34 @@ export async function processScriptFull(char:character|groupChat|simpleCharacter
     if(orderChanged){
         parsedScripts.sort((a, b) => b.order - a.order) //sort by order
     }
-    for (const script of parsedScripts){
+    for (let sIdx = 0; sIdx < parsedScripts.length; sIdx++){
+        const script = parsedScripts[sIdx]
+        const before = data
         try {
-            executeScript(script)            
+            executeScript(script)
+            if (options?.onStepTrace && script.script.type === mode && script.script.in !== '') {
+                options.onStepTrace({
+                    index: sIdx,
+                    comment: script.script.comment || `정규식 #${sIdx + 1}`,
+                    type: script.script.type,
+                    matched: data !== before,
+                    before,
+                    after: data,
+                })
+            }
         } catch (error) {
             console.error(error)
+            if (options?.onStepTrace && script.script.type === mode) {
+                options.onStepTrace({
+                    index: sIdx,
+                    comment: script.script.comment || `정규식 #${sIdx + 1}`,
+                    type: script.script.type,
+                    matched: false,
+                    before,
+                    after: before,
+                    error: error instanceof Error ? error.message : String(error),
+                })
+            }
         }
     }
 
@@ -382,7 +460,9 @@ export async function processScriptFull(char:character|groupChat|simpleCharacter
         }
     }
 
-    cacheScript(hash, data)
+    if (!isDryRun) {
+        cacheScript(hash, data)
+    }
 
     return {data, emoChanged}
 }

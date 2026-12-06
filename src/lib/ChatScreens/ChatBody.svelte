@@ -9,8 +9,8 @@
     import { getModuleAssets } from "src/ts/process/modules";
     import { getCurrentCharacter } from "src/ts/storage/database.svelte";
     import { getFileSrc } from "src/ts/globalApi.svelte";
-    import { getSpeakerColor, resolveSparkConfigForBot, sparkSettings } from "src/ts/spark/sparkSettings.svelte";
-    import { deleteSourceRange, renderSparkMessageHtml, replaceSourceRange } from "src/ts/spark/sparkRenderer";
+    import { resolveSparkConfigForBot, sparkStore } from "src/ts/spark/sparkSettings.svelte";
+    import { applyVerifiedRawPatch, resolveRawTapEditBlock, type RawTapEditBlock } from "src/ts/spark/sparkEngine";
     import { markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
     import SparkTapEditModal from "../Others/SparkTapEditModal.svelte";
 
@@ -83,43 +83,38 @@
     let shouldRenderRawStreaming = $derived(renderRawStreaming && !translated && !retranslate)
 
     let activeSparkCfg = $derived.by(() => {
-        // Track sparkSettings reactively
-        sparkSettings.enabled
-        sparkSettings.defaultSkinId
-        sparkSettings.defaultSplitInlineDialogue
-        sparkSettings.perBot
+        sparkStore.revision
         const cur = DBState.db.characters?.[$selectedCharID]
-        return resolveSparkConfigForBot(cur?.chaId)
+        return resolveSparkConfigForBot(cur?.chaId, cur?.name)
     })
 
-    let useNativeSpark = $derived(
-        activeSparkCfg.enabled &&
-        activeSparkCfg.skinId !== 'none' &&
-        !shouldRenderRawStreaming &&
-        !translated &&
-        !retranslate &&
-        idx >= 0
-    )
+    let sparkEnabled = $derived(activeSparkCfg.enabled && idx >= 0)
 
-    let tapEditTarget = $state<{ start: number; end: number; text: string } | null>(null)
+    let tapEditTarget = $state<{ block: RawTapEditBlock | null; fullMessage: string; isFullFallback: boolean } | null>(null)
 
     function handleSparkBlockClick(e: MouseEvent) {
-        if (!useNativeSpark) return
+        if (!sparkEnabled) return
         if (window.getSelection && String(window.getSelection()).trim().length > 0) return
         const target = e.target as HTMLElement | null
         if (!target) return
-        // Touch priority: image long-press/zoom, buttons, links, TTS dot, GTN controls always win
-        if (target.closest('img, a, button, input, textarea, select, .x-risu-spark-tts, [data-gtn]')) return
-        const block = target.closest<HTMLElement>('[data-src-start][data-src-end]')
-        if (!block) return
-        const start = Number(block.dataset.srcStart)
-        const end = Number(block.dataset.srcEnd)
+        // Touch priority: image zoom, buttons, links, TTS dot, GTN controls always win
+        if (target.closest('img, a, button, input, textarea, select, label, .x-risu-spark-tts, .x-risu-spark-gt-original')) return
+        const blockEl = target.closest<HTMLElement>(
+            '.x-risu-spark-edit-narration, .x-risu-spark-edit-cue-dialogue, .x-risu-spark-edit-thought, .x-risu-spark-edit-cue-label, .x-risu-spark-edit-orphan, .x-risu-spark-tip-box'
+        )
+        if (!blockEl) return
         const char = DBState.db.characters?.[$selectedCharID]
         const chat = char?.chats?.[char.chatPage ?? 0]
         const msg = chat?.message?.[idx]
         if (!msg || typeof msg.data !== 'string') return
-        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > msg.data.length) return
-        tapEditTarget = { start, end, text: msg.data.slice(start, end) }
+        const clickedText = (blockEl.textContent ?? '').trim()
+        const resolved = resolveRawTapEditBlock(msg.data, clickedText)
+        if (resolved) {
+            tapEditTarget = { block: resolved, fullMessage: msg.data, isFullFallback: false }
+        } else {
+            // S1 safety: never guess offsets when CBS/regex transformed text; open full message safely
+            tapEditTarget = { block: null, fullMessage: msg.data, isFullFallback: true }
+        }
     }
 
     function applyTapEdit(nextText: string) {
@@ -129,23 +124,30 @@
         const chatIdx = char?.chatPage ?? 0
         const msg = char?.chats?.[chatIdx]?.message?.[idx]
         if (!msg || typeof msg.data !== 'string') { tapEditTarget = null; return }
-        const updated = replaceSourceRange(msg.data, tapEditTarget.start, tapEditTarget.end, nextText)
-        if (updated !== null) {
-            msg.data = updated
+
+        if (tapEditTarget.isFullFallback || !tapEditTarget.block) {
+            msg.data = nextText
             char.reloadKeys = (char.reloadKeys ?? 0) + 1
             markCharacterDirtyByIndex(DBState.db.characters, charIdx, chatIdx)
+        } else {
+            const updated = applyVerifiedRawPatch(msg.data, tapEditTarget.block, nextText)
+            if (updated !== null) {
+                msg.data = updated
+                char.reloadKeys = (char.reloadKeys ?? 0) + 1
+                markCharacterDirtyByIndex(DBState.db.characters, charIdx, chatIdx)
+            }
         }
         tapEditTarget = null
     }
 
     function applyTapDelete() {
-        if (!tapEditTarget) return
+        if (!tapEditTarget || !tapEditTarget.block) { tapEditTarget = null; return }
         const charIdx = $selectedCharID
         const char = DBState.db.characters?.[charIdx]
         const chatIdx = char?.chatPage ?? 0
         const msg = char?.chats?.[chatIdx]?.message?.[idx]
         if (!msg || typeof msg.data !== 'string') { tapEditTarget = null; return }
-        const updated = deleteSourceRange(msg.data, tapEditTarget.start, tapEditTarget.end)
+        const updated = applyVerifiedRawPatch(msg.data, tapEditTarget.block, null)
         if (updated !== null) {
             msg.data = updated
             char.reloadKeys = (char.reloadKeys ?? 0) + 1
@@ -383,27 +385,14 @@
         return { html: template.innerHTML, loaders }
     }
 
-    let markParsingResult = $derived.by(() => markParsing(msgDisplay, character, idx, renderRevision))
+    let markParsingResult = $derived.by(() => {
+        // Re-render messages when Spark skin/parts settings change
+        sparkStore.revision
+        return markParsing(msgDisplay, character, idx, renderRevision)
+    })
 
     $effect(() => {
         if(shouldRenderRawStreaming){
-            return
-        }
-        if (useNativeSpark && typeof msgDisplay === 'string') {
-            const cur = DBState.db.characters?.[$selectedCharID]
-            const sparkHtml = renderSparkMessageHtml(msgDisplay, {
-                charName: cur?.name ?? '',
-                userName: DBState.db.username ?? '',
-                splitInlineDialogue: activeSparkCfg.splitInlineDialogue,
-                getSpeakerColor,
-            })
-            const token = ++showToken
-            prepareForDisplay(sparkHtml).then(async (prepared) => {
-                if (token !== showToken) return
-                shownHtml = prepared.html
-                await tick()
-                prepared.loaders.length = 0
-            })
             return
         }
         const run = markParsingResult
@@ -430,8 +419,14 @@
 </script>
 
 {#if shouldRenderRawStreaming}
-    <span class="whitespace-pre-wrap">{rawStreamingText}</span>
-{:else if useNativeSpark}
+    {#if sparkEnabled}
+        <section class="x-risu-ssp-message x-risu-ssp-skin-{activeSparkCfg.skinId} {activeSparkCfg.offClasses.map((c) => 'x-risu-' + c).join(' ')}">
+            <div class="x-risu-ssp-copy whitespace-pre-wrap">{rawStreamingText}</div>
+        </section>
+    {:else}
+        <span class="whitespace-pre-wrap">{rawStreamingText}</span>
+    {/if}
+{:else if sparkEnabled}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="spark-body-host" onclick={handleSparkBlockClick}>
@@ -439,9 +434,15 @@
     </div>
     {#if tapEditTarget}
         <SparkTapEditModal
-            initialText={tapEditTarget.text}
+            initialText={tapEditTarget.isFullFallback ? tapEditTarget.fullMessage : (tapEditTarget.block?.rawText ?? '')}
+            isFullMessageFallback={tapEditTarget.isFullFallback}
             onSave={applyTapEdit}
             onDelete={applyTapDelete}
+            onOpenFullMessage={() => {
+                if (tapEditTarget) {
+                    tapEditTarget = { ...tapEditTarget, isFullFallback: true }
+                }
+            }}
             onClose={() => { tapEditTarget = null }}
         />
     {/if}

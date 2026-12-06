@@ -1,51 +1,59 @@
-/* @skin
-id: pokemon-route
-label: 포켓몬 · 모험의 길
-description: 애프터톤 포켓몬 루트 테마. 밝은 여행길, 하늘 파랑과 빨강·노랑, 길 안내 표지판.
-order: 210
-keyframes: pr
-*/
-@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap");
-/* 애프터톤 app/themes/packs/pokemon-route를 옮긴 것. 밝은 여행과 모험. 몬스터볼 같은 원작 그림은 그리지 않는다. */
-.ssp-message{--pr-blue:#2877ae;--pr-deep:#173f65;--pr-red:#df514b;--pr-yellow:#f4cf51;--pr-cream:#fff8e8;--pr-ink:#20344a;--pr-green:#4c865a;--pr-orange:#d28b32;--pr-sans:"Noto Sans KR",sans-serif;--ssp-accent:40,119,174;--ssp-default-cue:40,119,174;--ssp-skin-strong:var(--pr-ink);--ssp-skin-translation:#4a5d72;--ssp-skin-thought-translation:#5a6d82;--ssp-skin-pov-name:#fffaf0;--ssp-skin-history-bg:var(--pr-cream);--ssp-skin-history-ink:var(--pr-ink);color:var(--pr-ink);font-family:var(--pr-sans);background:linear-gradient(180deg,#cfe8f7 0,var(--pr-cream) 22%);backdrop-filter:none;-webkit-backdrop-filter:none}
-/* 위는 하늘, 아래는 풀숲 선 */
-.ssp-message::before{inset:auto 0 0 0;height:.5rem;border:0;box-shadow:none;filter:none;opacity:1;background:repeating-linear-gradient(90deg,#4e9c55 0 6px,#5fb066 6px 12px)}
-.ssp-message::after{display:none}
-.ssp-message-head{width:fit-content;padding:.2em .8em;color:#fff;background:var(--pr-blue);border-radius:3px;font:900 .8rem/1.3 var(--pr-sans);letter-spacing:.06em}
-.ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;border-radius:50%;background:var(--pr-yellow)}
-.ssp-message-user .ssp-message-head::before{transform:none;background:var(--pr-red)}
-.ssp-message-head::after{display:none}
-.ssp-image-shell{margin:.7rem auto 1.5rem;border:3px solid #fff;border-radius:4px;box-shadow:0 0 0 2px var(--pr-deep),0 8px 16px rgba(23,63,101,.18)}
-.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
-.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
-.ssp-copy{color:var(--pr-ink);font-family:var(--pr-sans);font-weight:500;line-height:1.82;--ssp-em-ink:223,81,75;--ssp-strong-ink:244,207,81;--ssp-ink:var(--pr-blue)}
-.ssp-copy strong,.spark-inline-quote{color:var(--pr-ink);-webkit-text-fill-color:var(--pr-ink)}
-.ssp-copy em{color:#c23a35;-webkit-text-fill-color:#c23a35}
-.spark-edit-cue-label{--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 45%,var(--pr-ink));gap:.45em;margin:.2em 0 .2em;font:700 .76em/1.4 var(--pr-sans);letter-spacing:.04em}
-.spark-cue-spark{width:7px;height:7px;border-radius:50%;clip-path:none;filter:none;transform:none}
-.spark-speaker-char{--ssp-skin-label:#2f6b3d}
-.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(76,134,90,.16),transparent 72%)}
-/* 나: 주황 탭 이름표 */
-.spark-speaker-user{--ssp-skin-label:#fff;--ssp-skin-label-bg:rgba(210,139,50,.9);--ssp-skin-accent:#fff;padding:.12em .7em;border-radius:6px 6px 0 0}
-.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(210,139,50,.18),transparent 72%);box-shadow:inset 0 2px 0 rgba(210,139,50,.9)}
-.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-text:var(--pr-ink);--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.3),transparent 80%);clip-path:none;-webkit-mask-image:none;mask-image:none;border-radius:2px;font-family:var(--pr-sans);font-weight:500;line-height:1.68}
-.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:#4f6478;box-shadow:none}
-.ssp-story-heading{color:var(--pr-ink)}
-.ssp-story-heading::before{content:"";width:.55em;height:.55em;border-radius:50%;background:var(--pr-red);box-shadow:0 0 0 2px #fff,0 0 0 3px var(--pr-deep);text-shadow:none}
-.ssp-story-heading .ssp-heading-kicker{color:var(--pr-blue);font-weight:900}
-.ssp-story-heading .ssp-heading-title{color:var(--pr-deep);font-weight:900}
-.ssp-volume-heading{border-top:3px solid var(--pr-yellow);border-bottom:1px solid rgba(23,63,101,.2)}
-.spark-scene-break::before,.spark-scene-break::after{height:2px;background:repeating-linear-gradient(90deg,#b9814a 0 8px,transparent 8px 14px);box-shadow:none}
-.spark-scene-break-mark{font-size:0;width:8px;height:8px;border-radius:50%;background:var(--pr-yellow);text-shadow:none}
-/* 시점 표시: 길 안내 표지판 */
-.spark-pov-marker{flex-direction:column;align-items:center;gap:0;margin:1.6em 0 1.3em}
-.spark-pov-marker-mark{display:none}
-.spark-pov-marker-name{order:1;display:flex;align-items:center;gap:.6em;padding:.3em .9em;border:2px solid #7a5230;background:#b9814a;font:900 .84em/1.2 var(--pr-sans);letter-spacing:.06em;text-shadow:none}
-.spark-pov-marker-name::after{content:"";border-left:7px solid #fffaf0;border-block:5px solid transparent}
-.spark-pov-marker-stem{order:2;display:block;width:6px;max-width:none;height:10px;background:#7a5230;box-shadow:none}
-/* <<ip-scene */
-/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 노란 점. */
-.ip-scene{font-family:var(--pr-sans);color:var(--pr-deep);opacity:1}
-.ip-scene-place{color:var(--pr-red)}
-.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;border-radius:50%;background:var(--pr-yellow)}
-/* ip-scene>> */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500%3B700%3B900&display=swap");
+/* Spark compiled skin (3-way color): pokemon-route — 포켓몬 · 모험의 길 */
+.ssp-message.ssp-skin-pokemon-route{--pr-blue:#2877ae;--pr-deep:#173f65;--pr-red:#df514b;--pr-yellow:#f4cf51;--pr-cream:#fff8e8;--pr-ink:#20344a;--pr-green:#4c865a;--pr-orange:#d28b32;--pr-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg){--ssp-accent:40,119,174;--ssp-default-cue:40,119,174;--ssp-skin-history-bg:var(--pr-cream);background:linear-gradient(180deg,#cfe8f7 0,var(--pr-cream) 22%);backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-ncolor){--ssp-skin-strong:var(--pr-ink);--ssp-skin-translation:#4a5d72;--ssp-skin-history-ink:var(--pr-ink);color:var(--pr-ink)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#5a6d82}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider){--ssp-skin-pov-name:#fffaf0}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-font){font-family:var(--pr-sans)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-pokemon-route::before{inset:auto 0 0 0;height:.5rem;border:0;box-shadow:none;filter:none;opacity:1;background:repeating-linear-gradient(90deg,#4e9c55 0 6px,#5fb066 6px 12px)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-pokemon-route::after{display:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head{width:fit-content;padding:.2em .8em;color:#fff;background:var(--pr-blue);border-radius:3px}
+.ssp-message:not(.ssp-off-bg).ssp-skin-pokemon-route:not(.ssp-off-font) .ssp-message-head{font:900 .8rem/1.3 var(--pr-sans);letter-spacing:.06em}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;border-radius:50%;background:var(--pr-yellow)}
+.ssp-message-user.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head::before{transform:none;background:var(--pr-red)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head::after{display:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:3px solid #fff;border-radius:4px;box-shadow:0 0 0 2px var(--pr-deep),0 8px 16px rgba(23,63,101,.18)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-orbit-dot{display:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-pokemon-route:not(.ssp-off-text) .ssp-copy{color:var(--pr-ink);--ssp-ink:var(--pr-blue)}
+.ssp-message:not(.ssp-off-font).ssp-skin-pokemon-route:not(.ssp-off-text) .ssp-copy{font-family:var(--pr-sans);font-weight:500}
+.ssp-message:not(.ssp-off-size).ssp-skin-pokemon-route:not(.ssp-off-text) .ssp-copy{line-height:1.82}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-text) .ssp-copy{--ssp-em-ink:223,81,75;--ssp-strong-ink:244,207,81}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-pokemon-route:not(.ssp-off-text) .ssp-copy strong,.ssp-message:not(.ssp-off-ncolor).ssp-skin-pokemon-route:not(.ssp-off-text) .spark-inline-quote{color:var(--pr-ink);-webkit-text-fill-color:var(--pr-ink)}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-pokemon-route:not(.ssp-off-text) .ssp-copy em{color:#c23a35;-webkit-text-fill-color:#c23a35}
+.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-dcolor) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){--ssp-skin-label:color-mix(in srgb,var(--spark-accent) 45%,var(--pr-ink))}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-char) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){gap:.45em;margin:.2em 0 .2em}
+.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-font) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-font).ssp-skin-pokemon-route:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-font).ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){font:700 .76em/1.4 var(--pr-sans);letter-spacing:.04em}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-char) :where(.spark-speaker-char) .spark-cue-spark,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-user) :where(.spark-speaker-user) .spark-cue-spark,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)) .spark-cue-spark{width:7px;height:7px;border-radius:50%;clip-path:none;filter:none;transform:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-dcolor) .spark-speaker-char{--ssp-skin-label:#2f6b3d}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(76,134,90,.16),transparent 72%)}
+.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label:#fff}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label-bg:rgba(210,139,50,.9);--ssp-skin-accent:#fff;padding:.12em .7em;border-radius:6px 6px 0 0}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue-sheen:linear-gradient(90deg,rgba(210,139,50,.18),transparent 72%);box-shadow:inset 0 2px 0 rgba(210,139,50,.9)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(90deg,rgb(from var(--spark-cue-background,rgba(184,207,242,.3)) r g b / 0.3),transparent 80%);clip-path:none;-webkit-mask-image:none;mask-image:none;border-radius:2px}
+.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-text:var(--pr-ink)}
+.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-pokemon-route:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-pokemon-route:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-font).ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-orphan{font-family:var(--pr-sans);font-weight:500}
+.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-size) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-size).ssp-skin-pokemon-route:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-pokemon-route:not(.ssp-off-size) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-pokemon-route:not(.ssp-off-size) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-mob).ssp-skin-pokemon-route:not(.ssp-off-size) .spark-edit-orphan{line-height:1.68}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-char) .spark-speaker-char+.spark-edit-thought,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-sheen:none;box-shadow:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-pokemon-route:not(.ssp-off-dcolor) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-pokemon-route:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:#4f6478}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-ncolor) .ssp-story-heading{color:var(--pr-ink)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .ssp-story-heading::before{content:"";width:.55em;height:.55em;border-radius:50%;background:var(--pr-red);box-shadow:0 0 0 2px #fff,0 0 0 3px var(--pr-deep);text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-kicker{color:var(--pr-blue)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-font) .ssp-story-heading .ssp-heading-kicker{font-weight:900}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-title{color:var(--pr-deep)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-font) .ssp-story-heading .ssp-heading-title{font-weight:900}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .ssp-volume-heading{border-top:3px solid var(--pr-yellow);border-bottom:1px solid rgba(23,63,101,.2)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-scene-break::before,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-scene-break::after{height:2px;background:repeating-linear-gradient(90deg,#b9814a 0 8px,transparent 8px 14px);box-shadow:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-scene-break-mark{font-size:0;width:8px;height:8px;border-radius:50%;background:var(--pr-yellow);text-shadow:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-pov-marker{flex-direction:column;align-items:center;gap:0;margin:1.6em 0 1.3em}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-pov-marker-mark{display:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-pov-marker-name{order:1;display:flex;align-items:center;gap:.6em;padding:.3em .9em;border:2px solid #7a5230;background:#b9814a;text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-font) .spark-pov-marker-name{font:900 .84em/1.2 var(--pr-sans);letter-spacing:.06em}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-pov-marker-name::after{content:"";border-left:7px solid #fffaf0;border-block:5px solid transparent}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .spark-pov-marker-stem{order:2;display:block;width:6px;max-width:none;height:10px;background:#7a5230;box-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-font) .ip-scene{font-family:var(--pr-sans)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-ncolor) .ip-scene{color:var(--pr-deep)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .ip-scene{opacity:1}
+.ssp-message:not(.ssp-off-divider).ssp-skin-pokemon-route:not(.ssp-off-ncolor) .ip-scene-place{color:var(--pr-red)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider) .ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:5px;height:5px;border-radius:50%;background:var(--pr-yellow)}

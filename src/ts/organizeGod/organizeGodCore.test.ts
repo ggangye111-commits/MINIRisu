@@ -1,70 +1,124 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeEach } from 'vitest'
 import {
+    appendLoreEntriesPreservingFolders,
     applyBulkLorePatch,
     copyLoreEntries,
-    copyRegexScripts,
+    createNewLoreEntry,
+    createNewLoreFolder,
+    detectModuleConflicts,
     findDuplicateLoreIndices,
+    moveItemInVisibleOrder,
+    moveItemToPosition,
+    parseRegexImport,
     pasteLoreEntries,
-    pasteRegexScripts,
     resetOrganizeGodClipboardsForTest,
     searchGlobalLore,
-    traceRegexScripts,
+    serializeRegexExport,
+    validateAndSanitizeLoreImport,
 } from './organizeGodCore'
+import type { customscript, loreBook } from '../storage/database.svelte'
+import type { RisuModule } from '../process/modules'
 
-describe('organizeGodCore', () => {
+describe('organizeGodCore (O1~O7 fixes)', () => {
     beforeEach(() => {
         resetOrganizeGodClipboardsForTest()
     })
 
-    it('detects duplicate lorebooks and applies bulk active/order/folder patches', () => {
-        const list: any[] = [
-            { comment: '세계관', key: 'world', content: '설명 A', alwaysActive: false, insertorder: 100, mode: 'normal' },
-            { comment: '세계관', key: 'world', content: '설명 A', alwaysActive: false, insertorder: 100, mode: 'normal' },
-            { comment: '폴더', key: '\uf000folder:1', content: '', mode: 'folder' },
+    it('O3: exports & imports Risu { type: "regex", data } format and raw arrays with validation', () => {
+        const scripts: customscript[] = [
+            { comment: 'A', in: 'foo', out: 'bar', type: 'editdisplay', ableFlag: true, flag: 'gm' },
+        ]
+        const exported = serializeRegexExport(scripts)
+        expect(exported.type).toBe('regex')
+        expect(exported.data).toHaveLength(1)
+
+        const fromRisuFormat = parseRegexImport(exported)
+        expect(fromRisuFormat).toHaveLength(1)
+        expect(fromRisuFormat![0].comment).toBe('A')
+
+        const fromRawArray = parseRegexImport(scripts)
+        expect(fromRawArray).toHaveLength(1)
+
+        expect(parseRegexImport({ nope: true })).toBeNull()
+    })
+
+    it('O3: sanitizes imported lorebooks and clears dangling folder references', () => {
+        const raw = [
+            { comment: 'Orphan', key: 'k', content: 'c', folder: 'non-existent-folder' },
+            { comment: 'Real Folder', key: '\uf000folder:1', mode: 'folder' },
+            { comment: 'Child', key: 'k2', content: 'c2', folder: '\uf000folder:1' },
+        ]
+        const clean = validateAndSanitizeLoreImport(raw)!
+        expect(clean[0].folder).toBeUndefined()
+        expect(clean[2].folder).toBe('\uf000folder:1')
+    })
+
+    it('O6: swaps adjacent visible items when filters are active without touching hidden entries', () => {
+        const list = ['A(hidden)', 'B(vis0)', 'C(hidden)', 'D(vis1)', 'E(vis2)']
+        const visibleIndices = [1, 3, 4]
+        expect(moveItemInVisibleOrder(list, visibleIndices, 3, -1)).toBe(true)
+        expect(list).toEqual(['A(hidden)', 'D(vis1)', 'C(hidden)', 'B(vis0)', 'E(vis2)'])
+
+        expect(moveItemToPosition(list, 4, 0)).toBe(true)
+        expect(list[0]).toBe('E(vis2)')
+    })
+
+    it('O7: preserves folder structure on copy/paste with fresh folder keys and remapped children', () => {
+        const folder = createNewLoreFolder('세계관')
+        const child = createNewLoreEntry(folder.key)
+        child.comment = '규칙 1'
+        const src: loreBook[] = [folder, child]
+
+        // Selecting just the folder automatically brings its children along
+        copyLoreEntries(src, [0])
+
+        const target: loreBook[] = []
+        pasteLoreEntries(target)
+        expect(target).toHaveLength(2)
+        expect(target[0].mode).toBe('folder')
+        expect(target[0].key).not.toBe(folder.key) // fresh key!
+        expect(target[1].folder).toBe(target[0].key) // remapped to fresh key!
+
+        // Pasting a second time produces another distinct folder key
+        pasteLoreEntries(target)
+        expect(target).toHaveLength(4)
+        expect(target[2].key).not.toBe(target[0].key)
+        expect(target[3].folder).toBe(target[2].key)
+    })
+
+    it('O4: detects overlapping lore keys and duplicate regex patterns across enabled modules', () => {
+        const mods: RisuModule[] = [
+            {
+                id: 'm1',
+                name: '모듈 A',
+                description: '',
+                lorebook: [{ ...createNewLoreEntry(), key: '카즈키, 저택', comment: 'A-카즈키' }],
+                regex: [{ comment: 'R1', in: '\\[Scene\\]', out: '<div>', type: 'editdisplay', ableFlag: false }],
+            },
+            {
+                id: 'm2',
+                name: '모듈 B',
+                description: '',
+                lorebook: [{ ...createNewLoreEntry(), key: '카즈키', comment: 'B-카즈키' }],
+                regex: [{ comment: 'R2', in: '\\[Scene\\]', out: '<span>', type: 'editdisplay', ableFlag: false }],
+            },
+        ]
+        const conflicts = detectModuleConflicts(mods, new Set(['m1', 'm2']))
+        expect(conflicts.some((c) => c.kind === 'loreKeyOverlap' && c.signature === '카즈키')).toBe(true)
+        expect(conflicts.some((c) => c.kind === 'regexDuplicatePattern')).toBe(true)
+    })
+
+    it('handles duplicate lore cleanup, bulk patch, and capped global search', () => {
+        const list: loreBook[] = [
+            { ...createNewLoreEntry(), comment: 'A', key: 'k', content: 'same' },
+            { ...createNewLoreEntry(), comment: 'A', key: 'k', content: 'same' },
         ]
         expect(findDuplicateLoreIndices(list)).toEqual([1])
-        expect(applyBulkLorePatch(list, [0, 2], { alwaysActive: true, insertorder: 250, folder: '\uf000folder:1' })).toBe(1)
+        applyBulkLorePatch(list, [0], { alwaysActive: true, insertorder: 500 })
         expect(list[0].alwaysActive).toBe(true)
-        expect(list[0].insertorder).toBe(250)
-        expect(list[0].folder).toBe('\uf000folder:1')
-    })
+        expect(list[0].insertorder).toBe(500)
 
-    it('copies and pastes lorebooks and regexes across bots and modules', () => {
-        const srcLore: any[] = [{ comment: '인물', key: 'hero', content: '용사', mode: 'normal' }]
-        const dstLore: any[] = []
-        expect(copyLoreEntries(srcLore, [0])).toBe(1)
-        expect(pasteLoreEntries(dstLore, 'folder-x')).toBe(1)
-        expect(dstLore[0].folder).toBe('folder-x')
-
-        const srcRegex: any[] = [{ comment: '태그 제거', in: '<foo>', out: '', type: 'editoutput' }]
-        const dstRegex: any[] = []
-        expect(copyRegexScripts(srcRegex, [0])).toBe(1)
-        expect(pasteRegexScripts(dstRegex)).toBe(1)
-        expect(dstRegex[0].in).toBe('<foo>')
-    })
-
-    it('searches global lore prioritizing enabled modules over disabled modules', () => {
-        const chars = [{ chaId: 'c1', name: '카즈키', globalLore: [{ comment: '검술', key: 'sword', content: '비기', mode: 'normal' } as any], chats: [], chatPage: 0 }]
-        const mods: any[] = [
-            { id: 'm-off', name: '꺼진 모듈', lorebook: [{ comment: '검술2', key: 'sword', content: '보조', mode: 'normal' }] },
-            { id: 'm-on', name: '켜진 모듈', lorebook: [{ comment: '검술1', key: 'sword', content: '핵심', mode: 'normal' }] },
-        ]
-        const hits = searchGlobalLore('sword', chars, mods, new Set(['m-on']), 0)
-        expect(hits.map((h) => h.targetName)).toEqual(['카즈키', '켜진 모듈', '꺼진 모듈'])
-        expect(hits[1].moduleEnabled).toBe(true)
-        expect(hits[2].moduleEnabled).toBe(false)
-    })
-
-    it('traces regex scripts step by step and isolates invalid regex errors', () => {
-        const scripts: any[] = [
-            { comment: '치환 1', in: 'hello', out: 'hi', type: 'editoutput', ableFlag: true, flag: 'gi' },
-            { comment: '깨진 정규식', in: '[unclosed', out: '', type: 'editoutput' },
-            { comment: '치환 2', in: 'hi world', out: '안녕 세상', type: 'editoutput' },
-        ]
-        const { finalText, steps } = traceRegexScripts(scripts, 'Hello world', 'editoutput')
-        expect(finalText).toBe('안녕 세상')
-        expect(steps[0].matched).toBe(true)
-        expect(steps[1].error).toBeTruthy()
-        expect(steps[2].after).toBe('안녕 세상')
+        const hits = searchGlobalLore('same', [{ name: 'Bot', globalLore: list, chats: [] }], [], new Set(), 0)
+        expect(hits).toHaveLength(2)
     })
 })

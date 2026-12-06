@@ -124,7 +124,7 @@ export async function insertCharReply(
 
     if (options.runOutputTrigger !== false) {
         try {
-            const triggerResult = await runTrigger(char, 'output', { chat })
+            const triggerResult = char.type === 'character' ? await runTrigger(char, 'output', { chat }) : null
             if (triggerResult && triggerResult.chat) {
                 char.chats[chatIndex] = triggerResult.chat
             }

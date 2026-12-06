@@ -1,56 +1,61 @@
-/* @skin
-id: kwon-dohyeok-red-room
-label: 권도혁 · 붉은 방
-description: 애프터톤 권도혁 테마. 검붉은 어둠, 붉은 문등, 진한 빨강 대사 띠, 「입실」 네온.
-order: 270
-keyframes: dh
-*/
-@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700&family=Noto+Sans+KR:wght@500;700&display=swap");
-/* 애프터톤 app/themes/packs/kwon-dohyeok-red-room을 옮긴 것. 검붉은 방(#090506), 붉은 빛(#e0283f), 장밋빛 분홍은 나만. */
-.ssp-message{--dh-black:#090506;--dh-ink:#f3ece6;--dh-body:#ded2cb;--dh-mute:#b8a59e;--dh-red:#e0283f;--dh-red-rgb:224,40,63;--dh-red-deep:#8a0f20;--dh-line:#3a1b20;--dh-pink:#f2a9bf;--dh-pink-rgb:242,169,191;--dh-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--dh-sans:"Noto Sans KR",sans-serif;--ssp-accent:var(--dh-red-rgb);--ssp-default-cue:var(--dh-red-rgb);color:var(--dh-body);font-family:var(--dh-serif);background:radial-gradient(60% 35% at 50% 0,rgba(224,40,63,.22),transparent 72%),var(--dh-black);backdrop-filter:none;-webkit-backdrop-filter:none}
-.ssp-message::before{inset:.4rem;border:1px solid var(--dh-line);box-shadow:inset 0 0 30px rgba(138,15,32,.25);filter:none;opacity:1}
-.ssp-message::after{display:none}
-.ssp-message-head{color:var(--dh-ink);font:700 .78rem/1.3 var(--dh-sans);letter-spacing:.2em}
-/* 이름 앞: 붉은 문등 */
-.ssp-message-head::before{width:.8rem;height:.22rem;clip-path:none;border-radius:2px 2px 0 0;background:#ff3a52;box-shadow:0 0 8px #ff3a52}
-.ssp-message-user .ssp-message-head::before{transform:none;background:var(--dh-pink);box-shadow:0 0 8px var(--dh-pink)}
-.ssp-message-head::after{background:var(--dh-line)}
-.ssp-image-shell{margin:.7rem auto 1.5rem;box-shadow:0 0 0 1px var(--dh-red-deep),0 0 26px rgba(224,40,63,.25)}
-.ssp-image-shell::before,.ssp-image-shell::after,.ssp-orbit-star,.ssp-orbit-dot{display:none}
-.ssp-avatar,.ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
-.ssp-copy{color:var(--dh-body);font-family:var(--dh-serif);font-weight:500;line-height:1.88;--ssp-em-ink:var(--dh-pink-rgb);--ssp-strong-ink:var(--dh-red-rgb)}
-.ssp-copy strong{color:var(--dh-ink);-webkit-text-fill-color:var(--dh-ink)}
-.spark-edit-cue-label{gap:.5em;margin:.2em 0 .22em;font:700 .74em/1.4 var(--dh-sans);letter-spacing:.14em}
-.spark-cue-spark{width:5px;height:5px;clip-path:none;filter:none;transform:none}
-/* 주인공: 이름 앞 붉은 선 + 진한 빨강 띠(왼쪽 붉은 줄) */
-.spark-speaker-char{--ssp-skin-label:#ff4f63}
-.spark-speaker-char .spark-cue-spark{--ssp-skin-accent:currentColor;width:16px;height:1px}
-.spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(100deg,rgba(120,8,24,.55),rgba(20,10,11,0) 88%);box-shadow:inset 2px 0 0 #c9233a;--ssp-skin-cue-pad-left:.7em}
-/* 나: 오른쪽 정렬 분홍 이름 + 선 */
-.spark-speaker-user{--ssp-skin-label:var(--dh-pink);flex-direction:row-reverse;margin-left:auto}
-.spark-speaker-user .spark-cue-spark{--ssp-skin-accent:currentColor;width:16px;height:1px}
-.spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--dh-pink-rgb),.12);margin-left:auto}
-.spark-edit-cue-dialogue,.spark-edit-orphan{--ssp-skin-cue-text:#f6eeea;--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none;font-family:var(--dh-serif);font-weight:500;line-height:1.7}
-.spark-edit-thought,.spark-speaker-char+.spark-edit-thought,.spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:none;--ssp-skin-cue-text:var(--dh-mute);box-shadow:none}
-.ssp-story-heading::before{content:"";width:.7em;height:.2em;background:#ff3a52;box-shadow:0 0 6px #ff3a52;text-shadow:none}
-.ssp-story-heading .ssp-heading-kicker{color:#ff4f63;font-family:var(--dh-sans)}
-.ssp-story-heading .ssp-heading-title{color:var(--dh-ink)}
-.ssp-volume-heading{border-top-color:rgba(224,40,63,.5);border-bottom-color:var(--dh-line)}
-.spark-scene-break::before,.spark-scene-break::after{background:var(--dh-line);box-shadow:none}
-.spark-scene-break-mark{font-size:0;width:9px;height:3px;background:#ff3a52;box-shadow:0 0 6px #ff3a52;text-shadow:none}
-/* 시점 표시: 문 위 붉은 등 + 「입실」 네온 */
-.spark-pov-marker{gap:.3em;margin:1.6em 0 1.3em}
-.spark-pov-marker-mark{width:26px;height:6px;border-radius:3px 3px 0 0;background:#ff3a52;box-shadow:0 0 10px #ff3a52,0 4px 18px rgba(224,40,63,.5)}
-.spark-pov-marker-mark::before{content:none}
-.ssp-message-current .spark-pov-marker-mark{animation:dh-flicker 3s steps(1) infinite}
-.spark-pov-marker-stem{display:none}
-.spark-pov-marker-name{--ssp-skin-pov-name:#ffd9de;display:flex;align-items:baseline;gap:.6em;padding:.25em .9em;border:1px solid #ff3a52;box-shadow:0 0 8px rgba(255,58,82,.6),inset 0 0 8px rgba(255,58,82,.3);font:700 .84em/1.2 var(--dh-sans);letter-spacing:.14em;text-shadow:0 0 6px #ff3a52}
-.spark-pov-marker-name::before{content:"입실";color:#ff3a52;-webkit-text-fill-color:#ff3a52;font-size:.75em}
+@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Noto+Sans+KR:wght@500%3B700&display=swap");
+/* Spark compiled skin (3-way color): kwon-dohyeok-red-room — 권도혁 · 붉은 방 */
+.ssp-message.ssp-skin-kwon-dohyeok-red-room{--dh-black:#090506;--dh-ink:#f3ece6;--dh-body:#ded2cb;--dh-mute:#b8a59e;--dh-red:#e0283f;--dh-red-rgb:224,40,63;--dh-red-deep:#8a0f20;--dh-line:#3a1b20;--dh-pink:#f2a9bf;--dh-pink-rgb:242,169,191;--dh-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--dh-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-bg){--ssp-accent:var(--dh-red-rgb);--ssp-default-cue:var(--dh-red-rgb);background:radial-gradient(60% 35% at 50% 0,rgba(224,40,63,.22),transparent 72%),var(--dh-black);backdrop-filter:none;-webkit-backdrop-filter:none}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-ncolor){color:var(--dh-body)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-font){font-family:var(--dh-serif)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-kwon-dohyeok-red-room::before{inset:.4rem;border:1px solid var(--dh-line);box-shadow:inset 0 0 30px rgba(138,15,32,.25);filter:none;opacity:1}
+.ssp-message:not(.ssp-off-bg).ssp-skin-kwon-dohyeok-red-room::after{display:none}
+.ssp-message:not(.ssp-off-bg).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-ncolor) .ssp-message-head{color:var(--dh-ink)}
+.ssp-message:not(.ssp-off-bg).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--dh-sans);letter-spacing:.2em}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-bg) .ssp-message-head::before{width:.8rem;height:.22rem;clip-path:none;border-radius:2px 2px 0 0;background:#ff3a52;box-shadow:0 0 8px #ff3a52}
+.ssp-message-user.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-bg) .ssp-message-head::before{transform:none;background:var(--dh-pink);box-shadow:0 0 8px var(--dh-pink)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-bg) .ssp-message-head::after{background:var(--dh-line)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;box-shadow:0 0 0 1px var(--dh-red-deep),0 0 26px rgba(224,40,63,.25)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-card) .ssp-orbit-dot{display:none}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-text) .ssp-copy{color:var(--dh-body)}
+.ssp-message:not(.ssp-off-font).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-text) .ssp-copy{font-family:var(--dh-serif);font-weight:500}
+.ssp-message:not(.ssp-off-size).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-text) .ssp-copy{line-height:1.88}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-text) .ssp-copy{--ssp-em-ink:var(--dh-pink-rgb);--ssp-strong-ink:var(--dh-red-rgb)}
+.ssp-message:not(.ssp-off-ncolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-text) .ssp-copy strong{color:var(--dh-ink);-webkit-text-fill-color:var(--dh-ink)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-char) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){gap:.5em;margin:.2em 0 .22em}
+.ssp-message:not(.ssp-off-char).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-font) .spark-edit-cue-label:where(.spark-speaker-char),.ssp-message:not(.ssp-off-font).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-edit-cue-label:where(.spark-speaker-user),.ssp-message:not(.ssp-off-font).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-cue-label:where(:not(.spark-speaker-char):not(.spark-speaker-user)){font:700 .74em/1.4 var(--dh-sans);letter-spacing:.14em}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-char) :where(.spark-speaker-char) .spark-cue-spark,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) :where(.spark-speaker-user) .spark-cue-spark,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)) .spark-cue-spark{width:5px;height:5px;clip-path:none;filter:none;transform:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-dcolor) .spark-speaker-char{--ssp-skin-label:#ff4f63}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-char) .spark-speaker-char .spark-cue-spark{--ssp-skin-accent:currentColor;width:16px;height:1px}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-char) .spark-speaker-char+.spark-edit-cue-dialogue{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:linear-gradient(100deg,rgba(120,8,24,.55),rgba(20,10,11,0) 88%);box-shadow:inset 2px 0 0 #c9233a;--ssp-skin-cue-pad-left:.7em}
+.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-speaker-user{--ssp-skin-label:var(--dh-pink)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-speaker-user{flex-direction:row-reverse;margin-left:auto}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-speaker-user .spark-cue-spark{--ssp-skin-accent:currentColor;width:16px;height:1px}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-speaker-user+.spark-edit-cue-dialogue{--ssp-skin-cue:rgba(var(--dh-pink-rgb),.12);margin-left:auto}
+.ssp-message:not(.ssp-off-char).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-text:#f6eeea}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-orphan{--ssp-skin-cue-sheen:none;clip-path:none;-webkit-mask-image:none;mask-image:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-font) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-font).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-font).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-orphan{font-family:var(--dh-serif);font-weight:500}
+.ssp-message:not(.ssp-off-char).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-size) :where(.spark-speaker-char)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-size).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-size) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-cue-dialogue,.ssp-message:not(.ssp-off-mob).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-size) .spark-edit-cue-dialogue:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-mob).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-size) .spark-edit-orphan{line-height:1.7}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-char) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-char) .spark-speaker-char+.spark-edit-thought,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue:transparent;--ssp-skin-cue-sheen:none;box-shadow:none}
+.ssp-message:not(.ssp-off-char).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-dcolor) :where(.spark-speaker-char)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) :where(.spark-speaker-user)+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) :where(.spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user))+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-mob) .spark-edit-thought:where(.spark-edit-orphan),.ssp-message:not(.ssp-off-char).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-dcolor) .spark-speaker-char+.spark-edit-thought,.ssp-message:not(.ssp-off-dcolor).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-user) .spark-speaker-user+.spark-edit-thought{--ssp-skin-cue-text:var(--dh-mute)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .ssp-story-heading::before{content:"";width:.7em;height:.2em;background:#ff3a52;box-shadow:0 0 6px #ff3a52;text-shadow:none}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-kicker{color:#ff4f63}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-font) .ssp-story-heading .ssp-heading-kicker{font-family:var(--dh-sans)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-ncolor) .ssp-story-heading .ssp-heading-title{color:var(--dh-ink)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .ssp-volume-heading{border-top-color:rgba(224,40,63,.5);border-bottom-color:var(--dh-line)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-scene-break::before,.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-scene-break::after{background:var(--dh-line);box-shadow:none}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-scene-break-mark{font-size:0;width:9px;height:3px;background:#ff3a52;box-shadow:0 0 6px #ff3a52;text-shadow:none}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker{gap:.3em;margin:1.6em 0 1.3em}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker-mark{width:26px;height:6px;border-radius:3px 3px 0 0;background:#ff3a52;box-shadow:0 0 10px #ff3a52,0 4px 18px rgba(224,40,63,.5)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker-mark::before{content:none}
+.ssp-message-current.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker-mark{animation:dh-flicker 3s steps(1) infinite}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker-stem{display:none}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker-name{--ssp-skin-pov-name:#ffd9de;display:flex;align-items:baseline;gap:.6em;padding:.25em .9em;border:1px solid #ff3a52;box-shadow:0 0 8px rgba(255,58,82,.6),inset 0 0 8px rgba(255,58,82,.3);text-shadow:0 0 6px #ff3a52}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-font) .spark-pov-marker-name{font:700 .84em/1.2 var(--dh-sans);letter-spacing:.14em}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker-name::before{content:"입실"}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-ncolor) .spark-pov-marker-name::before{color:#ff3a52;-webkit-text-fill-color:#ff3a52}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-size) .spark-pov-marker-name::before{font-size:.75em}
 @keyframes dh-flicker{0%,100%{opacity:1}47%{opacity:.4}49%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.spark-pov-marker-mark{animation:none}}
-/* <<ip-scene */
-/* 장면 표시(콜라맛 이파리 [Scene|날짜|시간|장소]): 구분선 밑 아주 작은 두 줄(날짜·시간 / 장소), 날짜와 시간 사이 붉은 문등. */
-.ip-scene{font-family:var(--dh-sans);color:var(--dh-mute);opacity:1}
-.ip-scene-place{color:var(--dh-red)}
-.ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:7px;height:2px;background:#ff3a52;box-shadow:0 0 5px #ff3a52}
-/* ip-scene>> */
+@media (prefers-reduced-motion:reduce){.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .spark-pov-marker-mark{animation:none}}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-font) .ip-scene{font-family:var(--dh-sans)}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-ncolor) .ip-scene{color:var(--dh-mute)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .ip-scene{opacity:1}
+.ssp-message:not(.ssp-off-divider).ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-ncolor) .ip-scene-place{color:var(--dh-red)}
+.ssp-message.ssp-skin-kwon-dohyeok-red-room:not(.ssp-off-divider) .ip-scene-date:not(:empty)~.ip-scene-time:not(:empty)::before{content:"";display:inline-block;vertical-align:.2em;margin:0 .75em;opacity:1;width:7px;height:2px;background:#ff3a52;box-shadow:0 0 5px #ff3a52}

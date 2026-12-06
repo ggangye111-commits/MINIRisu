@@ -1,43 +1,65 @@
 <script lang="ts">
-    // MINIRisu Built-in Spark Theme Settings Panel
-    // Supports global defaults + per-bot overrides, 38 lazy-loaded skins,
-    // 3-way color separation (chatBg / narrationColor / dialogueColor),
-    // legacy plugin/module detection + 1-click disable, and speaker color management.
-    import { PaletteIcon, RotateCcwIcon, SearchIcon, SparklesIcon, Trash2Icon, XIcon } from "@lucide/svelte";
+    // MINIRisu Built-in Spark Theme Settings Panel (4-tab lossless port of 스파크 개인판.js r070)
+    // Tabs:
+    //  1) 테마 고르기 (38 skins + current bot vs global default + safe legacy conflict check)
+    //  2) 세부 파츠 (18 granular independent toggles: 3-way color + 8 skin parts + 7 MINIRisu world chrome parts)
+    //  3) 화자 팔레트 (original public_soft_spark_palette_settings_v1 entries + userAliases + TTS/inline split)
+    //  4) 사진 카드 (original public_soft_spark_avatar_cards_v1 char/persona/pair + 스파크 사진 카드 module assets)
+    import {
+        AlertTriangleIcon,
+        ImageIcon,
+        PaletteIcon,
+        PlusIcon,
+        RefreshCwIcon,
+        RotateCcwIcon,
+        SearchIcon,
+        SlidersIcon,
+        SparklesIcon,
+        Trash2Icon,
+        UsersIcon,
+        XIcon,
+    } from "@lucide/svelte";
     import { DBState, selectedCharID } from "src/ts/stores.svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
+    import { alertConfirm } from "src/ts/alert";
     import { SPARK_SKINS } from "src/ts/spark/sparkSkins";
     import {
-        clearBotSparkOverrides,
-        detectLegacySparkPluginsAndModules,
-        migrateLegacySparkSettingsOnce,
+        detectLegacySparkConflicts,
+        disableConfirmedLegacySpark,
+        reloadSparkFromPluginStorage,
+        resetBotOverrides,
         resolveSparkConfigForBot,
-        saveSparkSettings,
-        setBotSparkOverride,
-        setSpeakerColor,
-        sparkSettings,
+        saveSparkAvatarCards,
+        saveSparkPalette,
+        saveSparkRuntime,
+        saveSparkSkins,
+        setBotPart,
+        setBotSkin,
+        setGlobalPart,
+        SPARK_PARTS_CATALOG,
+        sparkStore,
+        type SparkPartId,
     } from "src/ts/spark/sparkSettings.svelte";
-    import { loadPlugins } from "src/ts/plugins/plugins.svelte";
+    import { resetScriptCache } from "src/ts/process/scripts";
     import { moduleUpdate } from "src/ts/process/modules";
 
-    let scope: 'bot' | 'global' = $state('bot')
+    let activeTab = $state<'skins' | 'parts' | 'palette' | 'avatar'>('skins')
+    let scope = $state<'bot' | 'global'>($selectedCharID >= 0 ? 'bot' : 'global')
     let skinQuery = $state('')
-    let newSpeakerName = $state('')
-    let newSpeakerColor = $state('#7dd3fc')
-    let toast = $state('')
+    let toastText = $state('')
 
-    function say(msg: string) {
-        toast = msg
-        setTimeout(() => { toast = '' }, 2000)
-    }
-
-    let currentChar = $derived(DBState.db.characters?.[$selectedCharID] ?? null)
+    let currentChar = $derived(
+        $selectedCharID >= 0 && DBState.db.characters?.[$selectedCharID]?.type === 'character'
+            ? DBState.db.characters[$selectedCharID]
+            : null
+    )
     let currentChaId = $derived(currentChar?.chaId ?? '')
-    let resolved = $derived(resolveSparkConfigForBot(currentChaId))
-    let botOverride = $derived(currentChaId ? (sparkSettings.perBot[currentChaId] ?? {}) : {})
+    let currentCharName = $derived(String((currentChar as any)?.nickname || currentChar?.name || ''))
 
-    let legacyDetected = $derived(detectLegacySparkPluginsAndModules())
-    let hasLegacy = $derived(legacyDetected.pluginNames.length > 0 || legacyDetected.moduleIds.length > 0)
+    let resolvedCfg = $derived.by(() => {
+        sparkStore.revision
+        return resolveSparkConfigForBot(currentChaId || undefined, currentCharName || undefined)
+    })
 
     let filteredSkins = $derived.by(() => {
         const q = skinQuery.trim().toLowerCase()
@@ -49,256 +71,477 @@
         )
     })
 
-    function handleToggleMaster() {
-        sparkSettings.enabled = !sparkSettings.enabled
-        if (sparkSettings.enabled && !sparkSettings.migratedLegacy) {
-            const res = migrateLegacySparkSettingsOnce()
-            if (res.migratedBots > 0 || res.migratedSpeakers > 0) {
-                say(`기존 스파크 설정 이사 완료 (봇 ${res.migratedBots}개 · 화자색 ${res.migratedSpeakers}개)`)
-            }
+    let legacyConflict = $derived.by(() => {
+        sparkStore.revision
+        return detectLegacySparkConflicts()
+    })
+
+    function showToast(msg: string) {
+        toastText = msg
+        setTimeout(() => { if (toastText === msg) toastText = '' }, 2800)
+    }
+
+    function bumpChatRender() {
+        resetScriptCache()
+        if (currentChar) {
+            currentChar.reloadKeys = (currentChar.reloadKeys ?? 0) + 1
         }
-        saveSparkSettings()
+    }
+
+    function toggleBuiltIn(next: boolean) {
+        sparkStore.runtime.enabled = next
+        saveSparkRuntime()
+        bumpChatRender()
+    }
+
+    function handlePickSkin(skinId: string) {
+        if (scope === 'global' || !currentChaId) {
+            sparkStore.runtime.defaultSkinId = skinId
+            saveSparkRuntime()
+        } else {
+            setBotSkin(currentChaId, currentCharName, skinId)
+        }
+        bumpChatRender()
+    }
+
+    function handleTogglePart(partId: SparkPartId, nextVal: boolean) {
+        if (scope === 'global' || !currentChaId) {
+            setGlobalPart(partId, nextVal)
+        } else {
+            setBotPart(currentChaId, currentCharName, partId, nextVal)
+        }
+        bumpChatRender()
+    }
+
+    function handleResetBot() {
+        if (!currentChaId) return
+        resetBotOverrides(currentChaId, currentCharName)
+        bumpChatRender()
+        showToast('이 봇의 개별 테마·파츠 설정을 전체 기본값으로 되돌렸어요')
+    }
+
+    function handleReloadPluginStorage() {
+        const stats = reloadSparkFromPluginStorage()
+        bumpChatRender()
+        showToast(`기존 스파크 설정 불러옴 · 봇 테마 ${stats.botSkinsCount}개 · 화자 그룹 ${stats.paletteGroupsCount}개 · 사진 카드 ${stats.avatarCardsCount}개`)
     }
 
     async function handleDisableLegacy() {
-        for (const p of DBState.db.plugins ?? []) {
-            if (p && /스파크|spark/i.test(`${p.name ?? ''} ${p.displayName ?? ''}`)) {
-                p.enabled = false
+        const c = legacyConflict
+        if (c.plugins.length === 0 && c.modules.length === 0) return
+        const lines: string[] = []
+        if (c.plugins.length > 0) lines.push(`플러그인: ${c.plugins.map((p) => p.displayName).join(', ')}`)
+        if (c.modules.length > 0) lines.push(`레이아웃 모듈: ${c.modules.map((m) => m.name).join(', ')}`)
+        if (c.preservedPhotoCardModules.length > 0) {
+            lines.push(`\n※ 사진 카드 에셋 모듈(${c.preservedPhotoCardModules.map((m) => m.name).join(', ')})은 그대로 켜 둡니다!`)
+        }
+        const ok = await alertConfirm(`아래 옛 스파크 플러그인·모듈만 안전하게 끌까요?\n\n${lines.join('\n')}`)
+        if (!ok) return
+        const res = disableConfirmedLegacySpark(c)
+        moduleUpdate()
+        sparkStore.revision++
+        bumpChatRender()
+        showToast(`옛 스파크 끄기 완료 (플러그인 ${res.pluginsOff}개 · 모듈 ${res.modulesOff}개)`)
+    }
+
+    // ------------------------------------------------------------------ Tab 3: Speaker Palette & User Aliases
+
+    let newGroupNames = $state('')
+    let newGroupColor = $state('#7EB6FF')
+    let newUserAlias = $state('')
+
+    function addPaletteGroup() {
+        const names = newGroupNames.split(',').map((s) => s.trim()).filter(Boolean)
+        if (names.length === 0) return
+        sparkStore.palette.entries = [...sparkStore.palette.entries, { names, color: newGroupColor.toUpperCase() }]
+        saveSparkPalette()
+        newGroupNames = ''
+        bumpChatRender()
+    }
+
+    function removePaletteGroup(idx: number) {
+        sparkStore.palette.entries = sparkStore.palette.entries.filter((_, i) => i !== idx)
+        saveSparkPalette()
+        bumpChatRender()
+    }
+
+    function addUserAlias() {
+        const clean = newUserAlias.trim()
+        if (!clean) return
+        if (!sparkStore.skins.userAliases.includes(clean)) {
+            sparkStore.skins.userAliases = [...sparkStore.skins.userAliases, clean]
+            saveSparkSkins()
+            bumpChatRender()
+        }
+        newUserAlias = ''
+    }
+
+    function removeUserAlias(alias: string) {
+        sparkStore.skins.userAliases = sparkStore.skins.userAliases.filter((a) => a !== alias)
+        saveSparkSkins()
+        bumpChatRender()
+    }
+
+    // ------------------------------------------------------------------ Tab 4: Character x Persona Avatar Cards
+
+    let avatarRoleTarget = $state<'char' | 'user'>('char')
+    let selectedPersonaName = $state(DBState.db.personas?.[DBState.db.selectedPersona ?? 0]?.name ?? '')
+
+    let availableAvatarAssets = $derived.by(() => {
+        const list: Array<{ ref: string; label: string; group: string }> = [
+            { ref: 'main', label: avatarRoleTarget === 'char' ? '캐릭터 기본 사진' : '페르소나 기본 사진', group: '기본' },
+        ]
+        if (currentChar) {
+            for (const a of (currentChar as any).additionalAssets ?? []) {
+                if (a?.[0]) list.push({ ref: `asset:${a[0]}`, label: a[0], group: '봇 에셋' })
+            }
+            for (const e of (currentChar as any).emotionImages ?? []) {
+                if (e?.[0]) list.push({ ref: `emotion:${e[0]}`, label: e[0], group: '감정 이미지' })
             }
         }
-        const dropIds = new Set(legacyDetected.moduleIds)
-        if (dropIds.size > 0) {
-            DBState.db.enabledModules = (DBState.db.enabledModules ?? []).filter((id) => !dropIds.has(id))
-            moduleUpdate()
+        const enabledModIds = new Set<string>(DBState.db.enabledModules ?? [])
+        for (const m of DBState.db.modules ?? []) {
+            if (!m || !enabledModIds.has(m.id) || !Array.isArray(m.assets) || m.assets.length === 0) continue
+            const ns = m.namespace || 'hokhok'
+            for (const a of m.assets) {
+                if (a?.[0]) {
+                    list.push({
+                        ref: `modasset:${ns}:${a[0]}`,
+                        label: `${a[0]}`,
+                        group: `모듈 · ${m.name}`,
+                    })
+                }
+            }
         }
-        await loadPlugins()
-        say('구 스파크 플러그인·모듈을 껐어요')
-    }
+        return list
+    })
 
-    function selectSkin(skinId: string) {
-        if (scope === 'bot' && currentChaId) {
-            setBotSparkOverride(currentChaId, 'skinId', skinId)
+    let currentAvatarRef = $derived.by(() => {
+        sparkStore.revision
+        if (avatarRoleTarget === 'char') {
+            return sparkStore.avatarCards.characters[currentCharName]?.fixed ?? 'main'
+        }
+        return sparkStore.avatarCards.personas[selectedPersonaName]?.fixed ?? 'main'
+    })
+
+    function setAvatarCardRef(ref: string) {
+        if (avatarRoleTarget === 'char') {
+            if (!currentCharName) return
+            if (ref === 'main') {
+                delete sparkStore.avatarCards.characters[currentCharName]
+            } else {
+                sparkStore.avatarCards.characters[currentCharName] = { mode: 'fixed', pool: [ref], fixed: ref }
+            }
         } else {
-            sparkSettings.defaultSkinId = skinId
-            saveSparkSettings()
+            if (!selectedPersonaName) return
+            if (ref === 'main') {
+                delete sparkStore.avatarCards.personas[selectedPersonaName]
+            } else {
+                sparkStore.avatarCards.personas[selectedPersonaName] = { mode: 'fixed', pool: [ref], fixed: ref }
+            }
         }
-    }
-
-    function toggleOption(
-        key: 'chatBg' | 'narrationColor' | 'dialogueColor' | 'themeBotSettings' | 'dailyCutin' | 'touchEffects' | 'splitInlineDialogue'
-    ) {
-        if (scope === 'bot' && currentChaId) {
-            setBotSparkOverride(currentChaId, key, !resolved[key])
-        } else {
-            const map = {
-                chatBg: 'defaultChatBg',
-                narrationColor: 'defaultNarrationColor',
-                dialogueColor: 'defaultDialogueColor',
-                themeBotSettings: 'defaultThemeBotSettings',
-                dailyCutin: 'defaultDailyCutin',
-                touchEffects: 'defaultTouchEffects',
-                splitInlineDialogue: 'defaultSplitInlineDialogue',
-            } as const
-            const dk = map[key]
-            sparkSettings[dk] = !sparkSettings[dk]
-            saveSparkSettings()
-        }
-    }
-
-    function currentSkinValue(): string {
-        return scope === 'bot' && currentChaId ? resolved.skinId : sparkSettings.defaultSkinId
-    }
-
-    function currentBoolValue(
-        key: 'chatBg' | 'narrationColor' | 'dialogueColor' | 'themeBotSettings' | 'dailyCutin' | 'touchEffects' | 'splitInlineDialogue'
-    ): boolean {
-        if (scope === 'bot' && currentChaId) return resolved[key]
-        const map = {
-            chatBg: sparkSettings.defaultChatBg,
-            narrationColor: sparkSettings.defaultNarrationColor,
-            dialogueColor: sparkSettings.defaultDialogueColor,
-            themeBotSettings: sparkSettings.defaultThemeBotSettings,
-            dailyCutin: sparkSettings.defaultDailyCutin,
-            touchEffects: sparkSettings.defaultTouchEffects,
-            splitInlineDialogue: sparkSettings.defaultSplitInlineDialogue,
-        }
-        return map[key]
+        saveSparkAvatarCards()
+        bumpChatRender()
+        showToast('사진 카드 설정을 저장했어요')
     }
 </script>
 
-<div class="fixed inset-0 z-[9990] flex flex-col bg-bgcolor text-textcolor">
-    <div class="flex items-center gap-2 px-3 py-2 border-b border-darkborderc shrink-0">
-        <PaletteIcon size={18} class="text-pink-300" />
-        <span class="grow font-semibold">스파크 테마 (내장)</span>
-        <button type="button" class="p-2 rounded-md hover:bg-selected" aria-label="닫기" onclick={() => { minirisuPanels.sparkTheme = false }}>
-            <XIcon size={20} />
+<div class="sp-root">
+    <header class="sp-header">
+        <div class="sp-title">
+            <PaletteIcon size={18} />
+            <span>스파크 테마 (내장 · 원본 호환)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+            <button type="button" class="sp-chip" title="pluginCustomStorage에서 다시 불러오기" onclick={handleReloadPluginStorage}>
+                <RefreshCwIcon size={13} /> 동기화
+            </button>
+            <button type="button" class="sp-close" aria-label="닫기" onclick={() => { minirisuPanels.sparkTheme = false }}>
+                <XIcon size={20} />
+            </button>
+        </div>
+    </header>
+
+    {#if toastText}
+        <div class="sp-toast">{toastText}</div>
+    {/if}
+
+    <!-- Master Enable Switch -->
+    <div class="sp-card">
+        <label class="sp-toggle-row">
+            <div>
+                <div class="font-bold text-sm">내장 스파크 테마 켜기</div>
+                <div class="text-xs opacity-75">기존 스파크 설정(봇 테마·화자색·사진 카드)을 그대로 읽고 ParseMarkdown 정식 단계에서 그려요</div>
+            </div>
+            <input
+                type="checkbox"
+                checked={sparkStore.runtime.enabled}
+                onchange={(e) => toggleBuiltIn(e.currentTarget.checked)}
+            />
+        </label>
+    </div>
+
+    <!-- Safe Legacy Spark Conflict Banner (S7) -->
+    {#if sparkStore.runtime.enabled && (legacyConflict.plugins.length > 0 || legacyConflict.modules.length > 0)}
+        <div class="sp-warn">
+            <div class="flex items-start gap-2">
+                <AlertTriangleIcon size={16} class="shrink-0 mt-0.5 text-amber-400" />
+                <div class="flex-1 text-xs leading-relaxed">
+                    <b>옛 스파크 플러그인·레이아웃 모듈이 함께 켜져 있어요</b> (중복 적용 방지)
+                    {#if legacyConflict.preservedPhotoCardModules.length > 0}
+                        <div class="opacity-80 mt-0.5">※ 사진 카드 모듈({legacyConflict.preservedPhotoCardModules.map((m) => m.name).join(', ')})은 에셋을 써야 하므로 자동으로 보호해요!</div>
+                    {/if}
+                </div>
+            </div>
+            <button type="button" class="sp-warn-btn" onclick={handleDisableLegacy}>
+                옛 스파크만 확인 후 안전하게 끄기
+            </button>
+        </div>
+    {/if}
+
+    <!-- 4 Main Tabs -->
+    <div class="sp-tabs">
+        <button type="button" class:active={activeTab === 'skins'} onclick={() => { activeTab = 'skins' }}>
+            <SparklesIcon size={14} /> 테마 ({SPARK_SKINS.length})
+        </button>
+        <button type="button" class:active={activeTab === 'parts'} onclick={() => { activeTab = 'parts' }}>
+            <SlidersIcon size={14} /> 세부 파츠 (18)
+        </button>
+        <button type="button" class:active={activeTab === 'palette'} onclick={() => { activeTab = 'palette' }}>
+            <UsersIcon size={14} /> 화자 색 ({sparkStore.palette.entries.length})
+        </button>
+        <button type="button" class:active={activeTab === 'avatar'} onclick={() => { activeTab = 'avatar' }}>
+            <ImageIcon size={14} /> 사진 카드
         </button>
     </div>
 
-    <div class="grow min-h-0 overflow-y-auto px-3 py-3 flex flex-col gap-3">
-        <!-- Master Toggle -->
-        <div class="p-3 rounded-xl bg-darkbg border border-darkborderc flex items-center justify-between gap-3">
-            <div>
-                <div class="font-semibold text-sm">내장 스파크 테마 켜기</div>
-                <div class="text-xs text-textcolor2">38개 스킨 · 원문 위치 터치 수정 · 컷인 · 터치 효과를 앱 본체에서 바로 돌려요</div>
-            </div>
-            <input type="checkbox" class="w-5 h-5" checked={sparkSettings.enabled} onchange={handleToggleMaster} />
-        </div>
-
-        <!-- Legacy Plugin / Module Duplicate Warning -->
-        {#if sparkSettings.enabled && hasLegacy}
-            <div class="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs flex flex-col gap-2">
-                <div class="font-semibold text-amber-300">구 스파크 플러그인·모듈이 아직 켜져 있어요</div>
-                <div class="text-textcolor2">
-                    함께 켜 두면 화면이 두 번 그려져요: {[...legacyDetected.pluginNames, ...legacyDetected.moduleNames].join(', ')}
-                </div>
-                <button type="button" class="self-start px-3 py-1.5 rounded-lg bg-amber-600/80 text-white font-medium" onclick={handleDisableLegacy}>
-                    구 스파크 플러그인·모듈 한 번에 끄기
+    <div class="sp-scroll">
+        {#if activeTab === 'skins' || activeTab === 'parts'}
+            <div class="sp-seg">
+                {#if currentChar}
+                    <button type="button" class:active={scope === 'bot'} onclick={() => { scope = 'bot' }}>
+                        현재 봇 ({currentCharName})
+                    </button>
+                {/if}
+                <button type="button" class:active={scope === 'global'} onclick={() => { scope = 'global' }}>
+                    전체 기본값
                 </button>
             </div>
+            {#if scope === 'bot' && currentChar}
+                <button type="button" class="sp-reset-btn" onclick={handleResetBot}>
+                    <RotateCcwIcon size={13} /> 이 봇 개별 설정 초기화 (전체 기본값 따르기)
+                </button>
+            {/if}
         {/if}
 
-        <!-- Scope Switcher: Current Bot vs Global Default -->
-        <div class="flex gap-1 p-1 rounded-lg bg-darkbg border border-darkborderc text-xs">
-            <button
-                type="button"
-                class="flex-1 py-1.5 rounded-md"
-                class:bg-selected={scope === 'bot'}
-                disabled={!currentChaId}
-                onclick={() => { scope = 'bot' }}
-            >
-                현재 봇 ({currentChar?.name || '없음'})
-            </button>
-            <button
-                type="button"
-                class="flex-1 py-1.5 rounded-md"
-                class:bg-selected={scope === 'global'}
-                onclick={() => { scope = 'global' }}
-            >
-                전체 기본값
-            </button>
-        </div>
-
-        {#if scope === 'bot' && currentChaId && Object.keys(botOverride).length > 0}
-            <button
-                type="button"
-                class="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-darkborderc bg-darkbg text-xs text-textcolor2"
-                onclick={() => { clearBotSparkOverrides(currentChaId); say('이 봇을 전체 기본값으로 되돌렸어요') }}
-            >
-                <RotateCcwIcon size={12} />이 봇 개별 설정 초기화 (전체 기본값 따르기)
-            </button>
-        {/if}
-
-        <!-- 3-Way Color Separation + Feature Toggles -->
-        <div class="p-3 rounded-xl bg-darkbg border border-darkborderc flex flex-col gap-2.5 text-sm">
-            <div class="font-semibold text-xs text-textcolor2">색상 분리 설정 (어두운 기본 배경 + 밝은 대사창 겹침 방지!)</div>
-            <label class="flex items-center justify-between">
-                <span>채팅 배경색 적용</span>
-                <input type="checkbox" checked={currentBoolValue('chatBg')} onchange={() => toggleOption('chatBg')} />
-            </label>
-            <label class="flex items-center justify-between">
-                <span>나레이션 글씨색 적용</span>
-                <input type="checkbox" checked={currentBoolValue('narrationColor')} onchange={() => toggleOption('narrationColor')} />
-            </label>
-            <label class="flex items-center justify-between">
-                <span>대사창 글씨색 적용</span>
-                <input type="checkbox" checked={currentBoolValue('dialogueColor')} onchange={() => toggleOption('dialogueColor')} />
-            </label>
-
-            <hr class="border-darkborderc my-1" />
-            <div class="font-semibold text-xs text-textcolor2">꾸미기 · 편의 기능</div>
-            <label class="flex items-center justify-between">
-                <span>봇 설정 화면에도 테마 적용</span>
-                <input type="checkbox" checked={currentBoolValue('themeBotSettings')} onchange={() => toggleOption('themeBotSettings')} />
-            </label>
-            <label class="flex items-center justify-between">
-                <span>애프터톤 컷인 (봇마다 하루 1번)</span>
-                <input type="checkbox" checked={currentBoolValue('dailyCutin')} onchange={() => toggleOption('dailyCutin')} />
-            </label>
-            <label class="flex items-center justify-between">
-                <span>터치 · 드래그 반짝임 효과</span>
-                <input type="checkbox" checked={currentBoolValue('touchEffects')} onchange={() => toggleOption('touchEffects')} />
-            </label>
-            <label class="flex items-center justify-between">
-                <span>나레이션 속 대사 떼어 보기</span>
-                <input type="checkbox" checked={currentBoolValue('splitInlineDialogue')} onchange={() => toggleOption('splitInlineDialogue')} />
-            </label>
-        </div>
-
-        <!-- 38 Skin Selector -->
-        <div class="p-3 rounded-xl bg-darkbg border border-darkborderc flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-                <b class="text-sm"><SparklesIcon size={14} class="inline mr-1" />스킨 고르기 ({SPARK_SKINS.length}개)</b>
-                <button
-                    type="button"
-                    class="text-xs px-2 py-0.5 rounded border border-darkborderc"
-                    class:bg-selected={currentSkinValue() === 'none'}
-                    onclick={() => selectSkin('none')}
-                >테마 끄기</button>
+        {#if activeTab === 'skins'}
+            <div class="sp-search">
+                <SearchIcon size={14} />
+                <input type="text" placeholder="스킨 이름 검색 (예: 카즈키, 고죠, 포켓몬...)" bind:value={skinQuery} />
             </div>
-            <div class="relative">
-                <SearchIcon size={14} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-textcolor2 pointer-events-none" />
-                <input
-                    type="text"
-                    bind:value={skinQuery}
-                    placeholder="스킨 이름 검색 (예: 고죠, 카즈키, 호그와트…)"
-                    class="w-full pl-8 pr-3 py-1.5 rounded-lg bg-bgcolor border border-darkborderc text-sm text-textcolor"
-                />
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-72 overflow-y-auto">
+            <div class="sp-skin-list">
                 {#each filteredSkins as skin (skin.id)}
-                    {@const active = currentSkinValue() === skin.id}
+                    {@const activeId = scope === 'global' ? sparkStore.runtime.defaultSkinId : resolvedCfg.skinId}
                     <button
                         type="button"
-                        class="text-left p-2.5 rounded-lg border transition-colors"
-                        class:bg-selected={active}
-                        class:border-borderc={active}
-                        class:bg-bgcolor={!active}
-                        class:border-darkborderc={!active}
-                        onclick={() => selectSkin(skin.id)}
+                        class="sp-skin-item"
+                        class:active={activeId === skin.id}
+                        onclick={() => handlePickSkin(skin.id)}
                     >
-                        <div class="text-sm font-semibold">{skin.label}</div>
-                        <div class="text-[11px] text-textcolor2 line-clamp-2 mt-0.5">{skin.description}</div>
+                        <span class="sp-skin-label">{skin.label}</span>
+                        <span class="sp-skin-desc">{skin.description}</span>
                     </button>
                 {/each}
             </div>
-        </div>
-
-        <!-- Speaker Colors -->
-        <div class="p-3 rounded-xl bg-darkbg border border-darkborderc flex flex-col gap-2 text-xs">
-            <b class="text-sm">화자 이름 색상</b>
-            <p class="text-textcolor2">정민·민·시노자키 등 유저 이름은 자동으로 분홍색이 적용돼요.</p>
-            <div class="flex gap-1.5">
-                <input
-                    type="text"
-                    bind:value={newSpeakerName}
-                    placeholder="화자 이름"
-                    class="grow px-2.5 py-1.5 rounded-lg bg-bgcolor border border-darkborderc text-sm text-textcolor"
-                />
-                <input type="color" bind:value={newSpeakerColor} class="w-10 h-9 rounded bg-bgcolor border border-darkborderc" />
-                <button
-                    type="button"
-                    class="px-3 py-1.5 rounded-lg bg-selected text-sm shrink-0"
-                    onclick={() => {
-                        if (!newSpeakerName.trim()) return
-                        setSpeakerColor(newSpeakerName, newSpeakerColor)
-                        newSpeakerName = ''
-                    }}
-                >추가</button>
+        {:else if activeTab === 'parts'}
+            <!-- 3-Way Color Controls -->
+            <div class="sp-card">
+                <div class="sp-section-title">1. 색상 3분리 (어두운 배경 + 밝은 대사창 겹침 방지!)</div>
+                {#each SPARK_PARTS_CATALOG.filter((p) => p.group === 'color') as part (part.id)}
+                    {@const checked = scope === 'global'
+                        ? (sparkStore.skins.parts.global[part.id] ?? true)
+                        : resolvedCfg.parts[part.id]}
+                    <label class="sp-toggle-row">
+                        <div>
+                            <div class="text-sm font-medium">{part.label}</div>
+                            <div class="text-[11px] opacity-70">{part.hint}</div>
+                        </div>
+                        <input type="checkbox" checked={checked} onchange={(e) => handleTogglePart(part.id, e.currentTarget.checked)} />
+                    </label>
+                {/each}
             </div>
-            {#each Object.entries(sparkSettings.speakerColors) as [name, col]}
-                <div class="flex items-center gap-2 p-2 rounded-lg bg-bgcolor border border-darkborderc">
-                    <span class="w-4 h-4 rounded-full shrink-0" style="background:{col}"></span>
-                    <span class="grow text-sm">{name}</span>
-                    <button type="button" class="p-1 text-textcolor2 hover:text-red-400" onclick={() => setSpeakerColor(name, null)}>
-                        <Trash2Icon size={14} />
+
+            <!-- MINIRisu World Chrome Granular Controls -->
+            <div class="sp-card">
+                <div class="sp-section-title">2. 미니리스 화면 · 연출 세부 꾸미기</div>
+                {#each SPARK_PARTS_CATALOG.filter((p) => p.group === 'world') as part (part.id)}
+                    {@const checked = scope === 'global'
+                        ? (sparkStore.skins.parts.global[part.id] ?? true)
+                        : resolvedCfg.parts[part.id]}
+                    <label class="sp-toggle-row">
+                        <div>
+                            <div class="text-sm font-medium">{part.label}</div>
+                            <div class="text-[11px] opacity-70">{part.hint}</div>
+                        </div>
+                        <input type="checkbox" checked={checked} onchange={(e) => handleTogglePart(part.id, e.currentTarget.checked)} />
+                    </label>
+                {/each}
+            </div>
+
+            <!-- Original 8 Spark Skin Parts -->
+            <div class="sp-card">
+                <div class="sp-section-title">3. 메시지 세부 파츠 (스파크 원본 8종)</div>
+                {#each SPARK_PARTS_CATALOG.filter((p) => p.group === 'skin') as part (part.id)}
+                    {@const checked = scope === 'global'
+                        ? (sparkStore.skins.parts.global[part.id] ?? true)
+                        : resolvedCfg.parts[part.id]}
+                    <label class="sp-toggle-row">
+                        <div>
+                            <div class="text-sm font-medium">{part.label}</div>
+                            <div class="text-[11px] opacity-70">{part.hint}</div>
+                        </div>
+                        <input type="checkbox" checked={checked} onchange={(e) => handleTogglePart(part.id, e.currentTarget.checked)} />
+                    </label>
+                {/each}
+            </div>
+        {:else if activeTab === 'palette'}
+            <!-- Reading & TTS Options -->
+            <div class="sp-card">
+                <div class="sp-section-title">읽기 · 음성 연동</div>
+                <label class="sp-toggle-row">
+                    <span>나레이션 속 대사 떼어 보기 (r069)</span>
+                    <input type="checkbox" checked={sparkStore.palette.splitInlineDialogue} onchange={(e) => {
+                        sparkStore.palette.splitInlineDialogue = e.currentTarget.checked
+                        saveSparkPalette()
+                        bumpChatRender()
+                    }} />
+                </label>
+                <label class="sp-toggle-row">
+                    <span>S2D.TTS 음성 점 표시</span>
+                    <input type="checkbox" checked={sparkStore.palette.ttsDots} onchange={(e) => {
+                        sparkStore.palette.ttsDots = e.currentTarget.checked
+                        saveSparkPalette()
+                        bumpChatRender()
+                    }} />
+                </label>
+            </div>
+
+            <!-- User Aliases (Exact match, zero hardcoded substring!) -->
+            <div class="sp-card">
+                <div class="sp-section-title">내 이름 별명 (정확 일치만 분홍 적용)</div>
+                <div class="flex gap-1.5">
+                    <input class="sp-input" type="text" placeholder="예: 정민, 시노자키..." bind:value={newUserAlias} onkeydown={(e) => { if (e.key === 'Enter') addUserAlias() }} />
+                    <button type="button" class="sp-btn-primary" onclick={addUserAlias}><PlusIcon size={15} /></button>
+                </div>
+                <div class="flex flex-wrap gap-1.5 mt-1">
+                    {#each sparkStore.skins.userAliases as alias (alias)}
+                        <span class="sp-tag">
+                            {alias}
+                            <button type="button" onclick={() => removeUserAlias(alias)}><XIcon size={11} /></button>
+                        </span>
+                    {/each}
+                </div>
+            </div>
+
+            <!-- Speaker Color Groups -->
+            <div class="sp-card">
+                <div class="sp-section-title">화자 고정 색상 그룹 ({sparkStore.palette.entries.length}개)</div>
+                <div class="flex gap-1.5 items-center">
+                    <input type="color" class="w-9 h-9 rounded border border-darkborderc bg-transparent" bind:value={newGroupColor} />
+                    <input class="sp-input" type="text" placeholder="이름·별명 (쉼표로 구분: 고죠, 사토루)" bind:value={newGroupNames} onkeydown={(e) => { if (e.key === 'Enter') addPaletteGroup() }} />
+                    <button type="button" class="sp-btn-primary" onclick={addPaletteGroup}><PlusIcon size={15} /></button>
+                </div>
+                <div class="flex flex-col gap-1.5 mt-1">
+                    {#each sparkStore.palette.entries as entry, idx (idx)}
+                        <div class="sp-palette-row">
+                            <input
+                                type="color"
+                                class="w-7 h-7 rounded border-0 bg-transparent shrink-0"
+                                value={entry.color}
+                                onchange={(e) => {
+                                    entry.color = e.currentTarget.value.toUpperCase()
+                                    saveSparkPalette()
+                                    bumpChatRender()
+                                }}
+                            />
+                            <span class="flex-1 text-xs truncate">{entry.names.join(', ')}</span>
+                            <button type="button" class="text-red-400 p-1" onclick={() => removePaletteGroup(idx)}>
+                                <Trash2Icon size={14} />
+                            </button>
+                        </div>
+                    {/each}
+                </div>
+            </div>
+        {:else if activeTab === 'avatar'}
+            <!-- Character / Persona Photo Card Picker (supports 스파크 사진 카드 module assets!) -->
+            <div class="sp-card">
+                <div class="sp-section-title">사진 카드 설정 (봇 에셋 · 감정 · 스파크 사진 카드 모듈 지원)</div>
+                <div class="sp-seg">
+                    <button type="button" class:active={avatarRoleTarget === 'char'} onclick={() => { avatarRoleTarget = 'char' }}>
+                        캐릭터 ({currentCharName || '없음'})
+                    </button>
+                    <button type="button" class:active={avatarRoleTarget === 'user'} onclick={() => { avatarRoleTarget = 'user' }}>
+                        페르소나
                     </button>
                 </div>
-            {/each}
-        </div>
+                {#if avatarRoleTarget === 'user'}
+                    <select class="sp-input" bind:value={selectedPersonaName}>
+                        {#each DBState.db.personas ?? [] as p (p.id)}
+                            <option value={p.name}>{p.name}</option>
+                        {/each}
+                    </select>
+                {/if}
+                <div class="text-xs opacity-75">
+                    현재 적용: <b>{currentAvatarRef}</b>
+                </div>
+                <div class="sp-avatar-list">
+                    {#each availableAvatarAssets as item (item.ref)}
+                        <button
+                            type="button"
+                            class="sp-skin-item"
+                            class:active={currentAvatarRef === item.ref}
+                            onclick={() => setAvatarCardRef(item.ref)}
+                        >
+                            <span class="sp-skin-label">{item.label}</span>
+                            <span class="sp-skin-desc">{item.group}</span>
+                        </button>
+                    {/each}
+                </div>
+            </div>
+        {/if}
     </div>
-
-    {#if toast}
-        <div class="fixed left-1/2 bottom-20 -translate-x-1/2 z-[10010] px-4 py-2 rounded-full bg-darkbg border border-borderc text-sm shadow-lg pointer-events-none">{toast}</div>
-    {/if}
 </div>
+
+<style>
+    .sp-root { position: fixed; inset: 0; z-index: 65; background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); display: flex; flex-direction: column; padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
+    .sp-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--risu-theme-darkborderc); }
+    .sp-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+    .sp-close { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--risu-theme-textcolor2); }
+    .sp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 8px; font-size: 12px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
+    .sp-toast { padding: 8px 12px; border-radius: 8px; font-size: 12px; background: rgba(96, 165, 250, 0.16); }
+    .sp-warn { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); display: flex; flex-direction: column; gap: 8px; }
+    .sp-warn-btn { padding: 7px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; background: rgba(251, 191, 36, 0.25); border: 1px solid rgba(251, 191, 36, 0.5); }
+    .sp-tabs { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+    .sp-tabs button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 8px; font-size: 12px; white-space: nowrap; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
+    .sp-tabs button.active { background: var(--risu-theme-selected); border-color: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
+    .sp-scroll { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .sp-card { padding: 11px 12px; border-radius: 10px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); display: flex; flex-direction: column; gap: 9px; }
+    .sp-section-title { font-size: 12px; font-weight: 700; color: var(--risu-theme-textcolor2); }
+    .sp-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; cursor: pointer; }
+    .sp-toggle-row input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; }
+    .sp-seg { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--risu-theme-darkborderc); }
+    .sp-seg button { flex: 1; padding: 8px; font-size: 13px; background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
+    .sp-seg button.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
+    .sp-reset-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px; border-radius: 8px; font-size: 12px; border: 1px solid var(--risu-theme-darkborderc); color: var(--risu-theme-textcolor2); }
+    .sp-search { display: flex; align-items: center; gap: 7px; padding: 0 10px; height: 38px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
+    .sp-search input { flex: 1; background: transparent; border: 0; outline: none; color: var(--risu-theme-textcolor); font-size: 13px; }
+    .sp-skin-list, .sp-avatar-list { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
+    .sp-skin-item { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); text-align: left; }
+    .sp-skin-item.active { border-color: #60a5fa; background: rgba(96, 165, 250, 0.14); }
+    .sp-skin-label { font-size: 13px; font-weight: 700; }
+    .sp-skin-desc { font-size: 11px; color: var(--risu-theme-textcolor2); }
+    .sp-input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); font-size: 13px; }
+    .sp-btn-primary { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); flex-shrink: 0; }
+    .sp-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: rgba(243, 169, 196, 0.18); border: 1px solid rgba(243, 169, 196, 0.45); color: #f8c6d8; }
+    .sp-palette-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: var(--risu-theme-bgcolor); border: 1px solid var(--risu-theme-darkborderc); }
+</style>
