@@ -46,6 +46,7 @@
     import SparkTouchEffects from './lib/Others/SparkTouchEffects.svelte';
     import { minirisuPanels } from './ts/gui/minirisuPanels.svelte';
     import {
+        ensureSparkLoaded,
         markDailyCutinShown,
         resolveSparkConfigForBot,
         shouldShowDailyCutin,
@@ -103,7 +104,14 @@
         return startAuroraArt(dark)
     })
 
-    // MINIRisu Built-in Spark Theme: lazy-load only the current bot's skin CSS & trigger 1x/day cut-in AFTER mount.
+    // MINIRisu Built-in Spark Theme: hydrate once from DB in $effect (never inside $derived!),
+    // lazy-load only the current bot's skin CSS & trigger 1x/day cut-in AFTER mount.
+    $effect(() => {
+        if ($loadedStore && DBState.db?.pluginCustomStorage) {
+            ensureSparkLoaded()
+        }
+    })
+
     let activeSparkCutin = $state<{ chaId: string; skinId: string; name: string; imageUrl: string; skinLabel: string } | null>(null)
     let activeSparkConfig = $derived.by(() => {
         sparkStore.revision

@@ -177,8 +177,13 @@ export function colorDifference(hexA: string, hexB: string): number {
 
 // ------------------------------------------------------------------ Direct pluginCustomStorage I/O (S3, X1)
 
-function getCustomStorage(): Record<string, any> {
-    if (!DBState.db) return {}
+function readCustomStorage(): Record<string, any> | null {
+    const store = DBState.db?.pluginCustomStorage
+    return store && typeof store === 'object' ? store : null
+}
+
+function getWritableCustomStorage(): Record<string, any> | null {
+    if (!DBState.db) return null
     if (!DBState.db.pluginCustomStorage || typeof DBState.db.pluginCustomStorage !== 'object') {
         DBState.db.pluginCustomStorage = {}
     }
@@ -187,7 +192,9 @@ function getCustomStorage(): Record<string, any> {
 
 function readStorageJson<T>(key: string): T | null {
     try {
-        const raw = getCustomStorage()[key]
+        const store = readCustomStorage()
+        if (!store) return null
+        const raw = store[key]
         if (!raw) return null
         if (typeof raw === 'string') return JSON.parse(raw) as T
         if (typeof raw === 'object') return raw as T
@@ -199,7 +206,8 @@ function readStorageJson<T>(key: string): T | null {
 
 function writeStorageJson(key: string, value: unknown): void {
     try {
-        const store = getCustomStorage()
+        const store = getWritableCustomStorage()
+        if (!store) return
         store[key] = JSON.stringify(value)
     } catch {
         // Ignore serialization failure
@@ -303,14 +311,29 @@ function sanitizeAvatarCardsData(raw: any): SparkAvatarCardsData {
     return base
 }
 
+// Plain (non-reactive) caches for auto-assigned speaker colors & room speaker lists so
+// resolveSpeakerColor() can safely run during ParseMarkdown / $derived rendering without
+// ever mutating Svelte $state (prevents state_unsafe_mutation).
+let autoColorsCache: Record<string, string> = {}
+let roomSpeakersCache: Record<string, { seen: number; names: string[] }> = {}
+let autoColorFlushQueued = false
+
+function queueAutoColorFlush(): void {
+    if (autoColorFlushQueued) return
+    autoColorFlushQueued = true
+    queueMicrotask(() => {
+        autoColorFlushQueued = false
+        writeStorageJson(SPARK_KEY_AUTO_COLORS, autoColorsCache)
+        writeStorageJson(SPARK_KEY_ROOM_SPEAKERS, roomSpeakersCache)
+    })
+}
+
 // Reactive store mirroring the exact original pluginCustomStorage keys!
 export const sparkStore = $state({
     revision: 0,
     runtime: defaultRuntimeData(),
     skins: defaultSkinsData(),
     palette: defaultPaletteData(),
-    autoColors: {} as Record<string, string>,
-    roomSpeakers: {} as Record<string, { seen: number; names: string[] }>,
     avatarCards: defaultAvatarCardsData(),
 })
 
@@ -318,7 +341,7 @@ let hydratedOnce = false
 
 /**
  * Reloads all 6 original Spark storage keys directly from `DBState.db.pluginCustomStorage`.
- * Safe to call repeatedly (e.g. after DB load or manual "다시 불러오기").
+ * MUST only be called from `$effect` or explicit user actions (never from `$derived`).
  */
 export function reloadSparkFromPluginStorage(): {
     botSkinsCount: number
@@ -338,9 +361,9 @@ export function reloadSparkFromPluginStorage(): {
     sparkStore.skins = sanitizeSkinsData(readStorageJson(SPARK_KEY_SKINS))
     sparkStore.palette = sanitizePaletteData(readStorageJson(SPARK_KEY_PALETTE))
     const rawAuto = readStorageJson<Record<string, string>>(SPARK_KEY_AUTO_COLORS)
-    sparkStore.autoColors = rawAuto && typeof rawAuto === 'object' ? { ...rawAuto } : {}
+    autoColorsCache = rawAuto && typeof rawAuto === 'object' ? { ...rawAuto } : {}
     const rawRooms = readStorageJson<Record<string, { seen: number; names: string[] }>>(SPARK_KEY_ROOM_SPEAKERS)
-    sparkStore.roomSpeakers = rawRooms && typeof rawRooms === 'object' ? { ...rawRooms } : {}
+    roomSpeakersCache = rawRooms && typeof rawRooms === 'object' ? { ...rawRooms } : {}
     sparkStore.avatarCards = sanitizeAvatarCardsData(readStorageJson(SPARK_KEY_AVATAR_CARDS))
     sparkStore.revision++
     hydratedOnce = true
@@ -377,11 +400,11 @@ export function saveSparkPalette(): void {
 }
 
 export function saveSparkAutoColors(): void {
-    writeStorageJson(SPARK_KEY_AUTO_COLORS, sparkStore.autoColors)
+    writeStorageJson(SPARK_KEY_AUTO_COLORS, autoColorsCache)
 }
 
 export function saveSparkRoomSpeakers(): void {
-    writeStorageJson(SPARK_KEY_ROOM_SPEAKERS, sparkStore.roomSpeakers)
+    writeStorageJson(SPARK_KEY_ROOM_SPEAKERS, roomSpeakersCache)
 }
 
 export function saveSparkAvatarCards(): void {
@@ -391,8 +414,8 @@ export function saveSparkAvatarCards(): void {
 
 // ------------------------------------------------------------------ Resolution Helpers
 
+/** Pure read-only resolver — safe to call inside Svelte `$derived`. */
 export function resolveSparkConfigForBot(chaId?: string, charName?: string): ResolvedSparkBotConfig {
-    ensureSparkLoaded()
     const skinId =
         (chaId && sparkStore.skins.charById[chaId]) ||
         (charName && sparkStore.skins.characters[charName]) ||
@@ -521,17 +544,17 @@ export function resolveSpeakerColor(speakerName: string, roomKey?: string, curre
     }
 
     // 3. Previously memorized auto-color for this speaker (consistent across rooms)
-    const existing = sparkStore.autoColors[key]
+    const existing = autoColorsCache[key]
     if (existing && isHexColor(existing)) {
         return existing
     }
 
     // 4. Pick a new color maximally distant (CIELAB) from other speakers in the same room
-    const roomNames = roomKey ? (sparkStore.roomSpeakers[roomKey]?.names ?? []) : []
+    const roomNames = roomKey ? (roomSpeakersCache[roomKey]?.names ?? []) : []
     const peerColors: string[] = []
     for (const peer of roomNames) {
         if (peer === key) continue
-        const c = sparkStore.autoColors[peer]
+        const c = autoColorsCache[peer]
         if (c && isHexColor(c)) peerColors.push(c)
     }
 
@@ -554,15 +577,16 @@ export function resolveSpeakerColor(speakerName: string, roomKey?: string, curre
         }
     }
 
-    sparkStore.autoColors[key] = bestColor
+    autoColorsCache[key] = bestColor
     if (roomKey) {
-        const cur = sparkStore.roomSpeakers[roomKey] ?? { seen: Date.now(), names: [] }
+        const cur = roomSpeakersCache[roomKey] ?? { seen: Date.now(), names: [] }
         if (!cur.names.includes(key)) {
             cur.names.push(key)
         }
         cur.seen = Date.now()
-        sparkStore.roomSpeakers[roomKey] = cur
+        roomSpeakersCache[roomKey] = cur
     }
+    queueAutoColorFlush()
     return bestColor
 }
 
