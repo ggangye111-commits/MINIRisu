@@ -8,6 +8,7 @@
     import GridChars from './lib/Others/GridCatalog.svelte';
     import WelcomeRisu from './lib/Others/WelcomeRisu.svelte';
     import BookmarkList from './lib/Others/BookmarkList.svelte';
+    import { untrack } from 'svelte';
     import Settings from './lib/Setting/Settings.svelte';
     import { showRealmInfoStore, importCharacterProcess } from './ts/characterCards';
     import { importPreset, getDatabase, setDatabase } from './ts/storage/database.svelte';
@@ -119,10 +120,16 @@
         return resolveSparkConfigForBot(cur?.chaId, cur?.name)
     })
 
+    // Built-in Spark draws its own speaker head and photo card, so Risu's own icon + name row is hidden while it is on
+    // (moduleUpdate folds sparkStore.runtime.enabled into HideIconStore). Only the on/off value is a dependency:
+    // moduleUpdate reads every module and the current bot, and tracking those here re-ran it on any edit.
+    $effect(() => {
+        sparkStore.runtime.enabled
+        untrack(() => moduleUpdate())
+    })
+
     $effect(() => {
         const cfg = activeSparkConfig
-        // Sync Risu's HideIconStore whenever built-in Spark is toggled so default left icon & floating name hide cleanly
-        moduleUpdate()
         void syncSparkStylesToDom({
             enabled: cfg.enabled,
             skinId: cfg.skinId,
