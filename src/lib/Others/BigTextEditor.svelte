@@ -141,8 +141,11 @@
         refreshLayers()
     }
 
-    /** Scrolls so the range sits in the middle of the editor, measured with the real line wrapping. */
-    async function revealRange(range: TextRange) {
+    /** Scrolls so the range sits in the middle of the editor, measured with the real line wrapping.
+     *  `select` moves the focus into the text and selects the range. Searching while typing must not do that:
+     *  taking the focus out of the find box cut the word being typed (Korean IME composition), so "성인" could
+     *  not be typed once "성" already matched. The current match is shown by the search layer instead. */
+    async function revealRange(range: TextRange, select = true) {
         await tick()
         if (!area || !measurer) return
         measurer.textContent = bigEditor.value.slice(0, range.start)
@@ -151,8 +154,10 @@
         measurer.appendChild(probe)
         const top = probe.offsetTop
         measurer.textContent = ''
-        area.focus({ preventScroll: true })
-        area.setSelectionRange(range.start, range.end)
+        if (select) {
+            area.focus({ preventScroll: true })
+            area.setSelectionRange(range.start, range.end)
+        }
         area.scrollTop = Math.max(0, top - area.clientHeight / 2)
         syncScroll()
     }
@@ -165,7 +170,7 @@
             const caret = area?.selectionStart ?? 0
             const next = matches.findIndex(m => m.start >= caret)
             matchIndex = next === -1 ? 0 : next
-            revealRange(matches[matchIndex])
+            revealRange(matches[matchIndex], false)
         } else if (matchIndex < 0 || matchIndex >= matches.length) {
             matchIndex = 0
         }

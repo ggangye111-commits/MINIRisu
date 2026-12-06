@@ -45,18 +45,16 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (0.3.18 released) 932294a (Antigravity): Spark settings read/write through cold-storage `pluginStorage` (toggle no
-  longer resets, old plugin settings load), AssetGod reset effect untracked, duplicate `each` keys, HideIconStore while
-  Spark is on.
-- App.svelte: the HideIconStore sync effect depends only on `sparkStore.runtime.enabled` (moduleUpdate runs untracked;
-  before it re-ran on every module/bot edit).
-- NOT done yet (Jeongmin decides when): the daily cut-in is still a generic text ribbon and `dailyCutin` defaults to off
-  (`resolveSparkConfigForBot`). The real fix is porting AFTERTONE's own cut-ins: `tools/aftertone-cutins/render-cutins.mjs`
-  already renders every AFTERTONE pack's CharacterCutin/EntryCutin to HTML + only the CSS it uses
-  (`src/ts/spark/cutins/<skinId>.json`, images to `public/spark-cutins/`; star/flower have no AFTERTONE pack). Still to
-  do: play those files in `SparkCutinOverlay.svelte` (wait for `getAnimations({subtree:true})` to finish), a per-theme
-  preview button in Spark settings that does not record the date, and `dailyCutin` back to on by default.
-- NOT done yet: split the MINIRisu settings page into groups with distinct looks (ask Jeongmin how to group first).
+- (empty — 0.3.19 released)
+
+## Not done yet (Jeongmin decides when)
+- The daily cut-in is still a generic text ribbon and `dailyCutin` defaults to off (`resolveSparkConfigForBot`).
+  The real fix is porting AFTERTONE's own cut-ins: `tools/aftertone-cutins/render-cutins.mjs` already renders every
+  AFTERTONE pack's CharacterCutin/EntryCutin to HTML + only the CSS it uses (`src/ts/spark/cutins/<skinId>.json`,
+  images to `public/spark-cutins/`; star/flower have no AFTERTONE pack). Still to do: play those files in
+  `SparkCutinOverlay.svelte` (wait for `getAnimations({subtree:true})` to finish), a per-theme preview button in Spark
+  settings that does not record the date, and `dailyCutin` back to on by default.
+- Split the MINIRisu settings page into groups with distinct looks (ask Jeongmin how to group first).
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -72,6 +70,8 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   `MainActivity.SystemBars` (`window.MINIRisuSystemBars`).
 - Big text editor: `src/ts/gui/bigEditor.svelte.ts` + `src/lib/Others/BigTextEditor.svelte`; any focused textarea
   or contenteditable textbox gets an expand button (phones only); edits go back via input/change events.
+  Find-as-you-type never moves the focus out of the find box (`revealRange(range, false)`): doing so broke Korean
+  IME composition mid-word. Only ▲▼ (stepMatch) and replace select the match in the text.
 - Plugin backup: `src/ts/plugins/pluginBackup.ts` (Settings → Plugins: download one, back up all, restore).
 - App data files (save, chats/remotes, assets, coldstorage): `src/ts/storage/appDataFs.ts`. On Android Tauri's IPC
   sends bytes as a JSON number list (no request body on Android), which froze every save; writes go through
