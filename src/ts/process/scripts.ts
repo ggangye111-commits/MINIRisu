@@ -190,6 +190,9 @@ export async function processScriptFull(
                 (boundPersonaId && db.personas?.find((p: any) => p?.id === boundPersonaId)) ||
                 db.personas?.[db.selectedPersona ?? 0]
             const nonSparkScripts = scripts.filter((s) => !isDuplicateLegacySparkLayoutScript(s))
+            const foreignCharAndModuleScripts = (char.customscript ?? [])
+                .concat(getModuleRegexScripts())
+                .filter((s) => !isDuplicateLegacySparkLayoutScript(s))
             data = decorateSparkDisplay(data, {
                 chaId: curChar?.chaId,
                 charName: String(curChar?.nickname || curChar?.name || ''),
@@ -197,7 +200,7 @@ export async function processScriptFull(
                 userName: String(activePersona?.name || db.username || ''),
                 roomKey,
                 chatID,
-                foreignEditDisplayScripts: nonSparkScripts,
+                foreignEditDisplayScripts: foreignCharAndModuleScripts,
             })
             // Run other module editdisplay scripts (e.g. Ipari status card) FIRST so Spark's
             // outer <section class="ssp-message"> layout wraps them cleanly inside the response box.

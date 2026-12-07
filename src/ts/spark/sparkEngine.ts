@@ -366,20 +366,27 @@ export function buildAvatarTokenForRoom(charName?: string, userName?: string): s
 
 type SpanRange = [number, number]
 
+const PROSE_QUOTE_CANARY = '그는 조용히 ‘안녕’ 하고 중얼거렸다.\n그녀가 “그래.” 하고 고개를 끄덕였다.'
+
 export function computeForeignDisplayClaims(text: string, scripts?: readonly customscript[]): SpanRange[] {
     if (!scripts || scripts.length === 0) return []
     const claims: SpanRange[] = []
     for (const s of scripts) {
         if (!s || s.type !== 'editdisplay' || !s.in) continue
+        // Match original 스파크 개인판.js foreignScriptRecords: skip Spark readers and CBS-dependent patterns
+        if (s.in.includes('{{') || s.flag?.includes('<cbs>')) continue
         if (String(s.out ?? '').includes('ssp-message') || /spark-|ssp-|\uE000|\\uE000/u.test(s.in)) continue
-        // Skip full-body / multi-line wrapper regexes (e.g. Ipari Status `^([\s\S]*?)...$` which passes `$1` through
-        // and appends a status card at the end — claiming `[0, text.length]` would disable Spark on the entire reply!)
         if (/^\^.*\[\\s\\S\]|^\^.*\[\\S\\s\]/u.test(s.in)) continue
         try {
             const rawFlag = s.ableFlag && s.flag ? s.flag : 'g'
             let safeFlag = rawFlag.replace(/<[^>]*>/g, '').replace(/[^dgimsuvy]/g, '')
             if (!safeFlag.includes('g')) safeFlag += 'g'
             const re = new RegExp(s.in, safeFlag)
+            // Skip generic prose / quote styling regexes (e.g. 소악마 따옴표 정규식, 뷰익 일반 문장 검출)
+            // so only structured syntax widgets (e.g. 간단 메세지 모듈, [SMS], 상태창) claim narration ranges!
+            re.lastIndex = 0
+            if (re.test(PROSE_QUOTE_CANARY)) continue
+            re.lastIndex = 0
             for (const m of text.matchAll(re)) {
                 if (!m[0] || m[0].includes('<') || m[0].includes('\n') || m.index === undefined) continue
                 if (m[0].length >= text.length) continue
@@ -401,9 +408,10 @@ function overlapsRange(start: number, end: number, ranges: readonly SpanRange[])
 
 const HTML_BLOCK_OPEN_RE = /^<(div|section|article|aside|details|summary|table|thead|tbody|tr|style|script|blockquote|figure|ul|ol|pre|svg|iframe|form|header|footer|nav|main|lb-[\w-]+|ip-[\w-]+|imh-[\w-]+|status[\w-]*|GigaTrans)\b[^>]*>/i
 const HTML_SELF_CLOSE_RE = /\/>\s*$/
-const EMOJI_LEAD_SRC = String.raw`(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u2600-\u27BF\u2B00-\u2BFF])(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})(?:\uFE0F|\p{Emoji_Modifier})?)*`
+const EMOJI_ATOM_SRC = String.raw`(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u2600-\u27BF\u2B00-\u2BFF])(?:\uFE0F|\uFE0E|\p{Emoji_Modifier})*`
+const EMOJI_LEAD_SRC = String.raw`${EMOJI_ATOM_SRC}(?:\u200D${EMOJI_ATOM_SRC})*`
 const CUE_LINE_RE = new RegExp(
-    String.raw`^([ \t]*)(?:(${EMOJI_LEAD_SRC})[ \t]*)?([^:\n\r<>{}"'「」『』]{1,48}?)[ \t]*[:：][ \t]*(.*)$`,
+    String.raw`^([ \t]*)(?:(${EMOJI_LEAD_SRC})[ \t]*)?([^:\n\r<>：]{1,80}?)[ \t]*[:：][ \t]*([^\n\r]*)$`,
     'u',
 )
 const SCENE_BREAK_RE = /^[ \t]*(?:\*[ \t]*|(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|[✦✧❖◆◇✿❀★☆·•]{1,5}|═{3,})\r?$/u
@@ -585,6 +593,22 @@ function isStandaloneParentheticalLine(line: string): string | null {
     return null
 }
 
+function hasUnclosedTrailingParen(body: string, closeQuoteEnd: number): boolean {
+    const tail = body.slice(closeQuoteEnd).trimStart()
+    if (!tail.startsWith('(') && !tail.startsWith('（')) return false
+    const open = tail[0]
+    const close = open === '(' ? ')' : '）'
+    let depth = 0
+    for (const ch of tail) {
+        if (ch === open) depth++
+        else if (ch === close) {
+            depth--
+            if (depth <= 0) return false
+        }
+    }
+    return depth > 0
+}
+
 function isRealSpeakerCueMatch(cueMatch: RegExpMatchArray, nextLine?: string): boolean {
     const hasEmoji = Boolean(cueMatch[2] && cueMatch[2].trim())
     const speaker = cueMatch[3]?.trim() ?? ''
@@ -598,8 +622,9 @@ function isRealSpeakerCueMatch(cueMatch: RegExpMatchArray, nextLine?: string): b
         return SPARK_QUOTE_PAIRS.some((p) => nextTrim.startsWith(p.open)) || nextTrim.startsWith('(') || nextTrim.startsWith('（')
     }
     if (hasEmoji) return true
-    // Without a leading speaker emoji, require the body to start with a quote or parenthetical
-    // so metadata lines like `장소: 도쿄` or `체력: 100` are never misclassified as dialogue!
+    // Without a leading speaker emoji, forbid quote/bracket characters inside speaker names and require
+    // the body to start with a quote or parenthetical so `장소: 도쿄` or `"안녕: 반가워"` never misfire!
+    if (speaker.length > 48 || /[{}"'“”‘’「」『』[\]]/u.test(speaker)) return false
     return SPARK_QUOTE_PAIRS.some((p) => body.startsWith(p.open)) || body.startsWith('(') || body.startsWith('（')
 }
 
@@ -732,6 +757,9 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
     }
     if (text.includes('ssp-message')) return text
 
+    // Normalize CRLF -> LF so line-end anchored patterns (`CUE_LINE_RE`, `TIP_LINE_RE`, quote boundary checks) never fail on `\r`
+    text = text.replace(/\r\n?/g, '\n')
+
     const foreignClaims = computeForeignDisplayClaims(text, ctx.foreignEditDisplayScripts)
     const lines = text.split('\n')
     const lineStarts: number[] = []
@@ -799,7 +827,8 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             continue
         }
 
-        // 3. Preserve blank lines, headings, markdown lists/tables, single-line HTML, CBS/Scene tags, or foreign-claimed regions
+        // 3. Preserve blank lines, headings, markdown lists/tables, single-line HTML, CBS/Scene tags,
+        //    or bracketed widget lines claimed by a structured foreign module (e.g. `[SMS] 카즈키: ...`)
         if (
             !trimmed ||
             HEADING_LINE_RE.test(line) ||
@@ -809,7 +838,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             trimmed.startsWith('[Scene|') ||
             trimmed.startsWith('{{') ||
             (trimmed.startsWith('<') && trimmed.endsWith('>')) ||
-            overlapsRange(lineStart, lineEnd, foreignClaims)
+            (trimmed.startsWith('[') && overlapsRange(lineStart, lineEnd, foreignClaims))
         ) {
             outLines.push(line)
             continue
@@ -858,13 +887,21 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
 
             const bodyTrimStart = body.trimStart()
             const beginsWithQuote = SPARK_QUOTE_PAIRS.some((p) => bodyTrimStart.startsWith(p.open))
-            if (beginsWithQuote && !findOuterQuote(body)) {
-                for (let probe = i + 1; probe < lines.length && probe <= i + 12; probe++) {
-                    if (!lines[probe].trim() || CUE_LINE_RE.test(lines[probe])) break
-                    const candidate = `${body}\n${lines[probe]}`
-                    body = candidate
-                    endIdx = probe
-                    if (findOuterQuote(body)) break
+            if (beginsWithQuote) {
+                let outerCheck = findOuterQuote(body)
+                const needsMoreLines = () =>
+                    !outerCheck || hasUnclosedTrailingParen(body, outerCheck.closeIndex + outerCheck.pair.close.length)
+
+                if (needsMoreLines()) {
+                    for (let probe = endIdx + 1; probe < lines.length && probe <= i + 14; probe++) {
+                        if (!lines[probe].trim()) break
+                        const probeCue = lines[probe].match(CUE_LINE_RE)
+                        if (probeCue && isRealSpeakerCueMatch(probeCue, lines[probe + 1])) break
+                        body = `${body}\n${lines[probe]}`
+                        endIdx = probe
+                        outerCheck = findOuterQuote(body)
+                        if (!needsMoreLines()) break
+                    }
                 }
             }
             // Also merge an immediately following standalone `(한국어 번역)` line into the bilingual cue!
@@ -951,7 +988,12 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             }
         }
 
-        // 9. Narration line (with r069 splitInlineDialogue + bilingual support + inline quote styling)
+        // 9. Narration line — yield to structured foreign widget regexes ONLY on narration (matches 스파크 개인판.js annotateEditableNarrationParagraphs!)
+        if (overlapsRange(lineStart, lineEnd, foreignClaims)) {
+            outLines.push(line)
+            continue
+        }
+
         const splitParts = cfg.splitInlineDialogue ? splitInlineDialogueInLine(line) : null
         const bIdx = blockIndex++
         if (!splitParts) {
@@ -1156,19 +1198,29 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
                 normMatches.push({ start, end, rawText: line, kind: 'line' })
                 continue
             }
-            // Also check 2-line cue or bilingual block:
-            // - line i = `👨 独歩:` (empty body) + line i+1 = `“謝る…” (...)`
-            // - line i = speaker/quote + line i+1 = standalone `(한국어 번역)`
-            if (
-                i + 1 < lineOffsets.length &&
-                (isStandaloneParentheticalLine(lineOffsets[i + 1].text) || (cue && !cue[4].trim()))
-            ) {
+            // Also check multi-line speaker cue or bilingual block (2..8 lines, e.g. mid-quote newline,
+            // newline after colon `👨 独歩:\n“...”`, or standalone next-line `(한국어 번역)`)
+            if (cue && i + 1 < lineOffsets.length) {
+                let combinedBody = cue[4]
+                for (let probe = i + 1; probe < lineOffsets.length && probe <= i + 8; probe++) {
+                    const nextText = lineOffsets[probe].text
+                    if (!nextText.trim()) break
+                    const nextCue = nextText.match(CUE_LINE_RE)
+                    if (nextCue && isRealSpeakerCueMatch(nextCue, lineOffsets[probe + 1]?.text)) break
+                    combinedBody = combinedBody.trim() ? `${combinedBody}\n${nextText}` : nextText
+                    const combinedRaw = rawMsgData.slice(start, lineOffsets[probe].end)
+                    if (
+                        normalizeForTapMatch(combinedRaw) === normTarget ||
+                        normalizeForTapMatch(combinedBody) === normTarget
+                    ) {
+                        normMatches.push({ start, end: lineOffsets[probe].end, rawText: combinedRaw, kind: 'line' })
+                        break
+                    }
+                }
+                if (normMatches[normMatches.length - 1]?.start === start) continue
+            } else if (i + 1 < lineOffsets.length && isStandaloneParentheticalLine(lineOffsets[i + 1].text)) {
                 const combinedRaw = rawMsgData.slice(start, lineOffsets[i + 1].end)
-                const combinedBody = cue ? `${cue[4]}\n${lineOffsets[i + 1].text}` : combinedRaw
-                if (
-                    normalizeForTapMatch(combinedRaw) === normTarget ||
-                    normalizeForTapMatch(combinedBody) === normTarget
-                ) {
+                if (normalizeForTapMatch(combinedRaw) === normTarget) {
                     normMatches.push({ start, end: lineOffsets[i + 1].end, rawText: combinedRaw, kind: 'line' })
                     continue
                 }

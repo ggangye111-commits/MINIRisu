@@ -29,6 +29,7 @@ Jeongmin prefers several fixes per build (a build takes ~8 min): commit and push
 version (which triggers the release build) when she asks for a build.
 
 1. Bump `version` in `src-tauri/tauri.android.conf.json` (versionCode is derived from it).
+   Version rule: increment single-digit steps (`0.4.0 → 0.5.0 → … → 0.9.0 → 1.0.0`, `1.9.0 → 2.0.0`; never `0.10.0`, `1.10.0`, or two-digit patch numbers like `0.3.28`).
 2. Write the user-facing notes (Korean) in `src-tauri/android-release-notes.md`.
 3. Commit and push to `main`. `.github/workflows/android-release.yml` builds, signs and publishes
    release `android-v<version>` with `MINIRisu_v<version>_arm64.apk`.

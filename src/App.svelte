@@ -110,7 +110,7 @@
     // MINIRisu Built-in Spark Theme: hydrate once from DB in $effect (never inside $derived!),
     // lazy-load only the current bot's skin CSS & trigger 1x/day cut-in AFTER mount.
     $effect(() => {
-        if ($loadedStore && DBState.db?.pluginCustomStorage) {
+        if ($loadedStore) {
             ensureSparkLoaded()
         }
     })
