@@ -79,6 +79,7 @@ export const DEFAULT_KNOWN_PLUGIN_SOURCES: Readonly<Record<string, string>> = {
     'AssetGod v3': 'https://github.com/ggangye111-commits/assetgod/blob/main/AssetGod.js',
     godoforganization_v3: 'https://github.com/ggangye111-commits/organize-god/blob/main/OrganizeGod.js',
     risu_public_dialogue_palette_soft_spark: 'https://github.com/ggangye111-commits/spark-theme/blob/main/personal/%EC%8A%A4%ED%8C%8C%ED%81%AC%20%EA%B0%9C%EC%9D%B8%ED%8C%90.js',
+    DiaryLog: 'https://github.com/ggangye111-commits/diarylog-aftertone/blob/main/DiaryLog_AFTERTONE.js',
 }
 
 export type ResolvedPluginSource =

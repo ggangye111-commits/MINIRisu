@@ -45,7 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- 원클릭 GitHub 플러그인 업데이터(`DEFAULT_KNOWN_PLUGIN_SOURCES`)에 `DiaryLog` (`ggangye111-commits/diarylog-aftertone`) 기본 연결 추가.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
