@@ -9,7 +9,7 @@
     import { getModuleAssets } from "src/ts/process/modules";
     import { getCurrentCharacter } from "src/ts/storage/database.svelte";
     import { getFileSrc } from "src/ts/globalApi.svelte";
-    import { resolveSparkConfigForBot, sparkStore } from "src/ts/spark/sparkSettings.svelte";
+    import { getBotIdentity, resolveSparkConfigForBot, sparkStore } from "src/ts/spark/sparkSettings.svelte";
     import { applyVerifiedRawPatch, resolveRawTapEditBlock, type RawTapEditBlock } from "src/ts/spark/sparkEngine";
     import { markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
     import SparkTapEditModal from "../Others/SparkTapEditModal.svelte";
@@ -85,7 +85,8 @@
     let activeSparkCfg = $derived.by(() => {
         sparkStore.revision
         const cur = DBState.db.characters?.[$selectedCharID]
-        return resolveSparkConfigForBot(cur?.chaId, cur?.name)
+        const id = getBotIdentity(cur)
+        return resolveSparkConfigForBot(id.chaId, id.primaryName, id.altName)
     })
 
     let sparkEnabled = $derived(activeSparkCfg.enabled && idx >= 0)

@@ -2,6 +2,11 @@ import { describe, expect, it, beforeEach, vi } from 'vitest'
 
 vi.mock('../stores.svelte', () => ({
     DBState: { db: {} as any },
+    ReloadGUIPointer: { update: vi.fn() },
+}))
+
+vi.mock('../process/scripts', () => ({
+    resetScriptCache: vi.fn(),
 }))
 
 vi.mock('../process/coldstorage.svelte', () => ({
@@ -19,6 +24,7 @@ import {
     applyVerifiedRawPatch,
     buildAvatarTokenForRoom,
     decorateSparkDisplay,
+    renderBilingualDialogueBody,
     resolveRawTapEditBlock,
     SKIN_TOKEN_OPEN,
     AVATAR_TOKEN_OPEN,
@@ -30,6 +36,7 @@ import {
     reloadSparkFromPluginStorage,
     resolveSparkConfigForBot,
     resolveSpeakerColor,
+    setGlobalPartMode,
     sparkStore,
 } from './sparkSettings.svelte'
 import type { customscript } from '../storage/database.svelte'
@@ -93,6 +100,24 @@ describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
         const avatarToken = buildAvatarTokenForRoom('카즈키', '정민')
         expect(avatarToken).toContain(AVATAR_TOKEN_OPEN)
         expect(avatarToken).toContain('{{raw::kazuki_card}}')
+    })
+
+    it('supports 3-way per-part Global+Bot theme mixing and bilingual dialogue splitting', () => {
+        setGlobalPartMode('bg', 'global')
+        setGlobalPartMode('char', 'bot')
+        const cfg = resolveSparkConfigForBot('cha-kazuki', '카즈키')
+        expect(cfg.globalSkinId).toBe('star')
+        expect(cfg.botSkinId).toBe('kazuki-collection')
+        expect(cfg.usesMixedSkins).toBe(true)
+        expect(cfg.partSkinMap.bg).toBe('star')
+        expect(cfg.partSkinMap.char).toBe('kazuki-collection')
+        expect(cfg.parts.dailyCutin).toBe(false)
+
+        const bi = renderBilingualDialogueBody('“そっか。ならちょうどよかった。” (그렇구나. 그럼 마침 잘됐네.)', 'parallel', false)
+        expect(bi).toContain('spark-bilingual-original')
+        expect(bi).toContain('そっか。ならちょうどよかった。')
+        expect(bi).toContain('spark-bilingual-translation')
+        expect(bi).toContain('그렇구나. 그럼 마침 잘됐네.')
     })
 
     it('S5: never matches substring "민"/"min" as user pink, honors exact aliases & CIELAB distance', () => {

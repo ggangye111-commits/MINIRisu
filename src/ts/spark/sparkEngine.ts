@@ -26,6 +26,7 @@ export const AVATAR_TOKEN_CLOSE = '\uE000-->'
 export interface SparkDisplayContext {
     chaId?: string
     charName?: string
+    charAltName?: string
     userName?: string
     roomKey?: string
     chatID?: number
@@ -163,6 +164,103 @@ function hexToRgba(hex: string, alpha: number): string {
     return `rgba(${r},${g},${b},${alpha})`
 }
 
+function splitTrailingParenthetical(raw: string): { main: string; parenthetical: string } | null {
+    const text = raw.trimEnd()
+    if (!text) return null
+    const close = text[text.length - 1]
+    const open = close === ')' ? '(' : close === '）' ? '（' : ''
+    if (!open) return null
+    let depth = 0
+    for (let i = text.length - 1; i >= 0; i--) {
+        const ch = text[i]
+        if (ch === close) depth += 1
+        else if (ch === open) {
+            depth -= 1
+            if (depth === 0) {
+                const main = text.slice(0, i).trimEnd()
+                const parenthetical = text.slice(i + 1, -1).trim()
+                if (!main || !parenthetical) return null
+                return { main, parenthetical }
+            }
+        }
+    }
+    return null
+}
+
+function scriptCounts(value: string): { hangul: number; foreign: number } {
+    return {
+        hangul: (value.match(/[\p{Script=Hangul}]/gu) ?? []).length,
+        foreign: (value.match(/[\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu) ?? []).length,
+    }
+}
+
+function orderBilingual(main: string, parenthetical: string): { original: string; translation: string } | null {
+    const mc = scriptCounts(main)
+    const pc = scriptCounts(parenthetical)
+    const firstLetter = main.match(/[\p{L}\p{N}]/u)?.[0] ?? ''
+    const mainStartsForeign = /[\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(firstLetter)
+    const mainIsKorean = mc.hangul > 0 && mc.hangul >= mc.foreign
+    const parIsKorean = pc.hangul > 0 && pc.hangul >= pc.foreign
+    const mainIsForeign = mc.foreign > 0 && mc.foreign > mc.hangul
+    const parIsForeign = pc.foreign > 0 && pc.foreign > pc.hangul
+    if (mainStartsForeign && mc.foreign > 0 && parIsKorean) return { original: main, translation: parenthetical }
+    if (mainIsForeign && parIsKorean) return { original: main, translation: parenthetical }
+    if (mainIsKorean && parIsForeign) return { original: parenthetical, translation: main }
+    return null
+}
+
+/**
+ * Original Spark r070 bilingual dialogue splitter:
+ * Splits `"Japanese/English" (한국어 번역)` (or `(한국어 번역)` inside quotes) into
+ * `<span class="spark-bilingual">` with original text on top and smaller translation below.
+ */
+export function renderBilingualDialogueBody(body: string, bilingualMode: string, isThought: boolean): string {
+    const t = body.trim()
+    const pairs: Array<[string, string]> = isThought
+        ? [["'", "'"], ['‘', '’'], ['『', '』']]
+        : [['"', '"'], ['“', '”'], ['「', '」']]
+
+    const trySplit = (): { original: string; translation: string } | null => {
+        for (const [open, close] of pairs) {
+            if (!t.startsWith(open)) continue
+            const closeIdx = t.indexOf(close, open.length)
+            if (closeIdx <= open.length) continue
+            const spoken = t.slice(open.length, closeIdx).trim()
+            const tail = t.slice(closeIdx + close.length).trim()
+            if (tail) {
+                const out = splitTrailingParenthetical(`x ${tail}`)
+                if (out?.main === 'x') {
+                    const ord = orderBilingual(spoken, out.parenthetical)
+                    if (ord) return ord
+                }
+            } else {
+                const inside = splitTrailingParenthetical(spoken)
+                if (inside) {
+                    const ord = orderBilingual(inside.main, inside.parenthetical)
+                    if (ord) return ord
+                }
+            }
+        }
+        const plain = splitTrailingParenthetical(t)
+        if (plain) {
+            const ord = orderBilingual(stripOuterSpokenQuotes(plain.main), plain.parenthetical)
+            if (ord) return ord
+        }
+        return null
+    }
+
+    const bi = trySplit()
+    if (bi) {
+        const mode = bilingualMode === 'original' || bilingualMode === 'translation' ? bilingualMode : 'parallel'
+        const origHtml = `<span class="spark-bilingual-original" x-risu-original="1">${bi.original}</span>`
+        const transHtml = `<span class="spark-bilingual-translation" x-risu-translation="1">${bi.translation}</span>`
+        const visible = mode === 'original' ? origHtml : mode === 'translation' ? transHtml : origHtml + transHtml
+        return `<span class="spark-bilingual spark-bilingual-mode-${mode}" x-risu-bilingual="1" x-risu-bilingual-mode="${mode}">${visible}</span>`
+    }
+
+    return isThought ? t : stripOuterSpokenQuotes(t)
+}
+
 function stripOuterSpokenQuotes(text: string): string {
     const t = text.trim()
     const pairs: Array<[string, string]> = [
@@ -190,12 +288,20 @@ function isThoughtText(text: string): boolean {
 
 function isOrphanDialogueLine(text: string): boolean {
     const t = text.trim()
-    return (
+    if (
         (t.startsWith('"') && t.endsWith('"') && t.length >= 3) ||
         (t.startsWith('“') && t.endsWith('”') && t.length >= 3) ||
         (t.startsWith('「') && t.endsWith('」') && t.length >= 3) ||
         isThoughtText(t)
-    )
+    ) {
+        return true
+    }
+    // Also match bilingual orphan dialogue/thought: `"foreign..." (한국어 번역)`
+    if ((t.endsWith(')') || t.endsWith('）')) && /^["“「'‘『]/.test(t)) {
+        const split = splitTrailingParenthetical(t)
+        if (split && isOrphanDialogueLine(split.main)) return true
+    }
+    return false
 }
 
 /**
@@ -239,7 +345,7 @@ function makeTtsDotHtml(speakerName: string, lineText: string, enabled: boolean)
  */
 export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): string {
     if (!text) return text
-    const cfg = resolveSparkConfigForBot(ctx.chaId, ctx.charName)
+    const cfg = resolveSparkConfigForBot(ctx.chaId, ctx.charName, ctx.charAltName)
     if (!cfg.enabled) return text
 
     // Avoid double-decorating if text already has Spark layout tokens
@@ -354,7 +460,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             const bodyClass = thought
                 ? 'spark-edit-cue spark-edit-cue-dialogue spark-edit-thought'
                 : 'spark-edit-cue spark-edit-cue-dialogue spark-edit-spoken'
-            const displayBody = thought ? body : stripOuterSpokenQuotes(body)
+            const displayBody = renderBilingualDialogueBody(body, cfg.bilingualMode, thought)
             const tts = !thought ? makeTtsDotHtml(speaker, body, cfg.ttsDots) : ''
             const bIdx = blockIndex++
             outLines.push(
@@ -368,7 +474,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
         if (isOrphanDialogueLine(trimmed)) {
             const thought = isThoughtText(trimmed)
             const cueKind = thought ? 'thought' : 'spoken'
-            const displayBody = thought ? trimmed : stripOuterSpokenQuotes(trimmed)
+            const displayBody = renderBilingualDialogueBody(trimmed, cfg.bilingualMode, thought)
             const bIdx = blockIndex++
             outLines.push(
                 `<span class="spark-edit-cue spark-edit-cue-dialogue spark-edit-orphan ${thought ? 'spark-edit-thought' : 'spark-edit-spoken'}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}">${displayBody}</span>`

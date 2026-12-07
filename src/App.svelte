@@ -48,6 +48,7 @@
     import { minirisuPanels } from './ts/gui/minirisuPanels.svelte';
     import {
         ensureSparkLoaded,
+        getBotIdentity,
         markDailyCutinShown,
         resolveSparkConfigForBot,
         shouldShowDailyCutin,
@@ -118,7 +119,8 @@
     let activeSparkConfig = $derived.by(() => {
         sparkStore.revision
         const cur = $selectedCharID >= 0 ? DBState.db.characters?.[$selectedCharID] : null
-        return resolveSparkConfigForBot(cur?.chaId, String((cur as any)?.nickname || cur?.name || ''), cur?.name)
+        const id = getBotIdentity(cur)
+        return resolveSparkConfigForBot(id.chaId, id.primaryName, id.altName)
     })
 
     // Built-in Spark draws its own speaker head and photo card, so Risu's own icon + name row is hidden while it is on
@@ -135,7 +137,11 @@
         void syncSparkStylesToDom({
             enabled: cfg.enabled,
             skinId: cfg.skinId,
+            globalSkinId: cfg.globalSkinId,
+            botSkinId: cfg.botSkinId,
             parts: cfg.parts,
+            partSkinMap: cfg.partSkinMap,
+            usesMixedSkins: cfg.usesMixedSkins,
         })
     })
 
@@ -376,7 +382,10 @@
             onClose={() => { activeSparkCutin = null }}
         />
     {/if}
-    <SparkTouchEffects enabled={activeSparkConfig.enabled && activeSparkConfig.parts.touchEffects} skinId={activeSparkConfig.skinId} />
+    <SparkTouchEffects
+        enabled={activeSparkConfig.enabled && activeSparkConfig.parts.touchEffects}
+        skinId={activeSparkConfig.partSkinMap.touchEffects ?? activeSparkConfig.skinId}
+    />
     <ImageQuickZoom />
     {#if pluginContainerState.open}
         <BackLayer onback={() => { pluginContainerState.close?.() }} />

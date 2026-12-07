@@ -7,8 +7,9 @@
 // - Granular 18-part ON/OFF controls (global default + per-bot override), including 3-way color split (bg / ncolor / dcolor)
 //   and MINIRisu world chrome parts (topBar / inputBar / inlayFrame / tipBox / botSettings / dailyCutin / touchEffects).
 
-import { DBState } from '../stores.svelte'
+import { DBState, ReloadGUIPointer } from '../stores.svelte'
 import { pluginStorage } from '../process/coldstorage.svelte'
+import { resetScriptCache } from '../process/scripts'
 
 export const SPARK_KEY_SKINS = 'public_soft_spark_skins_v1'
 export const SPARK_KEY_PALETTE = 'public_soft_spark_palette_settings_v1'
@@ -109,16 +110,49 @@ export interface SparkSkinsData {
     }
 }
 
+export type GlobalPartMode = 'global' | 'bot' | 'off'
+export type BotPartMode = 'inherit' | 'bot' | 'off'
+
 export interface SparkRuntimeData {
     enabled: boolean
     defaultSkinId: string
     lastCutinDateByBot: Record<string, string>
+    /** Per-part global mode: 'global' (force global theme), 'bot' (use bot theme if set, else global), 'off' (disabled globally). */
+    globalPartMode?: Partial<Record<SparkPartId, GlobalPartMode>>
+}
+
+export interface SparkBotIdentity {
+    chaId?: string
+    primaryName?: string
+    altName?: string
+}
+
+export function getBotIdentity(char: any): SparkBotIdentity {
+    if (!char || typeof char !== 'object') return {}
+    const chaId = typeof char.chaId === 'string' && char.chaId ? char.chaId : undefined
+    const nickname = typeof char.nickname === 'string' && char.nickname.trim() ? char.nickname.trim() : undefined
+    const name = typeof char.name === 'string' && char.name.trim() ? char.name.trim() : undefined
+    return {
+        chaId,
+        primaryName: nickname || name,
+        altName: nickname && name && nickname !== name ? name : undefined,
+    }
+}
+
+export function getDefaultGlobalPartMode(partId: SparkPartId): GlobalPartMode {
+    return partId === 'dailyCutin' ? 'off' : 'bot'
 }
 
 export interface ResolvedSparkBotConfig {
     enabled: boolean
+    globalSkinId: string
+    botSkinId: string | null
+    skinSource: 'bot' | 'global'
     skinId: string
     parts: Record<SparkPartId, boolean>
+    partSkinMap: Record<SparkPartId, string | null>
+    partSourceMap: Record<SparkPartId, 'global' | 'bot' | 'off'>
+    usesMixedSkins: boolean
     offClasses: string[]
     splitInlineDialogue: boolean
     ttsDots: boolean
@@ -252,6 +286,7 @@ function defaultRuntimeData(): SparkRuntimeData {
         enabled: false,
         defaultSkinId: 'star',
         lastCutinDateByBot: {},
+        globalPartMode: {},
     }
 }
 
@@ -371,12 +406,21 @@ export async function reloadSparkFromPluginStorage(): Promise<{
     ])
 
     if (runtimeRaw && typeof runtimeRaw === 'object') {
+        const cleanModes: Partial<Record<SparkPartId, GlobalPartMode>> = {}
+        if (runtimeRaw.globalPartMode && typeof runtimeRaw.globalPartMode === 'object') {
+            for (const [k, v] of Object.entries(runtimeRaw.globalPartMode)) {
+                if (v === 'global' || v === 'bot' || v === 'off') {
+                    cleanModes[k as SparkPartId] = v
+                }
+            }
+        }
         sparkStore.runtime = {
             enabled: Boolean(runtimeRaw.enabled),
             defaultSkinId: typeof runtimeRaw.defaultSkinId === 'string' && runtimeRaw.defaultSkinId ? runtimeRaw.defaultSkinId : 'star',
             lastCutinDateByBot: runtimeRaw.lastCutinDateByBot && typeof runtimeRaw.lastCutinDateByBot === 'object'
                 ? { ...runtimeRaw.lastCutinDateByBot }
                 : {},
+            globalPartMode: cleanModes,
         }
     }
     sparkStore.skins = sanitizeSkinsData(skinsRaw)
@@ -389,6 +433,7 @@ export async function reloadSparkFromPluginStorage(): Promise<{
     sparkStore.avatarCards = sanitizeAvatarCardsData(avatarRaw)
     sparkStore.revision++
     hydratedOnce = true
+    triggerSparkUiRefresh()
 
     const botSkinsCount = Object.keys(sparkStore.skins.characters).length + Object.keys(sparkStore.skins.charById).length
     const paletteGroupsCount = sparkStore.palette.entries.length
@@ -411,19 +456,39 @@ export function ensureSparkLoaded(): Promise<void> {
     return hydratingPromise.then(() => {})
 }
 
+/**
+ * Forces every rendered chat message in RisuAI to re-parse with the updated Spark settings
+ * immediately (the exact same signal `loadPlugins()` uses so no manual toggle or Apply button is needed).
+ */
+export function triggerSparkUiRefresh(): void {
+    try {
+        resetScriptCache()
+    } catch {
+        // Safe in isolated unit test environments
+    }
+    try {
+        ReloadGUIPointer.update((v) => v + 1)
+    } catch {
+        // Safe in isolated unit test environments
+    }
+}
+
 export function saveSparkRuntime(): void {
     writeStorageJson(SPARK_KEY_RUNTIME, sparkStore.runtime)
     sparkStore.revision++
+    triggerSparkUiRefresh()
 }
 
 export function saveSparkSkins(): void {
     writeStorageJson(SPARK_KEY_SKINS, sparkStore.skins)
     sparkStore.revision++
+    triggerSparkUiRefresh()
 }
 
 export function saveSparkPalette(): void {
     writeStorageJson(SPARK_KEY_PALETTE, sparkStore.palette)
     sparkStore.revision++
+    triggerSparkUiRefresh()
 }
 
 export function saveSparkAutoColors(): void {
@@ -437,46 +502,98 @@ export function saveSparkRoomSpeakers(): void {
 export function saveSparkAvatarCards(): void {
     writeStorageJson(SPARK_KEY_AVATAR_CARDS, sparkStore.avatarCards)
     sparkStore.revision++
+    triggerSparkUiRefresh()
 }
 
 // ------------------------------------------------------------------ Resolution Helpers
 
+export function getGlobalPartMode(partId: SparkPartId): GlobalPartMode {
+    const explicit = sparkStore.runtime.globalPartMode?.[partId]
+    if (explicit === 'global' || explicit === 'bot' || explicit === 'off') return explicit
+    const legacyBool = sparkStore.skins.parts.global?.[partId]
+    if (legacyBool === false) return 'off'
+    if (legacyBool === true) return 'bot'
+    return getDefaultGlobalPartMode(partId)
+}
+
+export function getBotPartMode(chaId?: string, charName?: string, altName?: string, partId?: SparkPartId): BotPartMode {
+    if (!partId) return 'inherit'
+    const idVal = chaId ? sparkStore.skins.parts.charById[chaId]?.[partId] : undefined
+    const nameVal = charName ? sparkStore.skins.parts.characters[charName]?.[partId] : undefined
+    const altVal = altName ? sparkStore.skins.parts.characters[altName]?.[partId] : undefined
+    const val = idVal ?? nameVal ?? altVal
+    if (val === undefined) return 'inherit'
+    return val ? 'bot' : 'off'
+}
+
 /** Pure read-only resolver — safe to call inside Svelte `$derived`. */
 export function resolveSparkConfigForBot(chaId?: string, charName?: string, altName?: string): ResolvedSparkBotConfig {
-    const skinId =
+    const globalSkinId = sparkStore.runtime.defaultSkinId || 'star'
+    const botSkinId =
         (chaId && sparkStore.skins.charById[chaId]) ||
         (charName && sparkStore.skins.characters[charName]) ||
         (altName && sparkStore.skins.characters[altName]) ||
-        sparkStore.runtime.defaultSkinId ||
-        'star'
+        null
 
-    const globalParts = sparkStore.skins.parts.global ?? {}
-    const nameParts =
-        (charName && sparkStore.skins.parts.characters[charName]) ||
-        (altName && sparkStore.skins.parts.characters[altName]) ||
-        {}
-    const idParts = (chaId && sparkStore.skins.parts.charById[chaId]) || {}
+    const skinSource: 'bot' | 'global' = botSkinId ? 'bot' : 'global'
+    const skinId = botSkinId || globalSkinId
 
     const parts = {} as Record<SparkPartId, boolean>
+    const partSkinMap = {} as Record<SparkPartId, string | null>
+    const partSourceMap = {} as Record<SparkPartId, 'global' | 'bot' | 'off'>
     const offClasses: string[] = []
+    let hasGlobalSkinPart = false
+    let hasBotSkinPart = false
 
     for (const def of SPARK_PARTS_CATALOG) {
-        const defaultOn = def.id === 'dailyCutin' ? false : true
-        const val =
-            idParts[def.id] ??
-            nameParts[def.id] ??
-            globalParts[def.id] ??
-            defaultOn
-        parts[def.id] = Boolean(val)
-        if (!parts[def.id] && def.cssOffClass) {
+        const gMode = getGlobalPartMode(def.id)
+        const bMode = getBotPartMode(chaId, charName, altName, def.id)
+
+        let effectiveSource: 'global' | 'bot' | 'off'
+        let effectiveSkin: string | null
+
+        if (bMode === 'off') {
+            effectiveSource = 'off'
+            effectiveSkin = null
+        } else if (bMode === 'bot') {
+            effectiveSource = botSkinId ? 'bot' : 'global'
+            effectiveSkin = skinId
+        } else {
+            // bMode === 'inherit' -> follow Global 3-way setting
+            if (gMode === 'off') {
+                effectiveSource = 'off'
+                effectiveSkin = null
+            } else if (gMode === 'global') {
+                effectiveSource = 'global'
+                effectiveSkin = globalSkinId
+            } else {
+                effectiveSource = botSkinId ? 'bot' : 'global'
+                effectiveSkin = skinId
+            }
+        }
+
+        parts[def.id] = effectiveSkin !== null
+        partSkinMap[def.id] = effectiveSkin
+        partSourceMap[def.id] = effectiveSource
+        if (effectiveSkin === null && def.cssOffClass) {
             offClasses.push(def.cssOffClass)
+        }
+        if (botSkinId && botSkinId !== globalSkinId && effectiveSkin) {
+            if (effectiveSkin === globalSkinId) hasGlobalSkinPart = true
+            else if (effectiveSkin === botSkinId) hasBotSkinPart = true
         }
     }
 
     return {
         enabled: sparkStore.runtime.enabled,
+        globalSkinId,
+        botSkinId,
+        skinSource,
         skinId,
         parts,
+        partSkinMap,
+        partSourceMap,
+        usesMixedSkins: hasGlobalSkinPart && hasBotSkinPart,
         offClasses,
         splitInlineDialogue: sparkStore.palette.splitInlineDialogue,
         ttsDots: sparkStore.palette.ttsDots,
@@ -484,7 +601,23 @@ export function resolveSparkConfigForBot(chaId?: string, charName?: string, altN
     }
 }
 
-export function setBotSkin(chaId: string | undefined, charName: string | undefined, skinId: string | null): void {
+export function setGlobalPartMode(partId: SparkPartId, mode: GlobalPartMode): void {
+    sparkStore.runtime.globalPartMode = {
+        ...(sparkStore.runtime.globalPartMode ?? {}),
+        [partId]: mode,
+    }
+    // Keep legacy `skins.parts.global` boolean in sync so re-enabling legacy Spark never breaks
+    sparkStore.skins.parts.global = {
+        ...sparkStore.skins.parts.global,
+        [partId]: mode !== 'off',
+    }
+    writeStorageJson(SPARK_KEY_RUNTIME, sparkStore.runtime)
+    writeStorageJson(SPARK_KEY_SKINS, sparkStore.skins)
+    sparkStore.revision++
+    triggerSparkUiRefresh()
+}
+
+export function setBotSkin(chaId: string | undefined, charName: string | undefined, skinId: string | null, altName?: string): void {
     if (chaId) {
         if (skinId) sparkStore.skins.charById[chaId] = skinId
         else delete sparkStore.skins.charById[chaId]
@@ -493,18 +626,18 @@ export function setBotSkin(chaId: string | undefined, charName: string | undefin
         if (skinId) sparkStore.skins.characters[charName] = skinId
         else delete sparkStore.skins.characters[charName]
     }
-    saveSparkSkins()
-}
-
-export function setGlobalPart(partId: SparkPartId, enabled: boolean): void {
-    sparkStore.skins.parts.global = {
-        ...sparkStore.skins.parts.global,
-        [partId]: enabled,
+    if (altName && altName !== charName) {
+        if (skinId) sparkStore.skins.characters[altName] = skinId
+        else delete sparkStore.skins.characters[altName]
     }
     saveSparkSkins()
 }
 
-export function setBotPart(chaId: string | undefined, charName: string | undefined, partId: SparkPartId, enabled: boolean | undefined): void {
+export function setGlobalPart(partId: SparkPartId, enabled: boolean): void {
+    setGlobalPartMode(partId, enabled ? 'bot' : 'off')
+}
+
+export function setBotPart(chaId: string | undefined, charName: string | undefined, partId: SparkPartId, enabled: boolean | undefined, altName?: string): void {
     if (chaId) {
         const cur = { ...(sparkStore.skins.parts.charById[chaId] ?? {}) }
         if (enabled === undefined) delete cur[partId]
@@ -517,10 +650,21 @@ export function setBotPart(chaId: string | undefined, charName: string | undefin
         else cur[partId] = enabled
         sparkStore.skins.parts.characters[charName] = cur
     }
+    if (altName && altName !== charName) {
+        const cur = { ...(sparkStore.skins.parts.characters[altName] ?? {}) }
+        if (enabled === undefined) delete cur[partId]
+        else cur[partId] = enabled
+        sparkStore.skins.parts.characters[altName] = cur
+    }
     saveSparkSkins()
 }
 
-export function resetBotOverrides(chaId: string | undefined, charName: string | undefined): void {
+export function setBotPartMode(chaId: string | undefined, charName: string | undefined, partId: SparkPartId, mode: BotPartMode, altName?: string): void {
+    const val = mode === 'inherit' ? undefined : mode === 'bot'
+    setBotPart(chaId, charName, partId, val, altName)
+}
+
+export function resetBotOverrides(chaId: string | undefined, charName: string | undefined, altName?: string): void {
     if (chaId) {
         delete sparkStore.skins.charById[chaId]
         delete sparkStore.skins.parts.charById[chaId]
@@ -529,7 +673,51 @@ export function resetBotOverrides(chaId: string | undefined, charName: string | 
         delete sparkStore.skins.characters[charName]
         delete sparkStore.skins.parts.characters[charName]
     }
+    if (altName && altName !== charName) {
+        delete sparkStore.skins.characters[altName]
+        delete sparkStore.skins.parts.characters[altName]
+    }
     saveSparkSkins()
+}
+
+export interface CustomBotSkinEntry {
+    keyType: 'chaId' | 'name'
+    key: string
+    displayName: string
+    skinId: string
+    chaId?: string
+    name?: string
+}
+
+export function listBotsWithCustomSkins(): CustomBotSkinEntry[] {
+    const chars = DBState.db?.characters ?? []
+    const byId = new Map<string, any>()
+    for (const c of chars) {
+        if (c?.chaId) byId.set(c.chaId, c)
+    }
+    const list: CustomBotSkinEntry[] = []
+    const seenNames = new Set<string>()
+    for (const [chaId, skinId] of Object.entries(sparkStore.skins.charById)) {
+        if (!skinId) continue
+        const c = byId.get(chaId)
+        const name = String(c?.nickname || c?.name || chaId)
+        if (c?.name) seenNames.add(c.name)
+        if (c?.nickname) seenNames.add(c.nickname)
+        list.push({ keyType: 'chaId', key: chaId, displayName: name, skinId, chaId, name: c?.name })
+    }
+    for (const [name, skinId] of Object.entries(sparkStore.skins.characters)) {
+        if (!skinId || seenNames.has(name)) continue
+        list.push({ keyType: 'name', key: name, displayName: name, skinId, name })
+    }
+    return list
+}
+
+export function clearAllBotSkins(): number {
+    const count = listBotsWithCustomSkins().length
+    sparkStore.skins.charById = {}
+    sparkStore.skins.characters = {}
+    saveSparkSkins()
+    return count
 }
 
 // ------------------------------------------------------------------ Exact Speaker Role & Color (Fixes S5!)

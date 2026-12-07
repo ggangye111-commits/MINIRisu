@@ -1,9 +1,10 @@
 # 스파크 테마 편입 메모 (MINIRisu에 앱 기능으로 넣을 때)
 
-> **지금 상태 (0.3.19, 2026-12-06)** — 위에서부터 읽을 것. 아래 "편입 메모"는 계획 당시 기록이다.
-> - 끝난 것: `ParseMarkdown` → `processScriptFull(..., 'editdisplay')` 안에서 실행, 터치 수정(`msg.data` 원문 대조),
->   38개 스킨 + 색 3분리 + 세부 파츠 18개, 원래 스파크 플러그인 설정 읽기·쓰기(**`pluginStorage` 경유**, 0.3.19에서 고침),
->   스파크가 켜지면 리스 기본 아이콘·이름 줄 숨김(`HideIconStore`, 0.3.19).
+> **지금 상태 (0.3.20 이후 main, 2026-12-07)** — 위에서부터 읽을 것. 아래 "편입 메모"는 계획 당시 기록이다.
+> - 끝난 것: `ParseMarkdown` → `processScriptFull(..., 'editdisplay')` 안에서 실행, 터치 수정(`msg.data` 원문 대조, 리스 문단 바로 고치기 중복 해제),
+>   38개 스킨 + 색 3분리 + 세부 파츠 18개(**전체 `[전체 테마|봇 테마|끄기]` · 봇 `[전체 따름|이 봇 테마|끄기]` 3단 구조 및 파츠별 테마 섞어 쓰기**,
+>   개별 지정 봇 목록·일괄 초기화), 원문 병기 포맷(`.spark-bilingual`), 원래 스파크 플러그인 설정 읽기·쓰기(**`pluginStorage` 경유** + `ReloadGUIPointer` 즉시 반영),
+>   스파크가 켜지면 리스 기본 아이콘·이름 줄 숨김(`HideIconStore`), `💬간단 메세지 모듈` 등 외부 모듈 `editdisplay` 정규식 보호, 사진 카드 썸네일 미리보기.
 > - **안 끝난 것 ① 컷인**: 지금 `SparkCutinOverlay.svelte`는 모든 테마가 같은 글자 띠(임시)이고 `dailyCutin` 기본값은 꺼짐이다.
 >   정민이 원하는 건 **애프터톤 컷인 그대로**(아래 5절). `tools/aftertone-cutins/render-cutins.mjs`가 애프터톤 테마마다
 >   CharacterCutin(없으면 EntryCutin)을 HTML + 쓰는 CSS만 뽑아 `src/ts/spark/cutins/<스킨>.json`으로 만든다(별·꽃은 애프터톤에 없음 → 정민에게 물을 것).

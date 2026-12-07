@@ -214,10 +214,58 @@ function ensureStyleEl(id: string): HTMLStyleElement {
     return el
 }
 
+/**
+ * Filters a compiled 3-way-color skin CSS string so ONLY rules belonging to `allowedParts`
+ * (plus `@import`, `@keyframes`, and root `--var` declarations) are kept, rewritten to match
+ * `targetSkinClass`. Used when Jeongmin mixes Global Theme + Bot Theme per part!
+ */
+export function filterSkinCssForParts(
+    prefixedCss: string,
+    sourceSkinId: string,
+    targetSkinClass: string,
+    allowedParts: ReadonlySet<SparkPartId>,
+): string {
+    if (!prefixedCss) return ''
+    const srcClass = `.x-risu-ssp-skin-${sourceSkinId}`
+    const dstClass = `.x-risu-ssp-skin-${targetSkinClass}`
+    const partTokenRe = /:not\(\.x-risu-ssp-off-([a-z]+)\)/g
+    const out: string[] = []
+    for (const rawLine of prefixedCss.split('\n')) {
+        const line = rawLine.trim()
+        if (!line || line.startsWith('/*')) continue
+        if (line.startsWith('@import') || line.startsWith('@keyframes') || line.startsWith('@media')) {
+            out.push(line.replaceAll(srcClass, dstClass))
+            continue
+        }
+        const braceIdx = line.indexOf('{')
+        if (braceIdx < 0) continue
+        const selector = line.slice(0, braceIdx)
+        const partsInRule: SparkPartId[] = []
+        for (const m of selector.matchAll(partTokenRe)) {
+            partsInRule.push(m[1] as SparkPartId)
+        }
+        if (partsInRule.length === 0) {
+            // Root CSS variables / skin-level definitions: always keep (rewritten to targetSkinClass)
+            out.push(line.replaceAll(srcClass, dstClass))
+            continue
+        }
+        // Keep rule if EVERY part gate in the rule is assigned to this skin (or any primary part matches)
+        const matches = partsInRule.some((p) => allowedParts.has(p))
+        if (matches) {
+            out.push(line.replaceAll(srcClass, dstClass))
+        }
+    }
+    return out.join('\n')
+}
+
 export async function syncSparkStylesToDom(options: {
     enabled: boolean
     skinId: string
+    globalSkinId?: string
+    botSkinId?: string | null
     parts: Record<SparkPartId, boolean>
+    partSkinMap?: Record<SparkPartId, string | null>
+    usesMixedSkins?: boolean
 }): Promise<void> {
     if (typeof document === 'undefined') return
     const root = document.documentElement
@@ -233,7 +281,10 @@ export async function syncSparkStylesToDom(options: {
         return
     }
 
-    const pack = getSparkWorldPack(options.skinId)
+    const skinFor = (partId: SparkPartId) => options.partSkinMap?.[partId] || options.skinId
+    const primaryPack = getSparkWorldPack(skinFor('topBar'))
+    const tipPack = getSparkWorldPack(skinFor('tipBox'))
+
     root.dataset.sparkSkin = options.skinId
     root.dataset.sparkTopbar = options.parts.topBar ? '1' : '0'
     root.dataset.sparkInputbar = options.parts.inputBar ? '1' : '0'
@@ -241,20 +292,39 @@ export async function syncSparkStylesToDom(options: {
     root.dataset.sparkTip = options.parts.tipBox ? '1' : '0'
     root.dataset.sparkBotsettings = options.parts.botSettings ? '1' : '0'
 
-    root.style.setProperty('--spark-ui-surface', pack.surface)
-    root.style.setProperty('--spark-ui-surface-alt', pack.surfaceAlt)
-    root.style.setProperty('--spark-ui-border', pack.border)
-    root.style.setProperty('--spark-ui-accent', pack.accent)
-    root.style.setProperty('--spark-ui-accent-text', pack.accentText)
-    root.style.setProperty('--spark-ui-text', pack.text)
-    root.style.setProperty('--spark-ui-muted', pack.muted)
-    root.style.setProperty('--spark-ui-radius', pack.radius)
-    root.style.setProperty('--spark-tip-label', JSON.stringify(pack.tipLabel))
+    root.style.setProperty('--spark-ui-surface', primaryPack.surface)
+    root.style.setProperty('--spark-ui-surface-alt', primaryPack.surfaceAlt)
+    root.style.setProperty('--spark-ui-border', primaryPack.border)
+    root.style.setProperty('--spark-ui-accent', primaryPack.accent)
+    root.style.setProperty('--spark-ui-accent-text', primaryPack.accentText)
+    root.style.setProperty('--spark-ui-text', primaryPack.text)
+    root.style.setProperty('--spark-ui-muted', primaryPack.muted)
+    root.style.setProperty('--spark-ui-radius', primaryPack.radius)
+    root.style.setProperty('--spark-tip-label', JSON.stringify(tipPack.tipLabel))
 
     if (!baseStyleInstalled) {
         ensureStyleEl(BASE_STYLE_EL_ID).textContent =
             risuClassSelectors(SPARK_MODULE_BASE_CSS) + '\n' + SPARK_WORLD_EXTRA_CSS
         baseStyleInstalled = true
+    }
+
+    if (options.usesMixedSkins && options.globalSkinId && options.botSkinId && options.partSkinMap) {
+        const globalParts = new Set<SparkPartId>()
+        const botParts = new Set<SparkPartId>()
+        for (const [partId, assigned] of Object.entries(options.partSkinMap)) {
+            if (assigned === options.globalSkinId) globalParts.add(partId as SparkPartId)
+            else if (assigned === options.botSkinId) botParts.add(partId as SparkPartId)
+        }
+        const [globalCss, botCss] = await Promise.all([
+            loadSparkSkinCss(options.globalSkinId),
+            loadSparkSkinCss(options.botSkinId),
+        ])
+        const merged = [
+            filterSkinCssForParts(globalCss, options.globalSkinId, options.skinId, globalParts),
+            filterSkinCssForParts(botCss, options.botSkinId, options.skinId, botParts),
+        ].filter(Boolean).join('\n')
+        ensureStyleEl(SKIN_STYLE_EL_ID).textContent = merged
+        return
     }
 
     const skinCss = await loadSparkSkinCss(options.skinId)
