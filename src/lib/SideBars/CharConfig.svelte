@@ -287,70 +287,68 @@
 </script>
 
 {#if licensed !== 'private' && !$MobileGUI}
-    <div class="flex flex-wrap mb-3 risu-charconfig-tabs gap-1.5">
-        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 0 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 0}}>
-            <UserIcon size={iconButtonSize} />
-            <span class="text-[10px] mt-0.5 leading-none">기본</span>
+    <div class="grid {DBState.db.characters[$selectedCharID].type === 'character' ? 'grid-cols-7' : 'grid-cols-4'} mb-1.5 pb-1 border-b border-white/10 risu-charconfig-tabs gap-0.5">
+        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 0 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 0}}>
+            <UserIcon size={15} />
+            <span class="text-[9.5px] mt-0.5 leading-none">기본</span>
         </button>
-        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 1 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 1}}>
-            <SmileIcon size={iconButtonSize} />
-            <span class="text-[10px] mt-0.5 leading-none">에셋</span>
+        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 1 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 1}}>
+            <SmileIcon size={15} />
+            <span class="text-[9.5px] mt-0.5 leading-none">에셋</span>
         </button>
-        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 3 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 3}}>
-            <BookIcon size={iconButtonSize} />
-            <span class="text-[10px] mt-0.5 leading-none">로어북</span>
+        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 3 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 3}}>
+            <BookIcon size={15} />
+            <span class="text-[9.5px] mt-0.5 leading-none">로어</span>
         </button>
         {#if DBState.db.characters[$selectedCharID].type === 'character'}
-            <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 5 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 5}}>
-                <Volume2Icon size={iconButtonSize} />
-                <span class="text-[10px] mt-0.5 leading-none">음성</span>
+            <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 5 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 5}}>
+                <Volume2Icon size={15} />
+                <span class="text-[9.5px] mt-0.5 leading-none">음성</span>
             </button>
-            <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 4 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 4}}>
-                <Braces size={iconButtonSize} />
-                <span class="text-[10px] mt-0.5 leading-none">스크립트</span>
+            <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 4 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 4}}>
+                <Braces size={15} />
+                <span class="text-[9.5px] mt-0.5 leading-none">코드</span>
             </button>
         {/if}
-        <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 2 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 2}}>
-            <ActivityIcon size={iconButtonSize} />
-            <span class="text-[10px] mt-0.5 leading-none">고급</span>
+        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 2 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 2}}>
+            <ActivityIcon size={15} />
+            <span class="text-[9.5px] mt-0.5 leading-none">고급</span>
         </button>
         {#if DBState.db.characters[$selectedCharID].type === 'character'}
-            <button class="flex flex-col items-center justify-center px-2 py-1 rounded-md transition-colors {$CharConfigSubMenu === 6 ? 'text-textcolor bg-selected/60' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 6}}>
-                <Share2Icon size={iconButtonSize} />
-                <span class="text-[10px] mt-0.5 leading-none">공유</span>
+            <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 6 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 6}}>
+                <Share2Icon size={15} />
+                <span class="text-[9.5px] mt-0.5 leading-none">공유</span>
             </button>
         {/if}
     </div>
 {/if}
 
 
-{#if ($CharConfigSubMenu === 0 || $CharConfigSubMenu === 1) && charSparkSummary && licensed !== 'private'}
-    <div class="w-full mb-3 border-y border-white/10 bg-white/[0.02]">
-        <div class="grid grid-cols-2 divide-x divide-white/10">
-            <PersonaBindBar charIndex={$selectedCharID} inlineSplit bind:pickerOpen={personaPickerOpen} />
+{#if $CharConfigSubMenu === 0 && charSparkSummary && licensed !== 'private'}
+    <div class="w-full mb-2 border-b border-white/10 bg-white/[0.02]">
+        <div class="flex items-center divide-x divide-white/10">
+            <div class="flex-1 min-w-0">
+                <PersonaBindBar charIndex={$selectedCharID} inlineSplit bind:pickerOpen={personaPickerOpen} />
+            </div>
             <button
                 type="button"
-                class="w-full px-3 py-2.5 flex items-center gap-2.5 text-left hover:bg-white/[0.03] transition-colors min-w-0"
+                class="px-2.5 py-1.5 flex items-center gap-1.5 text-left hover:bg-white/[0.03] transition-colors shrink-0 whitespace-nowrap"
+                title="스파크 테마 설정 열기"
                 onclick={() => { minirisuPanels.sparkTheme = true }}
             >
-                <div
-                    class="w-9 h-9 shrink-0 overflow-hidden border border-white/15 flex flex-col"
-                    style="clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);"
-                >
+                <div class="w-4 h-4 shrink-0 overflow-hidden border border-white/20 flex flex-col">
                     <div class="flex-1" style="background: {charSparkSummary.swatchSurface};"></div>
-                    <div class="h-2.5 flex">
+                    <div class="h-1.5 flex">
                         <span class="flex-1" style="background: {charSparkSummary.swatchText};"></span>
                         <span class="flex-1" style="background: {charSparkSummary.swatchAccent};"></span>
                     </div>
                 </div>
-                <div class="min-w-0 flex-1 flex flex-col gap-0.5">
-                    <span class="text-[10px] font-bold text-[#9bb8ff] tracking-wide">
-                        ✦ 스파크 테마 {charSparkSummary.isBotCustom ? '· 전용' : ''}
-                    </span>
-                    <span class="text-[13px] font-bold text-textcolor truncate">
-                        {charSparkSummary.enabled ? charSparkSummary.skinLabel : '꺼짐'}
-                    </span>
-                </div>
+                <span class="text-xs font-bold text-textcolor">
+                    {charSparkSummary.enabled ? charSparkSummary.skinLabel : '테마 꺼짐'}
+                </span>
+                {#if charSparkSummary.isBotCustom}
+                    <span class="text-[9.5px] font-bold text-[#9bb8ff]">전용</span>
+                {/if}
             </button>
         </div>
         {#if personaPickerOpen}
@@ -445,25 +443,21 @@
         $CharConfigSubMenu = 0
     })()}
 {:else if $CharConfigSubMenu === 1}
-    {#if !$MobileGUI}
-        <h2 class="mb-2 text-2xl font-bold mt-2 risu-charconfig-title">{language.characterDisplay}</h2>
-    {/if}
-
-    <div class="flex w-full rounded-md border border-selected mb-4 risu-seg risu-seg-wrap">
+    <div class="grid grid-cols-3 w-full rounded border border-selected mb-2.5 text-xs whitespace-nowrap risu-seg">
         <button onclick={() => {
             viewSubMenu = 0
-        }} class="p-2 flex-1" class:bg-selected={viewSubMenu === 0}>
-            <span>{DBState.db.characters[$selectedCharID].type !== 'group' ? language.charIcon : language.groupIcon}</span>
+        }} class="py-1.5 px-1 truncate" class:bg-selected={viewSubMenu === 0} class:font-semibold={viewSubMenu === 0}>
+            <span>{DBState.db.characters[$selectedCharID].type !== 'group' ? '아이콘' : language.groupIcon}</span>
         </button>
         <button onclick={() => {
             viewSubMenu = 1
-        }} class="p2 flex-1 border-r border-l border-selected" class:bg-selected={viewSubMenu === 1}>
-            <span>{language.viewScreen}</span>
+        }} class="py-1.5 px-1 border-r border-l border-selected truncate" class:bg-selected={viewSubMenu === 1} class:font-semibold={viewSubMenu === 1}>
+            <span>감정 · 화면</span>
         </button>
         <button onclick={() => {
             viewSubMenu = 2
-        }} class="p-2 flex-1" class:bg-selected={viewSubMenu === 2}>
-            <span>{language.additionalAssets}</span>
+        }} class="py-1.5 px-1 truncate" class:bg-selected={viewSubMenu === 2} class:font-semibold={viewSubMenu === 2}>
+            <span>추가 에셋</span>
         </button>
     </div>
 

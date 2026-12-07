@@ -158,7 +158,7 @@
     }}>{language.newChat}</Button>
 
     {#key sorted}
-    <div class="flex flex-col mt-2 overflow-y-auto grow" bind:this={listEle}>
+    <div class="flex flex-col mt-2 overflow-y-auto grow min-h-[140px]" bind:this={listEle}>
         <!-- folder div -->
         <div class="flex flex-col" bind:this={folderEles}>
             <!-- chat folder -->
@@ -461,7 +461,7 @@
     </div>
     {/key}
 
-    <div class="border-t border-selected mt-2">
+    <div class="border-t border-selected mt-2 shrink-0">
         <div class="flex mt-2 ml-2 items-center">
             <button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer" onclick={() => {
                 exportAllChats()

@@ -16,6 +16,7 @@
         ImageIcon,
         ImageOffIcon,
         ListIcon,
+        Maximize2Icon,
         PackageIcon,
         PencilIcon,
         PlusIcon,
@@ -407,16 +408,23 @@
         selectedIndices = next
     }
 
+    let allFilteredSelected = $derived(
+        filteredItems.length > 0 && filteredItems.every((it) => selectedIndices.has(it.index))
+    )
+
     function selectAllFiltered() {
         const next = new Set(selectedIndices)
-        const allSelected = filteredItems.length > 0 && filteredItems.every((it) => next.has(it.index))
-        if (allSelected) {
+        if (allFilteredSelected) {
             for (const it of filteredItems) next.delete(it.index)
         } else {
             for (const it of filteredItems) next.add(it.index)
         }
         selectedIndices = next
-        if (next.size > 0) selectMode = true
+        selectMode = true
+    }
+
+    function deselectAllOnly() {
+        selectedIndices = new Set()
     }
 
     function clearSelection() {
@@ -1162,45 +1170,70 @@
         </header>
     {/if}
 
-    <!-- SINGLE ULTRA-CLEAN TOP BAR (Zero stacked chip walls!) -->
-    <div class="ag-topbar">
-        <button
-            type="button"
-            class="ag-scope-trigger"
-            onclick={() => { folderMenuOpen = !folderMenuOpen }}
-        >
-            <span class="truncate">{currentScopeTitle}</span>
-            <span class="ag-caret">{folderMenuOpen ? '▴' : '▾'}</span>
-        </button>
-
-        <div class="ag-top-actions">
-            {#if !fullscreen && undoCount > 0}
-                <button type="button" class="ag-ghost-btn" title={`되돌리기: ${undoTopLabel}`} onclick={performUndo}>
-                    되돌리기
+    <!-- SINGLE ULTRA-CLEAN TOP BAR (Selection-aware & narrow-sidebar safe!) -->
+    {#if selectMode}
+        <div class="ag-topbar ag-topbar-select">
+            <div class="flex items-center gap-2 min-w-0">
+                <button type="button" class="ag-accent-btn whitespace-nowrap" onclick={selectAllFiltered}>
+                    {allFilteredSelected ? '전체 해제' : '전체 선택'}
                 </button>
-            {/if}
-            <button type="button" class="ag-ghost-btn" class:active={searchOpen} onclick={() => { searchOpen = !searchOpen; if (!searchOpen) searchQuery = '' }}>
-                검색
-            </button>
-            <button type="button" class="ag-accent-btn" onclick={handleAddAssets}>
-                + 추가
-            </button>
-            <button
-                type="button"
-                class="ag-ghost-btn"
-                class:active={selectMode}
-                onclick={() => {
-                    selectMode = !selectMode
-                    if (!selectMode) selectedIndices = new Set()
-                }}
-            >
-                {selectMode ? '완료' : '선택'}
-            </button>
-            <button type="button" class="ag-ghost-btn" onclick={() => { showToolsSheet = true }}>
-                도구
+                {#if selectedIndices.size > 0 && !allFilteredSelected}
+                    <button type="button" class="ag-ghost-btn whitespace-nowrap" onclick={deselectAllOnly}>
+                        비우기
+                    </button>
+                {/if}
+                <span class="text-xs font-bold text-[#9bb8ff] whitespace-nowrap">{selectedIndices.size}개</span>
+            </div>
+            <button type="button" class="ag-ghost-btn font-bold text-textcolor whitespace-nowrap" onclick={clearSelection}>
+                취소
             </button>
         </div>
-    </div>
+    {:else}
+        <div class="ag-topbar">
+            <button
+                type="button"
+                class="ag-scope-trigger"
+                onclick={() => { folderMenuOpen = !folderMenuOpen }}
+            >
+                <span class="truncate">{currentScopeTitle}</span>
+                <span class="ag-caret">{folderMenuOpen ? '▴' : '▾'}</span>
+            </button>
+
+            <div class="ag-top-actions">
+                {#if !fullscreen && undoCount > 0}
+                    <button type="button" class="ag-ghost-btn" title={`되돌리기: ${undoTopLabel}`} onclick={performUndo}>
+                        <Undo2Icon size={13} />
+                    </button>
+                {/if}
+                <button type="button" class="ag-ghost-btn" class:active={searchOpen} title="에셋 검색" onclick={() => { searchOpen = !searchOpen; if (!searchOpen) searchQuery = '' }}>
+                    <SearchIcon size={13} />
+                </button>
+                <button type="button" class="ag-accent-btn whitespace-nowrap" onclick={handleAddAssets}>
+                    +추가
+                </button>
+                <button
+                    type="button"
+                    class="ag-ghost-btn whitespace-nowrap"
+                    onclick={() => { selectMode = true }}
+                >
+                    선택
+                </button>
+                <button type="button" class="ag-ghost-btn whitespace-nowrap" onclick={() => { showToolsSheet = true }}>
+                    도구
+                </button>
+                {#if !fullscreen}
+                    <button
+                        type="button"
+                        class="ag-ghost-btn"
+                        title="전체 화면으로 에셋의 신 열기"
+                        onclick={() => { minirisuPanels.assetGod = true }}
+                    >
+                        <Maximize2Icon size={13} />
+                    </button>
+                {/if}
+            </div>
+        </div>
+    {/if}
 
     <!-- Expandable Underline Search Row -->
     {#if searchOpen}
@@ -1401,32 +1434,29 @@
         {/if}
     </div>
 
-    <!-- CONTEXTUAL BOTTOM THUMB DOCK (Select Mode Only + Live Recent Counts!) -->
+    <!-- CONTEXTUAL BOTTOM THUMB DOCK (270px Narrow-Sidebar Safe, Zero Text Break!) -->
     {#if selectMode}
         {@const c10 = countRecentByMinutes(10)}
         <div class="ag-thumb-dock" class:ag-dock-fixed={fullscreen}>
             <div class="ag-dock-quick">
                 <div class="ag-dock-recent">
-                    <button type="button" class="ag-dock-link" onclick={() => selectRecentByMinutes(10)}>
-                        최근 10분({c10}개/{sectionItems.length}개)
+                    <button type="button" class="ag-dock-link whitespace-nowrap" onclick={() => selectRecentByMinutes(10)}>
+                        최근10분({c10})
                     </button>
                     <span class="opacity-35">·</span>
-                    <span class="ag-dock-n">
-                        뒤에서
+                    <span class="ag-dock-n whitespace-nowrap">
+                        뒤
                         <input type="number" min="1" bind:value={recentCountInput} />
-                        <button type="button" class="ag-link-accent" onclick={selectRecentByCount}>개 선택</button>
+                        <button type="button" class="ag-link-accent whitespace-nowrap" onclick={selectRecentByCount}>개 선택</button>
                     </span>
                 </div>
-                <button type="button" class="ag-dock-link" onclick={selectAllFiltered}>전체</button>
+                <button type="button" class="ag-ghost-btn whitespace-nowrap shrink-0" onclick={clearSelection}>취소</button>
             </div>
-            <div class="ag-dock-main">
-                <span class="ag-dock-count">{selectedIndices.size}개 선택됨</span>
-                <div class="ag-dock-btns">
-                    <button type="button" onclick={() => { showRenameSheet = true }} disabled={selectedIndices.size === 0}>이름 정리</button>
-                    <button type="button" onclick={() => { showFolderSheet = true }} disabled={selectedIndices.size === 0}>폴더</button>
-                    <button type="button" onclick={handleCopySelected} disabled={selectedIndices.size === 0}>복사</button>
-                    <button type="button" class="ag-danger" onclick={handleDeleteSelected} disabled={selectedIndices.size === 0}>삭제</button>
-                </div>
+            <div class="ag-dock-grid">
+                <button type="button" onclick={() => { showRenameSheet = true }} disabled={selectedIndices.size === 0}>이름</button>
+                <button type="button" onclick={() => { showFolderSheet = true }} disabled={selectedIndices.size === 0}>폴더</button>
+                <button type="button" onclick={handleCopySelected} disabled={selectedIndices.size === 0}>복사</button>
+                <button type="button" class="ag-danger" onclick={handleDeleteSelected} disabled={selectedIndices.size === 0}>삭제</button>
             </div>
         </div>
     {/if}
@@ -2190,17 +2220,18 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 6px;
         padding-bottom: 6px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         font-size: 11px;
         color: #aeb6c7;
+        white-space: nowrap;
     }
-    .ag-dock-recent { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .ag-dock-link { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.25); text-underline-offset: 3px; }
-    .ag-dock-n { display: inline-flex; align-items: center; gap: 4px; }
+    .ag-dock-recent { display: flex; align-items: center; gap: 5px; min-width: 0; overflow-x: auto; }
+    .ag-dock-link { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.25); text-underline-offset: 3px; white-space: nowrap; }
+    .ag-dock-n { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
     .ag-dock-n input {
-        width: 38px;
+        width: 34px;
         background: rgba(255, 255, 255, 0.1);
         color: #fff;
         text-align: center;
@@ -2208,15 +2239,27 @@
         border: 0;
         outline: none;
     }
-    .ag-dock-main {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
+    .ag-dock-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
     }
-    .ag-dock-count { font-weight: 800; color: #9bb8ff; }
-    .ag-dock-btns { display: flex; align-items: center; gap: 14px; font-weight: 700; }
-    .ag-dock-btns button:disabled { opacity: 0.35; }
+    .ag-dock-grid button {
+        padding: 5px 2px;
+        font-size: 12px;
+        font-weight: 700;
+        text-align: center;
+        white-space: nowrap;
+        background: rgba(255, 255, 255, 0.05);
+    }
+    .ag-dock-grid button:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.1);
+    }
+    .ag-dock-grid button:disabled { opacity: 0.35; }
+    .ag-topbar-select {
+        background: rgba(155, 184, 255, 0.08);
+        border-bottom-color: rgba(155, 184, 255, 0.3);
+    }
 
     /* Frosted Glass Sheets */
     .ag-sheet-backdrop {

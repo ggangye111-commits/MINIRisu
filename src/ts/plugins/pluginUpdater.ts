@@ -74,12 +74,17 @@ export interface RisuPluginWithSource extends RisuPlugin {
  */
 export const DEFAULT_KNOWN_PLUGIN_SOURCES: Readonly<Record<string, string>> = {
     AssetMaid: 'https://github.com/ggangye111-commits/asset-maid-mini/blob/main/AssetMaid.js',
+    'Asset Maid': 'https://github.com/ggangye111-commits/asset-maid-mini/blob/main/AssetMaid.js',
     memory_note: 'https://github.com/ggangye111-commits/memory_notes/blob/main/memory_note.js',
     'provider-manager': 'https://github.com/ggangye111-commits/provider-manager-mini/blob/main/provider-manager.js',
     'AssetGod v3': 'https://github.com/ggangye111-commits/assetgod/blob/main/AssetGod.js',
     godoforganization_v3: 'https://github.com/ggangye111-commits/organize-god/blob/main/OrganizeGod.js',
     risu_public_dialogue_palette_soft_spark: 'https://github.com/ggangye111-commits/spark-theme/blob/main/personal/%EC%8A%A4%ED%8C%8C%ED%81%AC%20%EA%B0%9C%EC%9D%B8%ED%8C%90.js',
     DiaryLog: 'https://github.com/ggangye111-commits/diarylog-aftertone/blob/main/DiaryLog_AFTERTONE.js',
+    DiaryLog_AFTERTONE: 'https://github.com/ggangye111-commits/diarylog-aftertone/blob/main/DiaryLog_AFTERTONE.js',
+    'RisuS2D.TTS': 'https://github.com/ggangye111-commits/tts/blob/main/RisuS2D.TTS.js',
+    snsgod_postman: 'https://github.com/ggangye111-commits/snsgod/blob/main/risu-bridge/SNSGodPostman.js',
+    SNSGod: 'https://github.com/ggangye111-commits/snsgod/blob/main/risu-plugin/SNSGod.js',
 }
 
 export type ResolvedPluginSource =
@@ -613,7 +618,62 @@ export async function fetchPluginChangelog(
     }
 }
 
-// ------------------------------------------------------------------ Single-Item Safe Apply (Preserves realArg & enabled!)
+// ------------------------------------------------------------------ Single-Item Safe Apply & Remote Update Check
+
+export type PluginRemoteCheckStatus = 'upToDate' | 'updateAvailable' | 'authNeeded' | 'error'
+
+export interface PluginRemoteCheckResult {
+    status: PluginRemoteCheckStatus
+    remoteDisplayName?: string
+    error?: string
+}
+
+/**
+ * Checks whether the linked GitHub/HTTPS source actually differs from the currently installed script,
+ * so the UI only shows an [업데이트] button when there is a real change to apply.
+ */
+export async function checkPluginUpdateAvailable(
+    pluginIndex: number,
+    sourceUrlOverride?: string,
+    options?: { token?: string; fetchImpl?: HttpFetchFn },
+): Promise<PluginRemoteCheckResult> {
+    const existing = DBState.db?.plugins?.[pluginIndex] as RisuPluginWithSource | undefined
+    if (!existing) {
+        return { status: 'error', error: '대상 플러그인을 찾을 수 없어요.' }
+    }
+    const sourceUrl = (sourceUrlOverride ?? getEffectivePluginSourceUrl(existing)).trim()
+    if (!sourceUrl) {
+        return { status: 'error', error: '연결된 주소가 없어요.' }
+    }
+    try {
+        const { code: downloadedRaw, isTypeScript } = await downloadPluginCode(sourceUrl, options)
+        const validated = parseAndValidatePluginHeaders(downloadedRaw)
+        if (!validated.ok) {
+            return { status: 'error', error: validated.error }
+        }
+        if (validated.headers.name !== existing.name) {
+            return {
+                status: 'error',
+                error: `이름 불일치 (${existing.name} ≠ ${validated.headers.name})`,
+            }
+        }
+        let finalScript = validated.code
+        if (isTypeScript) {
+            finalScript = await pluginCodeTranspiler(finalScript)
+        }
+        const remoteDisplayName = validated.headers.displayName || validated.headers.name
+        if (existing.script === finalScript) {
+            return { status: 'upToDate', remoteDisplayName }
+        }
+        return { status: 'updateAvailable', remoteDisplayName }
+    } catch (err: any) {
+        const msg = err?.message ?? String(err)
+        if (msg.includes('404') || msg.includes('401') || msg.includes('토큰')) {
+            return { status: 'authNeeded', error: msg }
+        }
+        return { status: 'error', error: msg }
+    }
+}
 
 export interface PluginUpdateOutcome {
     plugin: RisuPluginWithSource

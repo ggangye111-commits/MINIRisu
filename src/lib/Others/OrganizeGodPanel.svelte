@@ -23,8 +23,10 @@
         CodeIcon,
         DownloadIcon,
         FolderIcon,
+        FolderOpenIcon,
         FolderPlusIcon,
         GlobeIcon,
+        Maximize2Icon,
         MessageSquareIcon,
         PencilIcon,
         PlayIcon,
@@ -217,6 +219,7 @@
     let selectMode = $state(false)
     let selectedIndices = $state<Set<number>>(new Set())
     let expandedIndex = $state<number | null>(null)
+    let openLoreFolders = $state<Record<string, boolean>>({})
     let loreClipCount = $state(getLoreClipboardCount())
     let regexClipCount = $state(getRegexClipboardCount())
     let toastText = $state('')
@@ -473,11 +476,13 @@
 
     let filteredLore = $derived.by(() => {
         const q = searchQuery.trim().toLowerCase()
+        const validFolderKeys = new Set(loreFolders.map((f) => f.key))
         const out: Array<{ index: number; item: loreBook }> = []
         loreList.forEach((item, index) => {
             if (!item || isLoreFolder(item)) return
-            if (activeFolderKey === '__unfiled__' && item.folder) return
-            if (activeFolderKey !== '__all__' && activeFolderKey !== '__unfiled__' && item.folder !== activeFolderKey) return
+            const effectiveFolder = item.folder && validFolderKeys.has(item.folder) ? item.folder : ''
+            if (activeFolderKey === '__unfiled__' && effectiveFolder) return
+            if (activeFolderKey !== '__all__' && activeFolderKey !== '__unfiled__' && effectiveFolder !== activeFolderKey) return
             if (q) {
                 const hay = `${item.comment ?? ''} ${item.key ?? ''} ${item.secondkey ?? ''} ${item.content ?? ''}`.toLowerCase()
                 if (!hay.includes(q)) return
@@ -486,6 +491,48 @@
         })
         return out
     })
+
+    // Grouped view for activeFolderKey === '__all__': gathers folders together cleanly & hides folder children until opened!
+    let groupedLoreSections = $derived.by(() => {
+        const byFolder = new Map<string, Array<{ index: number; item: loreBook }>>()
+        for (const f of loreFolders) byFolder.set(f.key, [])
+        const unfiled: Array<{ index: number; item: loreBook }> = []
+        for (const entry of filteredLore) {
+            const fk = entry.item.folder
+            if (fk && byFolder.has(fk)) {
+                byFolder.get(fk)!.push(entry)
+            } else {
+                unfiled.push(entry)
+            }
+        }
+        const q = searchQuery.trim()
+        const folders = loreFolders
+            .map((f) => ({
+                folder: f,
+                items: byFolder.get(f.key) ?? [],
+            }))
+            .filter((g) => !q || g.items.length > 0)
+        return { folders, unfiled }
+    })
+
+    function isLoreFolderExpanded(folderKey: string): boolean {
+        if (searchQuery.trim()) return true
+        return Boolean(openLoreFolders[folderKey])
+    }
+
+    function toggleLoreFolderExpanded(folderKey: string) {
+        const cur = isLoreFolderExpanded(folderKey)
+        openLoreFolders = { ...openLoreFolders, [folderKey]: !cur }
+    }
+
+    function toggleSelectFolderItems(items: Array<{ index: number }>) {
+        if (items.length === 0) return
+        const next = new Set(selectedIndices)
+        const allIn = items.every((x) => next.has(x.index))
+        if (allIn) items.forEach((x) => next.delete(x.index))
+        else items.forEach((x) => next.add(x.index))
+        selectedIndices = next
+    }
 
     let filteredRegex = $derived.by(() => {
         const q = searchQuery.trim().toLowerCase()
@@ -520,6 +567,11 @@
         selectedIndices = next
     }
 
+    let allVisibleSelected = $derived.by(() => {
+        const visible = isRegexMode ? filteredRegex.map((x) => x.index) : filteredLore.map((x) => x.index)
+        return visible.length > 0 && visible.every((i) => selectedIndices.has(i))
+    })
+
     function selectAllVisible() {
         const visible = isRegexMode ? filteredRegex.map((x) => x.index) : filteredLore.map((x) => x.index)
         const next = new Set(selectedIndices)
@@ -527,7 +579,12 @@
         if (all) visible.forEach((i) => next.delete(i))
         else visible.forEach((i) => next.add(i))
         selectedIndices = next
-        if (next.size > 0) selectMode = true
+        selectMode = true
+    }
+
+    function cancelSelectMode() {
+        selectedIndices = new Set()
+        selectMode = false
     }
 
     // ------------------------------------------------------------------ Lore Actions (O2, O6, O7)
@@ -1004,44 +1061,73 @@
             </div>
         {/if}
     {:else}
-        <!-- SINGLE ULTRA-CLEAN 1-ROW HEADER BAR -->
-        <div class="og-topbar">
-            <button
-                type="button"
-                class="og-scope-trigger"
-                onclick={() => { filterMenuOpen = !filterMenuOpen }}
-            >
-                <span class="truncate">{currentFilterTitle}</span>
-                <span class="og-caret">{filterMenuOpen ? '▴' : '▾'}</span>
-            </button>
-
-            <div class="og-top-actions">
-                {#if !fullscreen && undoCount > 0}
-                    <button type="button" class="og-ghost-btn" onclick={performUndo}>되돌리기</button>
-                {/if}
-                <button type="button" class="og-ghost-btn" class:active={searchOpen} onclick={() => { searchOpen = !searchOpen; if (!searchOpen) { searchQuery = ''; globalSearchMode = false } }}>
-                    검색
-                </button>
-                <button type="button" class="og-accent-btn" onclick={isRegexMode ? handleAddRegex : handleAddLore} disabled={hydratingChat}>
-                    + 추가
-                </button>
-                <button
-                    type="button"
-                    class="og-ghost-btn"
-                    class:active={selectMode}
-                    onclick={() => {
-                        selectMode = !selectMode
-                        if (!selectMode) selectedIndices = new Set()
-                        swipedRowKey = null
-                    }}
-                >
-                    {selectMode ? '완료' : '선택'}
-                </button>
-                <button type="button" class="og-ghost-btn" onclick={() => { showToolsSheet = true }}>
-                    도구
+        <!-- SINGLE ULTRA-CLEAN 1-ROW HEADER BAR (Selection-aware & narrow-sidebar safe!) -->
+        {#if selectMode}
+            <div class="og-topbar og-topbar-select">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button type="button" class="og-accent-btn whitespace-nowrap" onclick={selectAllVisible}>
+                        {allVisibleSelected ? '전체 해제' : '전체 선택'}
+                    </button>
+                    {#if selectedIndices.size > 0 && !allVisibleSelected}
+                        <button type="button" class="og-ghost-btn whitespace-nowrap" onclick={() => { selectedIndices = new Set() }}>
+                            비우기
+                        </button>
+                    {/if}
+                    <span class="text-xs font-bold text-[#9bb8ff] whitespace-nowrap">{selectedIndices.size}개</span>
+                </div>
+                <button type="button" class="og-ghost-btn font-bold text-textcolor whitespace-nowrap" onclick={cancelSelectMode}>
+                    취소
                 </button>
             </div>
-        </div>
+        {:else}
+            <div class="og-topbar">
+                <button
+                    type="button"
+                    class="og-scope-trigger"
+                    onclick={() => { filterMenuOpen = !filterMenuOpen }}
+                >
+                    <span class="truncate">{currentFilterTitle}</span>
+                    <span class="og-caret">{filterMenuOpen ? '▴' : '▾'}</span>
+                </button>
+
+                <div class="og-top-actions">
+                    {#if !fullscreen && undoCount > 0}
+                        <button type="button" class="og-ghost-btn" title="되돌리기" onclick={performUndo}>
+                            <Undo2Icon size={13} />
+                        </button>
+                    {/if}
+                    <button type="button" class="og-ghost-btn" class:active={searchOpen} title="검색" onclick={() => { searchOpen = !searchOpen; if (!searchOpen) { searchQuery = ''; globalSearchMode = false } }}>
+                        <SearchIcon size={13} />
+                    </button>
+                    <button type="button" class="og-accent-btn whitespace-nowrap" onclick={isRegexMode ? handleAddRegex : handleAddLore} disabled={hydratingChat}>
+                        +추가
+                    </button>
+                    <button
+                        type="button"
+                        class="og-ghost-btn whitespace-nowrap"
+                        onclick={() => {
+                            selectMode = true
+                            swipedRowKey = null
+                        }}
+                    >
+                        선택
+                    </button>
+                    <button type="button" class="og-ghost-btn whitespace-nowrap" onclick={() => { showToolsSheet = true }}>
+                        도구
+                    </button>
+                    {#if !fullscreen}
+                        <button
+                            type="button"
+                            class="og-ghost-btn"
+                            title="전체 화면으로 정리의 신 열기"
+                            onclick={() => { minirisuPanels.organizeGod = true }}
+                        >
+                            <Maximize2Icon size={13} />
+                        </button>
+                    {/if}
+                </div>
+            </div>
+        {/if}
 
         <!-- Expandable Underline Search Row (with Current vs Global toggle) -->
         {#if searchOpen}
@@ -1267,27 +1353,24 @@
                         {/if}
                     {/each}
                 {/if}
-            {:else if filteredLore.length === 0}
+            {:else if filteredLore.length === 0 && loreFolders.length === 0}
                 <div class="og-empty">로어북 항목이 없어요</div>
             {:else}
-                {#each filteredLore as { index, item } (index)}
+                {#snippet loreEntryRow(index: number, item: loreBook)}
                     {@const lKey = `lr:${index}`}
                     {@const isOpen = expandedIndex === index}
                     {@const isSel = selectedIndices.has(index)}
-                    {@const fName = folderNameOf(item.folder)}
-                    {@const kwList = splitKeywords(item.key)}
                     {@const tx = rowTranslateX(lKey)}
                     <div class="og-swipe-wrap" class:selected={isSel}>
-                        <!-- Underlying Right Action Tray (Revealed on Left Swipe or ⋯) -->
                         <div class="og-swipe-tray">
                             <button type="button" class="og-tray-btn" onclick={() => handleDuplicateSingleLore(index)}>복제</button>
                             <button type="button" class="og-tray-btn text-[#9bb8ff]" onclick={() => { swipedRowKey = null; handleJumpLorePosition(index) }}>순서</button>
                             <button type="button" class="og-tray-btn og-tray-danger" onclick={() => handleDeleteSingleLore(index)}>삭제</button>
                         </div>
 
-                        <!-- Foreground Sliding Row -->
                         <div
                             class="og-swipe-fg og-lore-row"
+                            role="group"
                             style="transform: translateX({tx}px); border-left: 3px solid {item.alwaysActive ? '#6ee7b7' : '#64748b'};"
                             ontouchstart={(e) => onRowTouchStart(e, lKey)}
                             ontouchmove={(e) => onRowTouchMove(e, lKey)}
@@ -1308,7 +1391,7 @@
                                 }}
                             >
                                 <div class="og-row-top">
-                                    <div class="flex items-center gap-2 min-w-0">
+                                    <div class="flex items-center gap-1.5 min-w-0">
                                         <span class="og-order-mono">#{item.insertorder}</span>
                                         <span class="og-row-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
                                     </div>
@@ -1334,24 +1417,6 @@
                                         {item.alwaysActive ? '● 상시' : '키워드'}
                                     </span>
                                 </div>
-
-                                <div class="og-kw-row">
-                                    {#if fName}
-                                        <span class="og-folder-mini">📁 {fName}</span>
-                                    {/if}
-                                    {#if item.mode && item.mode !== 'normal'}
-                                        <span class="og-folder-mini text-[#c4b5fd]">{item.mode}</span>
-                                    {/if}
-                                    {#if item.alwaysActive}
-                                        <span class="text-[10.5px] text-[#6ee7b7]/80">매 턴 자동 포함</span>
-                                    {:else if kwList.length > 0}
-                                        {#each kwList as kw}
-                                            <span class="og-kw-chip">{kw}</span>
-                                        {/each}
-                                    {:else}
-                                        <span class="text-[10.5px] og-muted">키워드 없음</span>
-                                    {/if}
-                                </div>
                             </button>
                             {#if !selectMode}
                                 <button type="button" class="og-more-dots" aria-label="빠른 동작" onclick={() => toggleSwipeRow(lKey)}>⋯</button>
@@ -1360,20 +1425,19 @@
                     </div>
 
                     {#if isOpen && !selectMode}
-                        <!-- O2: Complete Risu LoreBookData fields right where tapped -->
                         <div class="og-drawer">
                             <div class="og-drawer-bar">
-                                <div class="flex items-center gap-3">
-                                    <button type="button" class="og-link-accent" onclick={() => { item.alwaysActive = !item.alwaysActive; markCurrentDirty() }}>
+                                <div class="flex items-center gap-2.5 flex-wrap">
+                                    <button type="button" class="og-link-accent whitespace-nowrap" onclick={() => { item.alwaysActive = !item.alwaysActive; markCurrentDirty() }}>
                                         {item.alwaysActive ? '● 상시 활성' : '○ 키워드 활성'}
                                     </button>
-                                    <button type="button" class="og-ghost-btn" onclick={() => handleJumpLorePosition(index)}>순서 #{item.insertorder}</button>
+                                    <button type="button" class="og-ghost-btn whitespace-nowrap" onclick={() => handleJumpLorePosition(index)}>순서 #{item.insertorder}</button>
                                     <button type="button" class="og-ghost-btn" onclick={() => handleMoveLore(index, -1)}>↑</button>
                                     <button type="button" class="og-ghost-btn" onclick={() => handleMoveLore(index, 1)}>↓</button>
                                 </div>
-                                <div class="flex items-center gap-3">
-                                    <button type="button" class="og-ghost-btn" onclick={() => handleDuplicateSingleLore(index)}>복제</button>
-                                    <button type="button" class="og-danger text-xs font-semibold" onclick={() => handleDeleteSingleLore(index)}>삭제</button>
+                                <div class="flex items-center gap-2.5 shrink-0">
+                                    <button type="button" class="og-ghost-btn whitespace-nowrap" onclick={() => handleDuplicateSingleLore(index)}>복제</button>
+                                    <button type="button" class="og-danger text-xs font-semibold whitespace-nowrap" onclick={() => handleDeleteSingleLore(index)}>삭제</button>
                                 </div>
                             </div>
 
@@ -1391,11 +1455,11 @@
                                         <option value="child">자식 (child)</option>
                                     </select>
                                 </label>
-                                <label class="og-field w-20">
-                                    <span>삽입 순서</span>
+                                <label class="og-field w-16">
+                                    <span>순서</span>
                                     <input class="og-line-input" type="number" value={item.insertorder} oninput={(e) => { item.insertorder = Number(e.currentTarget.value) || 0; markCurrentDirty() }} />
                                 </label>
-                                <label class="og-field w-20">
+                                <label class="og-field w-16">
                                     <span>확률(%)</span>
                                     <input class="og-line-input" type="number" min="0" max="100" placeholder="100" value={item.activationPercent ?? ''} oninput={(e) => {
                                         const v = e.currentTarget.value.trim()
@@ -1458,16 +1522,88 @@
                             </label>
                         </div>
                     {/if}
-                {/each}
+                {/snippet}
+
+                {#if activeFolderKey === '__all__'}
+                    {#if groupedLoreSections.folders.length === 0 && groupedLoreSections.unfiled.length === 0}
+                        <div class="og-empty">일치하는 로어북 항목이 없어요</div>
+                    {:else}
+                        {#each groupedLoreSections.folders as grp, gIdx ((grp.folder.key || 'gf') + ':' + gIdx)}
+                            {@const fOpen = isLoreFolderExpanded(grp.folder.key)}
+                            {@const allFolderSel = grp.items.length > 0 && grp.items.every((x) => selectedIndices.has(x.index))}
+                            <div class="og-folder-block">
+                                <div class="og-folder-header">
+                                    {#if selectMode}
+                                        <button
+                                            type="button"
+                                            class="og-check"
+                                            class:checked={allFolderSel}
+                                            title="이 폴더 전체 선택/해제"
+                                            onclick={() => toggleSelectFolderItems(grp.items)}
+                                        >
+                                            {allFolderSel ? '✓' : ''}
+                                        </button>
+                                    {/if}
+                                    <button
+                                        type="button"
+                                        class="og-folder-trigger"
+                                        onclick={() => toggleLoreFolderExpanded(grp.folder.key)}
+                                    >
+                                        <span class="text-[11px] text-[#fcd34d] shrink-0">{fOpen ? '▾' : '▸'}</span>
+                                        {#if fOpen}
+                                            <FolderOpenIcon size={14} class="text-[#fcd34d] shrink-0" />
+                                        {:else}
+                                            <FolderIcon size={14} class="text-[#fcd34d] shrink-0" />
+                                        {/if}
+                                        <span class="og-folder-title truncate">{grp.folder.name}</span>
+                                        <span class="og-folder-count">{grp.items.length}</span>
+                                    </button>
+                                    {#if !selectMode}
+                                        <button
+                                            type="button"
+                                            class="og-status-text"
+                                            class:always={grp.folder.alwaysActive}
+                                            title="폴더 전체 상시/키워드 전환"
+                                            onclick={() => handleToggleLoreFolderAlwaysActive(grp.folder.index)}
+                                        >
+                                            {grp.folder.alwaysActive ? '● 상시' : '폴더'}
+                                        </button>
+                                    {/if}
+                                </div>
+                                {#if fOpen}
+                                    <div class="og-folder-children">
+                                        {#if grp.items.length === 0}
+                                            <div class="py-3 px-4 text-xs og-muted">비어 있는 폴더예요</div>
+                                        {:else}
+                                            {#each grp.items as { index, item } (index)}
+                                                {@render loreEntryRow(index, item)}
+                                            {/each}
+                                        {/if}
+                                    </div>
+                                {/if}
+                            </div>
+                        {/each}
+
+                        {#each groupedLoreSections.unfiled as { index, item } (index)}
+                            {@render loreEntryRow(index, item)}
+                        {/each}
+                    {/if}
+                {:else}
+                    {#if filteredLore.length === 0}
+                        <div class="og-empty">이 폴더에 항목이 없어요</div>
+                    {:else}
+                        {#each filteredLore as { index, item } (index)}
+                            {@render loreEntryRow(index, item)}
+                        {/each}
+                    {/if}
+                {/if}
             {/if}
         </div>
 
-        <!-- BOTTOM THUMB DOCK FOR MULTI-SELECT -->
+        <!-- BOTTOM THUMB DOCK FOR MULTI-SELECT (270px Safe, Zero Text Wrap!) -->
         {#if selectMode}
             <div class="og-thumb-dock" class:og-dock-fixed={fullscreen}>
-                <span class="font-bold text-[#9bb8ff]">{selectedIndices.size}개 선택됨</span>
-                <div class="og-dock-btns">
-                    <button type="button" onclick={selectAllVisible}>전체</button>
+                <div class="og-dock-grid" class:cols-4={!isRegexMode} class:cols-2={isRegexMode}>
                     {#if !isRegexMode}
                         <button type="button" class="text-[#6ee7b7]" onclick={() => handleBulkToggleAlwaysActive(true)} disabled={selectedIndices.size === 0}>상시로</button>
                         <button type="button" onclick={() => handleBulkToggleAlwaysActive(false)} disabled={selectedIndices.size === 0}>키워드</button>
@@ -1716,6 +1852,7 @@
         padding: 10px 14px 8px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         background: rgba(0, 0, 0, 0.16);
+        flex-shrink: 0;
     }
     .og-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
     .og-header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -1737,6 +1874,7 @@
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         background: rgba(0, 0, 0, 0.1);
         font-size: 12.5px;
+        flex-shrink: 0;
     }
     .og-underline-nav button {
         padding: 9px 2px;
@@ -1755,9 +1893,15 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 9px 4px;
+        gap: 6px;
+        padding: 8px 4px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+    .og-topbar-select {
+        background: rgba(155, 184, 255, 0.08);
+        border-bottom-color: rgba(155, 184, 255, 0.3);
     }
     .og-fullscreen .og-topbar { padding: 9px 14px; }
     .og-scope-trigger {
@@ -1804,15 +1948,55 @@
 
     .og-toast { padding: 7px 12px; font-size: 12px; background: rgba(122, 162, 247, 0.15); border-bottom: 1px solid rgba(122, 162, 247, 0.25); }
 
-    .og-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-height: 140px; }
+    .og-list { flex: 1; overflow-y: auto; display: block; min-height: 140px; }
     .og-list.has-dock { padding-bottom: 64px; }
     .og-empty { padding: 32px 12px; text-align: center; font-size: 12.5px; color: var(--risu-theme-textcolor2, #8d96a8); }
+
+    /* Collapsible Folder Block */
+    .og-folder-block {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+    }
+    .og-folder-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 8px 8px 10px;
+        background: rgba(252, 211, 77, 0.05);
+        border-left: 3px solid rgba(252, 211, 77, 0.65);
+    }
+    .og-folder-trigger {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        text-align: left;
+    }
+    .og-folder-title {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #fef3c7;
+    }
+    .og-folder-count {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #fcd34d;
+        padding: 0 5px;
+        background: rgba(252, 211, 77, 0.14);
+        flex-shrink: 0;
+    }
+    .og-folder-children {
+        margin-left: 8px;
+        border-left: 1.5px solid rgba(252, 211, 77, 0.25);
+        background: rgba(255, 255, 255, 0.012);
+    }
 
     /* Swipe-to-Reveal Wrapper */
     .og-swipe-wrap {
         position: relative;
         overflow: hidden;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+        flex-shrink: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.055);
     }
     .og-swipe-wrap.selected { background: rgba(122, 162, 247, 0.09); }
     .og-swipe-tray {
@@ -1857,11 +2041,6 @@
     .og-status-text.always { color: #6ee7b7; font-weight: 700; }
     .og-more-dots { padding: 4px 6px; font-size: 13px; color: #7c8496; flex-shrink: 0; }
     .og-more-dots:hover { color: #ffffff; }
-
-    /* Lorebook Keyword Chips */
-    .og-kw-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .og-folder-mini { font-size: 10.5px; padding: 1px 5px; background: rgba(255, 255, 255, 0.06); color: #aeb6c7; }
-    .og-kw-chip { font-size: 10.5px; padding: 1px 5px; background: rgba(155, 184, 255, 0.08); border-bottom: 1px solid rgba(155, 184, 255, 0.45); color: #c8daff; }
 
     /* Regex Distinct Code Pipeline */
     .og-stage-tag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; flex-shrink: 0; }
@@ -1918,12 +2097,22 @@
         position: sticky; bottom: 0; left: 0; right: 0; z-index: 25;
         background: rgba(16, 19, 27, 0.94); backdrop-filter: blur(18px);
         border-top: 1px solid rgba(155, 184, 255, 0.3);
-        padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-        display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px;
+        padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+        font-size: 12px;
     }
     .og-dock-fixed { position: fixed; }
-    .og-dock-btns { display: flex; align-items: center; gap: 14px; font-weight: 700; }
-    .og-dock-btns button:disabled { opacity: 0.35; }
+    .og-dock-grid { display: grid; gap: 5px; }
+    .og-dock-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .og-dock-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .og-dock-grid button {
+        padding: 6px 2px;
+        font-size: 12px;
+        font-weight: 700;
+        text-align: center;
+        white-space: nowrap;
+        background: rgba(255, 255, 255, 0.055);
+    }
+    .og-dock-grid button:disabled { opacity: 0.35; }
 
     .og-hit { padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); display: flex; flex-direction: column; gap: 4px; }
     .og-hit-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #8d96a8; }

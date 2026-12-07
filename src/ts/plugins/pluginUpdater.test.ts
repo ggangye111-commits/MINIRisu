@@ -23,6 +23,7 @@ vi.mock('./apiV3/transpiler', () => ({
 import { DBState } from '../stores.svelte'
 import { loadPlugins } from './plugins.svelte'
 import {
+    checkPluginUpdateAvailable,
     downloadPluginCode,
     extractScriptCommentChangelog,
     fetchPluginChangelog,
@@ -208,5 +209,23 @@ describe('pluginUpdater (safe one-click GitHub & URL plugin update)', () => {
         expect(headerFallback).toHaveLength(1)
         expect(headerFallback[0].shortSha).toBe('r95')
         expect(headerFallback[0].title).toContain('배치 완료')
+    })
+
+    it('detects upToDate vs updateAvailable accurately and auto-links TTS / SNSGodPostman', async () => {
+        expect(getEffectivePluginSourceUrl({ name: 'RisuS2D.TTS' } as any)).toContain('ggangye111-commits/tts')
+        expect(getEffectivePluginSourceUrl({ name: 'snsgod_postman' } as any)).toContain('ggangye111-commits/snsgod')
+
+        // Same script as installed DBState.db.plugins[0] -> upToDate
+        const sameScript = DBState.db.plugins[0].script
+        const sameFetch = vi.fn(async () => new Response(sameScript, { status: 200 })) as unknown as typeof fetch
+        const upToDateRes = await checkPluginUpdateAvailable(0, undefined, { fetchImpl: sameFetch })
+        expect(upToDateRes.status).toBe('upToDate')
+
+        // Newer script -> updateAvailable
+        const newerScript = '//@name AssetMaid\n//@display-name Asset Maid r95\n//@api 3.0\nconsole.log("r95")'
+        const newFetch = vi.fn(async () => new Response(newerScript, { status: 200 })) as unknown as typeof fetch
+        const availRes = await checkPluginUpdateAvailable(0, undefined, { fetchImpl: newFetch })
+        expect(availRes.status).toBe('updateAvailable')
+        expect(availRes.remoteDisplayName).toBe('Asset Maid r95')
     })
 })

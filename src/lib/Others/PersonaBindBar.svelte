@@ -98,28 +98,42 @@
 {#if targetChar && personas.length > 0}
     <div class="pb-wrap" class:pb-pastel={variant === 'pastel'} class:pb-split={inlineSplit}>
         {#if !drawerOnly}
-        <button type="button" class="pb-trigger" onclick={toggleOpen}>
-            <div class="pb-avatar">
+        <button type="button" class="pb-trigger" class:pb-trigger-compact={inlineSplit} onclick={toggleOpen}>
+            <div class="pb-avatar" class:pb-avatar-compact={inlineSplit}>
                 {#if displayPersona?.icon && iconUrls[displayPersona.icon]}
                     <img src={iconUrls[displayPersona.icon]} alt={displayPersona.name} />
                 {:else}
                     <span>{initialOf(displayPersona?.name)}</span>
                 {/if}
             </div>
-            <div class="pb-info">
-                <span class="pb-kicker" class:bound-bot={effective.source === 'bot'} class:bound-chat={effective.source === 'chat'}>
+            {#if inlineSplit}
+                <div class="pb-compact-line">
+                    <span class="pb-name">
+                        {effective.source === 'global' ? (displayPersona?.name || '기본') : (effective.persona?.name || '페르소나')}
+                    </span>
                     {#if effective.source === 'bot'}
-                        ● 이 봇 고정 ▾
+                        <span class="pb-badge bound-bot">봇</span>
                     {:else if effective.source === 'chat'}
-                        ● 채팅 고정 ▾
-                    {:else}
-                        ○ 페르소나 고정 ▾
+                        <span class="pb-badge bound-chat">챗</span>
                     {/if}
-                </span>
-                <span class="pb-name">
-                    {effective.source === 'global' ? `${displayPersona?.name || '기본'} (전역)` : (effective.persona?.name || '페르소나')}
-                </span>
-            </div>
+                    <span class="pb-caret">{pickerOpen ? '▴' : '▾'}</span>
+                </div>
+            {:else}
+                <div class="pb-info">
+                    <span class="pb-kicker" class:bound-bot={effective.source === 'bot'} class:bound-chat={effective.source === 'chat'}>
+                        {#if effective.source === 'bot'}
+                            ● 이 봇 고정 ▾
+                        {:else if effective.source === 'chat'}
+                            ● 채팅 고정 ▾
+                        {:else}
+                            ○ 페르소나 고정 ▾
+                        {/if}
+                    </span>
+                    <span class="pb-name">
+                        {effective.source === 'global' ? `${displayPersona?.name || '기본'} (전역)` : (effective.persona?.name || '페르소나')}
+                    </span>
+                </div>
+            {/if}
         </button>
         {/if}
 
@@ -176,6 +190,11 @@
         background: transparent;
         transition: background 0.14s ease;
     }
+    .pb-trigger-compact {
+        gap: 7px;
+        padding: 5px 8px;
+        min-width: 0;
+    }
     .pb-trigger:hover {
         background: rgba(255, 255, 255, 0.03);
     }
@@ -192,6 +211,43 @@
         font-size: 14px;
         font-weight: 800;
         color: #f4a8b8;
+    }
+    .pb-avatar-compact {
+        width: 24px;
+        height: 24px;
+        font-size: 11px;
+        clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
+    }
+    .pb-compact-line {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+    }
+    .pb-compact-line .pb-name {
+        font-size: 12px;
+    }
+    .pb-badge {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 0 4px;
+        line-height: 1.4;
+        flex-shrink: 0;
+    }
+    .pb-badge.bound-bot {
+        color: #f4a8b8;
+        background: rgba(244, 168, 184, 0.14);
+    }
+    .pb-badge.bound-chat {
+        color: #6ee7b7;
+        background: rgba(110, 231, 183, 0.14);
+    }
+    .pb-caret {
+        font-size: 10px;
+        color: var(--risu-theme-textcolor2, #8d96a8);
+        flex-shrink: 0;
     }
     .pb-avatar img {
         width: 100%;

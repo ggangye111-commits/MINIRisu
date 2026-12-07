@@ -71,6 +71,7 @@ function indexSettingItems(
     categoryLabel: string,
     categoryColor: string
 ): SettingSearchEntry[] {
+    if (!Array.isArray(items)) return []
     const out: SettingSearchEntry[] = []
     for (const item of items) {
         if (!item || item.type === 'header') continue
@@ -99,7 +100,7 @@ function getAllSearchEntries(): SettingSearchEntry[] {
             ...indexSettingItems(accessibilitySettingsItems, 11, '접근성', '#c4b5fd'),
             ...indexSettingItems(advancedSettingsItems, 6, '고급 설정', '#fcd34d'),
             ...indexSettingItems(
-                [...basicParameterItems, ...seedSetting, ...samplingParameterItems, ...penaltyParameterItems, ...modelSpecificParameterItems],
+                [...basicParameterItems, seedSetting, ...samplingParameterItems, ...penaltyParameterItems, ...modelSpecificParameterItems],
                 1,
                 '채팅 봇',
                 '#93c5fd'
