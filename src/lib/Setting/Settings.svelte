@@ -29,8 +29,24 @@
 
     import BackLayer from "src/lib/UI/BackLayer.svelte";
     import { isTauriMobile } from "src/ts/platform";
+    import { searchAllSettings, type SettingSearchEntry } from "src/ts/setting/settingSearchIndex";
+    import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
 
     let openLoreList = $state(false)
+    let settingSearch = $state('')
+    let settingHits = $derived.by(() => searchAllSettings(settingSearch, 18))
+
+    function jumpToSettingHit(hit: SettingSearchEntry) {
+        settingSearch = ''
+        if (hit.directAction) {
+            const key = hit.directAction.replace('panel:', '') as keyof typeof minirisuPanels
+            if (key in minirisuPanels) {
+                (minirisuPanels as any)[key] = true
+                return
+            }
+        }
+        $SettingsMenuIndex = hit.tabIndex
+    }
 
     // Same steps as the close buttons below: on a narrow screen a page goes back
     // to the menu list first; otherwise settings close.
@@ -61,16 +77,62 @@
             >
                 <AlphaGreeting />
 
+                <!-- Unified Global Setting & Feature Search (Finds any MINIRisu tool or Risu tab!) -->
+                <div class="mb-2 pb-2 border-b border-white/10">
+                    <div class="flex items-center gap-2 border-b border-white/15 pb-1.5">
+                        <input
+                            type="text"
+                            bind:value={settingSearch}
+                            placeholder="기능 · 설정 검색 (예: 말풍선, 글꼴, 백업, 토글...)"
+                            class="flex-1 min-w-0 bg-transparent text-xs text-textcolor outline-none placeholder:text-textcolor2"
+                        />
+                        {#if settingSearch}
+                            <button type="button" class="text-xs text-textcolor2 px-1" onclick={() => { settingSearch = '' }}>✕</button>
+                        {/if}
+                    </div>
+                    {#if settingSearch.trim()}
+                        <div class="mt-2 flex flex-col divide-y divide-white/[0.06] max-h-72 overflow-y-auto">
+                            {#if settingHits.length === 0}
+                                <span class="text-xs text-textcolor2 py-2">일치하는 설정이나 기능이 없어요.</span>
+                            {:else}
+                                {#each settingHits as hit (hit.id)}
+                                    <button
+                                        type="button"
+                                        class="py-2 px-1 text-left flex items-center justify-between gap-2 hover:bg-white/[0.04]"
+                                        onclick={() => jumpToSettingHit(hit)}
+                                    >
+                                        <div class="min-w-0 flex-1">
+                                            <div class="text-xs font-semibold text-textcolor truncate">{hit.title}</div>
+                                            {#if hit.subtitle}
+                                                <div class="text-[10.5px] text-textcolor2 truncate">{hit.subtitle}</div>
+                                            {/if}
+                                        </div>
+                                        <span
+                                            class="text-[10px] font-bold px-1.5 py-0.5 shrink-0"
+                                            style="color: {hit.categoryColor}; background: {hit.categoryColor}1a;"
+                                        >
+                                            {hit.categoryLabel}
+                                        </span>
+                                    </button>
+                                {/each}
+                            {/if}
+                        </div>
+                    {/if}
+                </div>
+
+                {#if !settingSearch.trim()}
                 {#if !$isLite}
-                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
+                    <button class="flex gap-2.5 items-center py-2 px-2.5 mb-1 border-l-2 border-[#f4a8b8] bg-[#f4a8b8]/10 hover:bg-[#f4a8b8]/18 text-left"
                         class:text-textcolor={$SettingsMenuIndex === 90}
                         class:text-textcolor2={$SettingsMenuIndex !== 90}
                         onclick={() => {
                         $SettingsMenuIndex = 90
                     }}>
-                        <WrenchIcon />
-                        <span>MINIRisu</span>
+                        <WrenchIcon size={18} color="#f4a8b8" />
+                        <span class="font-bold text-textcolor">MINIRisu 전용 도구</span>
                     </button>
+
+                    <div class="text-[10.5px] font-bold tracking-wider text-textcolor2/75 mt-2 mb-0.5 px-1">캐릭터 · 대화</div>
                     <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 1 || $SettingsMenuIndex === 13}
                         class:text-textcolor2={$SettingsMenuIndex !== 1 && $SettingsMenuIndex !== 13}
@@ -78,116 +140,123 @@
                             $SettingsMenuIndex = 1
                             
                     }}>
-                        <BotIcon />
+                        <BotIcon size={18} color="#93c5fd" />
                         <span>{language.chatBot}</span>
                     </button>
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 12}
                         class:text-textcolor2={$SettingsMenuIndex !== 12}
                         onclick={() => {
                             $SettingsMenuIndex = 12
                     }}>
-                        <ContactIcon />
+                        <ContactIcon size={18} color="#f4a8b8" />
                         <span>{language.persona}</span>
                     </button>
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 2}
                         class:text-textcolor2={$SettingsMenuIndex !== 2}
                         onclick={() => {
                             $SettingsMenuIndex = 2
                     }}>
-                        <Sailboat />
+                        <Sailboat size={18} color="#93c5fd" />
                         <span>{language.otherBots}</span>
                     </button>
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+
+                    <div class="text-[10.5px] font-bold tracking-wider text-textcolor2/75 mt-3 mb-0.5 px-1">화면 · 편의</div>
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 3}
                         class:text-textcolor2={$SettingsMenuIndex !== 3}
                         onclick={() => {
                             $SettingsMenuIndex = 3
                     }}>
-                        <MonitorIcon />
+                        <MonitorIcon size={18} color="#c4b5fd" />
                         <span>{language.display}</span>
                     </button>
                 {/if}
-                <button class="flex gap-2 items-center hover:text-textcolor"
+                <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                     class:text-textcolor={$SettingsMenuIndex === 10}
                     class:text-textcolor2={$SettingsMenuIndex !== 10}
                     onclick={() => {
                         $SettingsMenuIndex = 10
                 }}>
-                    <LanguagesIcon />
+                    <LanguagesIcon size={18} color="#c4b5fd" />
                     <span>{language.language}</span>
                 </button>
                 {#if !$isLite}
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 11}
                         class:text-textcolor2={$SettingsMenuIndex !== 11}
                         onclick={() => {
                             $SettingsMenuIndex = 11
                     }}>
-                        <AccessibilityIcon />
+                        <AccessibilityIcon size={18} color="#c4b5fd" />
                         <span>{language.accessibility}</span>
                     </button>
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+
+                    <div class="text-[10.5px] font-bold tracking-wider text-textcolor2/75 mt-3 mb-0.5 px-1">확장 · 데이터</div>
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 14}
                         class:text-textcolor2={$SettingsMenuIndex !== 14}
                         onclick={() => {
                             $SettingsMenuIndex = 14
                     }}>
-                        <PackageIcon />
+                        <PackageIcon size={18} color="#6ee7b7" />
                         <span>{language.modules}</span>
                     </button>
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 4}
                         class:text-textcolor2={$SettingsMenuIndex !== 4}
                         onclick={() => {
                         $SettingsMenuIndex = 4
                     }}>
-                        <CodeIcon />
+                        <CodeIcon size={18} color="#6ee7b7" />
                         <span>{language.plugin}</span>
                     </button>
                 {/if}
-                <button class="flex gap-2 items-center hover:text-textcolor"
+                <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                     class:text-textcolor={$SettingsMenuIndex === 0}
                     class:text-textcolor2={$SettingsMenuIndex !== 0}
                     onclick={() => {
                         $SettingsMenuIndex = 0
                 }}>
-                    <UserIcon />
+                    <UserIcon size={18} color="#6ee7b7" />
                     <span>{language.account} & {language.files}</span>
                 </button>
                 {#if !isTauriMobile}
-                <button class="flex gap-2 items-center hover:text-textcolor"
+                <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 15}
                         class:text-textcolor2={$SettingsMenuIndex !== 15}
                         onclick={() => {
                         $SettingsMenuIndex = 15
                     }}>
-                        <KeyboardIcon />
+                        <KeyboardIcon size={18} color="#c4b5fd" />
                         <span>{language.hotkey}</span>
                     </button>
                 {/if}
                 {#if !$isLite}
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 6}
                         class:text-textcolor2={$SettingsMenuIndex !== 6}
                         onclick={() => {
                         $SettingsMenuIndex = 6
                     }}>
-                        <ActivityIcon />
+                        <ActivityIcon size={18} color="#fcd34d" />
                         <span>{language.advancedSettings}</span>
                     </button>
-                    <button class="flex gap-2 items-center hover:text-textcolor"
+                    <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                         class:text-textcolor={$SettingsMenuIndex === 77}
                         class:text-textcolor2={$SettingsMenuIndex !== 77}
                         onclick={() => {
                         $SettingsMenuIndex = 77
                     }}>
-                        <BoxIcon />
+                        <BoxIcon size={18} color="#9aa2b2" />
                         <span>{language.supporterThanks}</span>
                     </button>
+                    {#if pinnedMenus('settings', additionalSettingsMenu).length > 0 || additionalSettingsMenu.length > 0}
+                        <div class="text-[10.5px] font-bold tracking-wider text-textcolor2/75 mt-3 mb-0.5 px-1">설치된 플러그인</div>
+                    {/if}
                     {#each pinnedMenus('settings', additionalSettingsMenu) as menu}
-                        <button class="flex gap-2 items-center hover:text-textcolor text-textcolor2"
+                        <button class="flex gap-2 items-center py-1 hover:text-textcolor text-textcolor2"
                             onclick={() => {
                                 menu.callback()
                         }}>
@@ -196,15 +265,15 @@
                         </button>
                     {/each}
                     {#if additionalSettingsMenu.length > 0}
-                        <button class="flex gap-2 items-center hover:text-textcolor text-textcolor2"
+                        <button class="flex gap-2 items-center py-1 hover:text-textcolor text-textcolor2"
                             onclick={() => { pluginDock.open = 'settings' }}>
-                            <PuzzleIcon />
+                            <PuzzleIcon size={18} color="#93c5fd" />
                             <span>플러그인 {additionalSettingsMenu.length}</span>
                         </button>
                     {/if}
 
                     {#if DBState.db.enableRisuaiProTools}
-                        <button class="flex gap-2 items-center hover:text-textcolor"
+                        <button class="flex gap-2 items-center py-1 hover:text-textcolor"
                             class:text-textcolor={$SettingsMenuIndex === 16}
                             class:text-textcolor2={$SettingsMenuIndex !== 16}
                             onclick={() => {
@@ -223,6 +292,7 @@
                             <span>{language.easyPanel}</span>
                         </button>
                     {/if}
+                {/if}
                 {/if}
                 {#if window.innerWidth < 700 && !$MobileGUI}
                     <button class="absolute top-2 right-2 hover:text-green-500 text-textcolor" onclick={() => {

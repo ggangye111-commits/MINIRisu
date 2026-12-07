@@ -13,6 +13,8 @@
     import { minirisuPanels } from 'src/ts/gui/minirisuPanels.svelte';
     import { getBotIdentity, resolveSparkConfigForBot, sparkStore } from 'src/ts/spark/sparkSettings.svelte';
     import { SPARK_SKINS } from 'src/ts/spark/sparkSkins';
+    import { getSparkWorldPack } from 'src/ts/spark/sparkWorldPacks';
+    import PersonaBindBar from '../Others/PersonaBindBar.svelte';
     import Check from "../UI/GUI/CheckInput.svelte";
     import { addCharEmotion, addingEmotion, getCharImage, rmCharEmotion, selectCharImg, makeGroupImage, removeChar, changeCharImage } from "../../ts/characters";
     import LoreBook from "./LoreBook/LoreBookSetting.svelte";
@@ -263,6 +265,8 @@
         return (char.additionalAssets ?? []).filter(asset => isAssetMaidChatIllustration(asset[0])).length
     })
 
+    let personaPickerOpen = $state(false)
+
     let charSparkSummary = $derived.by(() => {
         sparkStore.revision
         const char = DBState.db.characters?.[$selectedCharID]
@@ -270,10 +274,14 @@
         const id = getBotIdentity(char)
         const cfg = resolveSparkConfigForBot(id.chaId, id.primaryName, id.altName)
         const skinLabel = SPARK_SKINS.find((s) => s.id === cfg.skinId)?.label ?? cfg.skinId
+        const pack = getSparkWorldPack(cfg.skinId)
         return {
             enabled: cfg.enabled,
             skinLabel,
             isBotCustom: cfg.skinSource === 'bot',
+            swatchSurface: pack.surface,
+            swatchText: pack.text,
+            swatchAccent: pack.accent,
         }
     })
 </script>
@@ -317,25 +325,38 @@
 
 
 {#if ($CharConfigSubMenu === 0 || $CharConfigSubMenu === 1) && charSparkSummary && licensed !== 'private'}
-    <button
-        type="button"
-        class="w-full mb-3 px-3 py-2 rounded-md border border-darkborderc bg-darkbg hover:border-borderc flex items-center justify-between gap-2 text-left text-xs transition-colors"
-        onclick={() => { minirisuPanels.sparkTheme = true }}
-    >
-        <span class="flex items-center gap-2 font-semibold text-textcolor">
-            <PaletteIcon size={15} />
-            <span>이 봇 스파크 테마</span>
-        </span>
-        <span class="text-textcolor2 truncate">
-            {#if !charSparkSummary.enabled}
-                꺼짐
-            {:else if charSparkSummary.isBotCustom}
-                전용 · {charSparkSummary.skinLabel}
-            {:else}
-                기본 · {charSparkSummary.skinLabel}
-            {/if}
-        </span>
-    </button>
+    <div class="w-full mb-3 border-y border-white/10 bg-white/[0.02]">
+        <div class="grid grid-cols-2 divide-x divide-white/10">
+            <PersonaBindBar charIndex={$selectedCharID} inlineSplit bind:pickerOpen={personaPickerOpen} />
+            <button
+                type="button"
+                class="w-full px-3 py-2.5 flex items-center gap-2.5 text-left hover:bg-white/[0.03] transition-colors min-w-0"
+                onclick={() => { minirisuPanels.sparkTheme = true }}
+            >
+                <div
+                    class="w-9 h-9 shrink-0 overflow-hidden border border-white/15 flex flex-col"
+                    style="clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);"
+                >
+                    <div class="flex-1" style="background: {charSparkSummary.swatchSurface};"></div>
+                    <div class="h-2.5 flex">
+                        <span class="flex-1" style="background: {charSparkSummary.swatchText};"></span>
+                        <span class="flex-1" style="background: {charSparkSummary.swatchAccent};"></span>
+                    </div>
+                </div>
+                <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <span class="text-[10px] font-bold text-[#9bb8ff] tracking-wide">
+                        ✦ 스파크 테마 {charSparkSummary.isBotCustom ? '· 전용' : ''}
+                    </span>
+                    <span class="text-[13px] font-bold text-textcolor truncate">
+                        {charSparkSummary.enabled ? charSparkSummary.skinLabel : '꺼짐'}
+                    </span>
+                </div>
+            </button>
+        </div>
+        {#if personaPickerOpen}
+            <PersonaBindBar charIndex={$selectedCharID} drawerOnly bind:pickerOpen={personaPickerOpen} />
+        {/if}
+    </div>
 {/if}
 
 {#if $CharConfigSubMenu === 0}

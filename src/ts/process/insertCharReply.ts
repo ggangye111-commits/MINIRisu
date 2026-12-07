@@ -14,6 +14,7 @@ import { processScriptFull } from './scripts'
 import { runTrigger } from './triggers'
 import { beginRerollTurn, completeRerollTurn } from './rerollHistory'
 import { emitMinirisuPluginEvent } from '../plugins/apiV3/minirisuPluginBridge.svelte'
+import { emitCharReplyInserted } from '../gui/replyAutoJump'
 import { devLog } from '../devlog.svelte'
 import type { Message } from '../storage/database.svelte'
 
@@ -145,6 +146,12 @@ export async function insertCharReply(
         chatIndex,
         messageIndex: targetIndex,
         outcome: 'done',
+    })
+    emitCharReplyInserted({
+        characterIndex: charIndex,
+        chatIndex,
+        messageIndex: targetIndex,
+        messageId: chatId,
     })
     devLog('info', 'pipeline', `insertCharReply 완료 (${replaced ? '교체' : '추가'}, ${processedText.length}자): ${char.name}`)
 

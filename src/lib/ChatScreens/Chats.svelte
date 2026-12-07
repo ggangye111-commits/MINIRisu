@@ -204,20 +204,13 @@
         const currentChatRoomId = getCurrentChatRoomId();
         const isSameChat = currentChatRoomId === previousChatRoomId;
         
-        // Only auto-scroll if it's the same chat and new messages were added
+        // MINIRisu: DefaultChatScreen's replyAutoJump handles bookmarking + jumping to the
+        // start (top) of finished replies & completed Asset Maid batches cleanly, so we avoid
+        // a competing 700ms scrollIntoView to the bottom here. Only surface the unread badge if needed.
         if(isSameChat && messages.length > previousLength){
             const lastMsg = messages[messages.length - 1];
-            if(lastMsg && lastMsg.role === 'char' && DBState.db.autoScrollToNewMessage){
-                if(wasAtBottom || DBState.db.alwaysScrollToNewMessage){
-                    const element = chatBody.firstElementChild;
-                    if(element){
-                        setTimeout(() => {
-                            element.scrollIntoView({ behavior: 'instant', block: 'start' });
-                        }, 700);
-                    }
-                } else {
-                    hasNewUnreadMessage = true;
-                }
+            if(lastMsg && lastMsg.role === 'char' && DBState.db.autoScrollToNewMessage && !wasAtBottom && !DBState.db.alwaysScrollToNewMessage){
+                hasNewUnreadMessage = true;
             }
         }
         previousLength = messages.length;

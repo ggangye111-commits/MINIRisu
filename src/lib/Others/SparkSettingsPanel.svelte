@@ -21,6 +21,7 @@
     import { alertConfirm } from "src/ts/alert";
     import { ensurePreviewSkinLoaded, SPARK_SKINS } from "src/ts/spark/sparkSkins";
     import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
+    import PersonaBindBar from "./PersonaBindBar.svelte";
     import {
         clearAllBotSkins,
         detectLegacySparkConflicts,
@@ -600,6 +601,10 @@
             전체 기본 (모든 봇)
         </button>
     </div>
+
+    {#if scope === 'bot' && currentChar}
+        <PersonaBindBar charIndex={$selectedCharID} variant="pastel" />
+    {/if}
 
     <!-- Gem-Cut 4 Main Tabs -->
     <nav class="sp-gem-tabs">

@@ -45,6 +45,7 @@ import localforage from "localforage";
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "src/ts/model/types";
 import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
 import { insertCharReply, type InsertCharReplyOptions } from "src/ts/process/insertCharReply";
+import { emitIllustrationBatchSettled } from "src/ts/gui/replyAutoJump";
 import { workingCharIndex, workingChatIndex } from "src/ts/process/chatTarget";
 import { hydrateAllLazyChats, hydrateCharacterChats, hydrateChat } from "src/ts/storage/lazyChats.svelte";
 import { processScriptFull } from "src/ts/process/scripts";
@@ -1237,6 +1238,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'characterAssetsWrite',
                 'addCharacter',
                 'insertCharReply',
+                'illustrationBatchSettled',
             ],
         }),
         getCharacterListLite: () => {
@@ -1302,6 +1304,19 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         // Insert or replace a character reply through RisuAI's real output regex & trigger pipeline.
         insertCharReply: async (text: string, options?: InsertCharReplyOptions) => {
             return await insertCharReply(text, options ?? {});
+        },
+        // Notify MINIRisu that a full batch of illustrations finished generating & committing to a message.
+        notifyIllustrationBatchSettled: (payload: { characterIndex: number; chatIndex: number; messageIndex: number; messageId?: string }) => {
+            if (!payload || !Number.isInteger(payload.characterIndex) || !Number.isInteger(payload.chatIndex) || !Number.isInteger(payload.messageIndex)) {
+                return false;
+            }
+            emitIllustrationBatchSettled({
+                characterIndex: payload.characterIndex,
+                chatIndex: payload.chatIndex,
+                messageIndex: payload.messageIndex,
+                messageId: typeof payload.messageId === 'string' ? payload.messageId : undefined,
+            });
+            return true;
         },
         // A few messages of a chat (like Array.slice) plus its length, without copying the whole chat.
         getChatMessages: async (characterIndex: number, chatIndex: number, start?: number, end?: number) => {

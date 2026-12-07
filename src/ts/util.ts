@@ -11,6 +11,7 @@ import { isIOS, isTauri, isTauriDesktop } from "src/ts/platform"
 import type { Attachment } from "svelte/attachments"
 import { mount, unmount, type Snippet } from "svelte"
 import PopupList from "src/lib/UI/PopupList.svelte"
+import { resolveEffectivePersona } from "./personaBind"
 const appWindow = isTauri ? getCurrentWebviewWindow() : null
 
 export interface Messagec extends Message{
@@ -112,12 +113,9 @@ export function checkPersonaBinded(){
         let db = DBState.db
         const selectedChar = get(selectedCharID)
         const character = db.characters[selectedChar]
-        const chat = character.chats[character.chatPage]
-        if(!chat.bindedPersona){
-            return null
-        }
-        const persona = db.personas.find(v => v.id === chat.bindedPersona)
-        return persona 
+        const chat = character?.chats?.[character.chatPage]
+        const resolved = resolveEffectivePersona(character, chat, db.personas)
+        return resolved.persona
     } catch (error) {
         return null
     }

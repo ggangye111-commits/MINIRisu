@@ -17,6 +17,51 @@ import { loadPlugins, type RisuPlugin } from './plugins.svelte'
 
 const LOCAL_PAT_KEY = 'minirisu_github_pat_v1'
 const LOCAL_URLS_KEY = 'minirisu_plugin_update_urls_v1'
+const LOCAL_META_KEY = 'minirisu_plugin_update_meta_v1'
+
+export interface PluginCommitEntry {
+    sha: string
+    shortSha: string
+    dateIso: string
+    title: string
+    body: string
+    isUnread: boolean
+}
+
+export interface PluginUpdateMeta {
+    lastCommitSha?: string
+    lastUpdatedAt?: number
+    lastDisplayName?: string
+}
+
+function readUpdateMetaMap(): Record<string, PluginUpdateMeta> {
+    try {
+        const raw = localStorage.getItem(LOCAL_META_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw)
+        return parsed && typeof parsed === 'object' ? (parsed as Record<string, PluginUpdateMeta>) : {}
+    } catch {
+        return {}
+    }
+}
+
+function writeUpdateMetaMap(map: Record<string, PluginUpdateMeta>): void {
+    try {
+        localStorage.setItem(LOCAL_META_KEY, JSON.stringify(map))
+    } catch {
+        // Ignore storage errors
+    }
+}
+
+export function getPluginUpdateMeta(pluginName: string): PluginUpdateMeta {
+    return readUpdateMetaMap()[pluginName] ?? {}
+}
+
+function savePluginUpdateMeta(pluginName: string, meta: PluginUpdateMeta): void {
+    const map = readUpdateMetaMap()
+    map[pluginName] = { ...(map[pluginName] ?? {}), ...meta }
+    writeUpdateMetaMap(map)
+}
 
 export interface RisuPluginWithSource extends RisuPlugin {
     minirisuUpdateURL?: string
@@ -466,6 +511,107 @@ export async function downloadPluginCode(
     }
 }
 
+// ------------------------------------------------------------------ Changelog / Commit History Fetcher
+
+export function extractScriptCommentChangelog(rawCode: string, limit = 6): PluginCommitEntry[] {
+    const head = String(rawCode ?? '').slice(0, 6000)
+    const blockMatch = /\/\*([\s\S]*?)\*\//.exec(head)
+    if (!blockMatch) return []
+    const lines = blockMatch[1].split('\n').map((l) => l.replace(/^\s*\*\s?/, '').trim()).filter(Boolean)
+    const out: PluginCommitEntry[] = []
+    let cur: PluginCommitEntry | null = null
+    for (const line of lines) {
+        const revMatch = /^(r\d{2,4}|v?\d+\.\d+(?:\.\d+)?)\b(?:\s*\(([^)]+)\))?[:\s-]*(.*)$/i.exec(line)
+        if (revMatch) {
+            if (cur) out.push(cur)
+            cur = {
+                sha: revMatch[1],
+                shortSha: revMatch[1],
+                dateIso: revMatch[2] ?? '',
+                title: (revMatch[3] || revMatch[1]).trim(),
+                body: '',
+                isUnread: false,
+            }
+            if (out.length >= limit) break
+        } else if (cur && line.startsWith('-')) {
+            cur.body = cur.body ? `${cur.body}\n${line}` : line
+            if (!cur.title || cur.title === cur.shortSha) {
+                cur.title = line.replace(/^-\s*/, '').trim()
+            }
+        }
+    }
+    if (cur && out.length < limit) out.push(cur)
+    return out
+}
+
+export async function fetchPluginChangelog(
+    pluginName: string,
+    sourceInput: string,
+    options?: { token?: string; fetchImpl?: HttpFetchFn; perPage?: number; fallbackCode?: string },
+): Promise<{ entries: PluginCommitEntry[]; source: 'github' | 'header' | 'none'; error?: string }> {
+    const resolved = resolvePluginSource(sourceInput)
+    if (!resolved) {
+        return { entries: [], source: 'none', error: '연결된 업데이트 주소가 올바르지 않아요.' }
+    }
+    const prevSha = getPluginUpdateMeta(pluginName).lastCommitSha ?? ''
+    if (resolved.kind !== 'github') {
+        const fallback = options?.fallbackCode ? extractScriptCommentChangelog(options.fallbackCode) : []
+        return { entries: fallback, source: fallback.length ? 'header' : 'none' }
+    }
+
+    const doFetch = options?.fetchImpl ?? defaultHttpFetch()
+    const token = (options?.token ?? getSavedGitHubToken()).trim()
+    const perPage = Math.max(1, Math.min(20, options?.perPage ?? 8))
+    const url = `https://api.github.com/repos/${encodeURIComponent(resolved.owner)}/${encodeURIComponent(resolved.repo)}/commits?path=${encodeURIComponent(resolved.path)}&sha=${encodeURIComponent(resolved.ref)}&per_page=${perPage}`
+    const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Cache-Control': 'no-cache',
+    }
+    if (token) headers.Authorization = `Bearer ${token}`
+
+    try {
+        const res = await doFetch(url, { method: 'GET', headers, cache: 'no-store' })
+        if (!res.ok) {
+            const fallback = options?.fallbackCode ? extractScriptCommentChangelog(options.fallbackCode) : []
+            if (res.status === 404) {
+                return {
+                    entries: fallback,
+                    source: fallback.length ? 'header' : 'none',
+                    error: token ? '커밋 기록을 찾지 못했어요 (404).' : '비공개 저장소라면 아래 GitHub 토큰을 입력해 주세요 (404).',
+                }
+            }
+            return { entries: fallback, source: fallback.length ? 'header' : 'none', error: `커밋 조회 실패 (HTTP ${res.status})` }
+        }
+        const rawList = await res.json()
+        if (!Array.isArray(rawList)) return { entries: [], source: 'none' }
+
+        let seenInstalled = false
+        const entries: PluginCommitEntry[] = rawList.map((item: any) => {
+            const sha = String(item?.sha ?? '')
+            if (prevSha && sha && sha === prevSha) {
+                seenInstalled = true
+            }
+            const fullMsg = String(item?.commit?.message ?? '').trim()
+            const [firstLine, ...restLines] = fullMsg.split('\n')
+            const body = restLines.join('\n').trim()
+            const dateIso = String(item?.commit?.author?.date ?? item?.commit?.committer?.date ?? '')
+            return {
+                sha,
+                shortSha: sha.slice(0, 7),
+                dateIso,
+                title: firstLine.trim() || '(커밋 메시지 없음)',
+                body,
+                isUnread: Boolean(prevSha) && !seenInstalled,
+            }
+        })
+        return { entries, source: 'github' }
+    } catch (err: any) {
+        const fallback = options?.fallbackCode ? extractScriptCommentChangelog(options.fallbackCode) : []
+        return { entries: fallback, source: fallback.length ? 'header' : 'none', error: err?.message ?? String(err) }
+    }
+}
+
 // ------------------------------------------------------------------ Single-Item Safe Apply (Preserves realArg & enabled!)
 
 export interface PluginUpdateOutcome {
@@ -473,6 +619,7 @@ export interface PluginUpdateOutcome {
     previousDisplayName: string
     newDisplayName: string
     changed: boolean
+    appliedCommits: PluginCommitEntry[]
 }
 
 export async function updateExistingPluginFromSource(
@@ -541,6 +688,29 @@ export async function updateExistingPluginFromSource(
     map[updated.name] = resolved.canonicalUrl
     writeUrlMap(map)
 
+    // Fetch latest commit history (best-effort, non-blocking on failure) so the user immediately sees what changed
+    let appliedCommits: PluginCommitEntry[] = []
+    try {
+        const logRes = await fetchPluginChangelog(updated.name, resolved.canonicalUrl, {
+            token: options?.token,
+            fetchImpl: options?.fetchImpl,
+            perPage: 5,
+            fallbackCode: finalScript,
+        })
+        if (logRes.entries.length > 0) {
+            const unread = logRes.entries.filter((c) => c.isUnread)
+            appliedCommits = unread.length > 0 ? unread : logRes.entries.slice(0, changed ? 2 : 1)
+            const topSha = logRes.entries[0]?.sha
+            savePluginUpdateMeta(updated.name, {
+                lastCommitSha: topSha || undefined,
+                lastUpdatedAt: Date.now(),
+                lastDisplayName: updated.displayName || updated.name,
+            })
+        }
+    } catch {
+        // Ignore changelog fetch errors; plugin update already succeeded
+    }
+
     if (!options?.skipReload) {
         await loadPlugins()
     }
@@ -550,6 +720,7 @@ export async function updateExistingPluginFromSource(
         previousDisplayName,
         newDisplayName: updated.displayName || updated.name,
         changed,
+        appliedCommits,
     }
 }
 

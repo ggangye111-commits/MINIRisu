@@ -102,9 +102,9 @@
         onClose?: () => void
     } = $props()
 
-    let activeMode: 'bot' | 'module' = $state(mode)
-    let pickedCharIdx = $state(charIndex ?? $selectedCharID ?? 0)
-    let pickedModuleId = $state(moduleId ?? DBState.db.modules?.[0]?.id ?? '')
+    let activeMode: 'bot' | 'module' = $state(untrack(() => mode))
+    let pickedCharIdx = $state(untrack(() => charIndex ?? $selectedCharID ?? 0))
+    let pickedModuleId = $state(untrack(() => moduleId ?? DBState.db.modules?.[0]?.id ?? ''))
 
     $effect(() => {
         if (!fullscreen) {
@@ -143,15 +143,84 @@
     // UI State
     let assetSection = $state<'bot' | 'am'>('bot')
     let viewMode: 'grid' | 'list' = $state('grid')
+    let searchOpen = $state(false)
+    let folderMenuOpen = $state(false)
     let searchQuery = $state('')
     let activeFolder: string = $state('__all__')
     let selectMode = $state(false)
     let selectedIndices = $state<Set<number>>(new Set())
     let visibleLimit = $state(60)
     let clipboardCount = $state(getClipboardAssetCount())
+    let justImportedCount = $state(0)
     let busyText = $state('')
     let toastText = $state('')
     let toastTimer: ReturnType<typeof setTimeout> | null = null
+
+    const FOLDER_ACCENTS = ['#f4a8b8', '#93c5fd', '#6ee7b7', '#fcd34d', '#c4b5fd', '#7dd3fc']
+    function folderColor(name: string): string {
+        if (!name) return '#8d96a8'
+        const idx = folderState.folders.indexOf(name)
+        return FOLDER_ACCENTS[(idx >= 0 ? idx : name.length) % FOLDER_ACCENTS.length]
+    }
+
+    let currentScopeTitle = $derived.by(() => {
+        if (assetSection === 'am' && activeMode === 'bot') {
+            return `에셋메이드 삽화 ${partitioned.am.length}`
+        }
+        if (activeFolder === '__all__') return `전체 에셋 ${partitioned.bot.length}`
+        if (activeFolder === '__unfiled__') {
+            const c = partitioned.bot.filter(({ entry }) => !folderOfAsset(folderState, entry)).length
+            return `미분류 ${c}`
+        }
+        const c = partitioned.bot.filter(({ entry }) => folderOfAsset(folderState, entry) === activeFolder).length
+        return `${activeFolder} ${c}`
+    })
+
+    function countRecentByMinutes(minutes: number): number {
+        const cutoff = Date.now() - minutes * 60 * 1000
+        const names = new Set(recentImportLog.filter((r) => r.at >= cutoff).map((r) => r.name))
+        if (names.size === 0) return 0
+        let count = 0
+        for (const a of rawAssets) {
+            if (a && names.has(a[0])) count++
+        }
+        return count
+    }
+
+    // Long-press to enter select mode (350ms, cancelled immediately if finger scrolls > 8px)
+    let lpTimer: ReturnType<typeof setTimeout> | null = null
+    let lpStart = { x: 0, y: 0 }
+    let lpTriggered = false
+
+    function onAssetPointerDown(e: PointerEvent, idx: number) {
+        if (selectMode || e.button > 0) return
+        lpTriggered = false
+        lpStart = { x: e.clientX, y: e.clientY }
+        if (lpTimer) clearTimeout(lpTimer)
+        lpTimer = setTimeout(() => {
+            lpTriggered = true
+            navigator.vibrate?.(15)
+            selectMode = true
+            const next = new Set(selectedIndices)
+            next.add(idx)
+            selectedIndices = next
+        }, 350)
+    }
+
+    function onAssetPointerMove(e: PointerEvent) {
+        if (!lpTimer) return
+        if (Math.abs(e.clientX - lpStart.x) > 8 || Math.abs(e.clientY - lpStart.y) > 8) {
+            clearTimeout(lpTimer)
+            lpTimer = null
+        }
+    }
+
+    function onAssetPointerUp() {
+        if (lpTimer) {
+            clearTimeout(lpTimer)
+            lpTimer = null
+        }
+    }
 
     // Undo stack (5 steps per target)
     interface UndoSnapshot {
@@ -360,80 +429,119 @@
         return filteredItems.map((it) => it.index)
     }
 
-    // ------------------------------------------------------------------ Media Preview & Inline Single Rename (A6)
+    // ------------------------------------------------------------------ Single-Tap Detail & Inline Edit Sheet (A6)
 
-    let mediaPreviewItem = $state<{ name: string; url: string; kind: 'video' | 'audio' } | null>(null)
+    let detailTarget = $state<{
+        index: number
+        oldName: string
+        newName: string
+        ext: string
+        url: string
+        isProtected: boolean
+        refCount: number
+        refLocations: string[]
+        updateRefs: boolean
+    } | null>(null)
 
     async function handleAssetTap(item: { index: number; entry: AssetEntry }) {
+        if (lpTriggered) {
+            lpTriggered = false
+            return
+        }
         if (selectMode) {
             toggleSelectIndex(item.index)
             return
         }
-        const ext = inferAssetExtension(item.entry)
-        const path = item.entry[1]
-        if (!path) return
-        const src = previewUrls[path] || (await getFileSrc(path))
-        if (!src) return
-        if (isImageExtension(ext)) {
-            openImageQuickZoom(src)
-        } else if (isVideoExtension(ext)) {
-            mediaPreviewItem = { name: item.entry[0], url: src, kind: 'video' }
-        } else if (isAudioExtension(ext)) {
-            mediaPreviewItem = { name: item.entry[0], url: src, kind: 'audio' }
-        }
+        await openDetailSheet(item)
     }
 
-    let singleRenameTarget = $state<{ index: number; oldName: string; newName: string; refCount: number; refLocations: string[]; updateRefs: boolean } | null>(null)
-
-    function openSingleRename(item: { index: number; entry: AssetEntry }) {
-        if (isAssetMaidProtectedAsset(item.entry[0])) {
-            showToast('에셋메이드 삽화는 채팅 그림이 깨지므로 이름을 바꿀 수 없어요')
-            return
-        }
-        const refs = targetOwner ? scanAssetReferences(targetOwner, item.entry[0]) : { count: 0, locations: [] }
-        singleRenameTarget = {
+    async function openDetailSheet(item: { index: number; entry: AssetEntry }) {
+        const ext = inferAssetExtension(item.entry)
+        const path = item.entry[1]
+        const url = path ? (previewUrls[path] || (await getFileSrc(path)) || '') : ''
+        const isProtected = isAssetMaidProtectedAsset(item.entry[0])
+        const refs = !isProtected && targetOwner ? scanAssetReferences(targetOwner, item.entry[0]) : { count: 0, locations: [] }
+        detailTarget = {
             index: item.index,
             oldName: item.entry[0],
             newName: item.entry[0],
+            ext,
+            url,
+            isProtected,
             refCount: refs.count,
             refLocations: refs.locations,
             updateRefs: refs.count > 0,
         }
     }
 
-    let singleRenameCollision = $derived.by(() => {
-        if (!singleRenameTarget) return ''
-        const clean = singleRenameTarget.newName.trim()
-        if (!clean || clean === singleRenameTarget.oldName) return ''
+    function stepDetailAsset(delta: number) {
+        if (!detailTarget) return
+        const pos = filteredItems.findIndex((it) => it.index === detailTarget!.index)
+        if (pos < 0) return
+        const nextItem = filteredItems[pos + delta]
+        if (nextItem) void openDetailSheet(nextItem)
+    }
+
+    let detailRenameCollision = $derived.by(() => {
+        if (!detailTarget || detailTarget.isProtected) return ''
+        const clean = detailTarget.newName.trim()
+        if (!clean || clean === detailTarget.oldName) return ''
         const rep = detectRenameCollisions(rawAssets, [
-            { index: singleRenameTarget.index, oldName: singleRenameTarget.oldName, newName: clean },
+            { index: detailTarget.index, oldName: detailTarget.oldName, newName: clean },
         ])
-        return rep.collisions.get(singleRenameTarget.index) ?? ''
+        return rep.collisions.get(detailTarget.index) ?? ''
     })
 
-    function applySingleRename() {
-        if (!singleRenameTarget) return
-        const clean = singleRenameTarget.newName.trim()
-        if (!clean || clean === singleRenameTarget.oldName) {
-            singleRenameTarget = null
+    function applyDetailRename() {
+        if (!detailTarget || detailTarget.isProtected) {
+            detailTarget = null
             return
         }
-        if (singleRenameCollision) {
-            showToast(singleRenameCollision)
+        const clean = detailTarget.newName.trim()
+        if (!clean || clean === detailTarget.oldName) {
+            detailTarget = null
             return
         }
-        pushUndoSnapshot(`이름 변경: ${singleRenameTarget.oldName}`)
+        if (detailRenameCollision) {
+            showToast(detailRenameCollision)
+            return
+        }
+        pushUndoSnapshot(`이름 변경: ${detailTarget.oldName}`)
         const nextAssets = rawAssets.map((a): AssetEntry => [a[0], a[1], a[2]])
-        const plan = [{ index: singleRenameTarget.index, oldName: singleRenameTarget.oldName, newName: clean }]
+        const plan = [{ index: detailTarget.index, oldName: detailTarget.oldName, newName: clean }]
         applyBatchRenamePlan(nextAssets, plan)
         const nextFolders = syncFolderMapOnRename(folderState, plan)
         let refUpdated = 0
-        if (singleRenameTarget.updateRefs && targetOwner) {
-            refUpdated = replaceAssetReferences(targetOwner, singleRenameTarget.oldName, clean)
+        if (detailTarget.updateRefs && targetOwner) {
+            refUpdated = replaceAssetReferences(targetOwner, detailTarget.oldName, clean)
         }
         commitAssets(nextAssets, nextFolders)
-        singleRenameTarget = null
+        detailTarget = null
         showToast(refUpdated > 0 ? `이름을 바꾸고 참조 ${refUpdated}곳도 함께 고쳤어요` : '이름을 바꿨어요')
+    }
+
+    function moveSingleAssetToFolder(idx: number, folderName: string | null) {
+        pushUndoSnapshot(folderName ? `폴더 이동: ${folderName}` : '폴더 해제')
+        persistFoldersOnly(assignAssetsToFolder(folderState, rawAssets, [idx], folderName))
+        showToast(folderName ? `"${folderName}" 폴더로 옮겼어요` : '미분류로 옮겼어요')
+    }
+
+    async function handleDeleteSingleAsset(idx: number) {
+        const entry = rawAssets[idx]
+        if (!entry) return
+        if (isAssetMaidProtectedAsset(entry[0])) {
+            const amOk = await alertConfirm(
+                '이 에셋은 에셋메이드(Asset Maid) 그림이에요.\n채팅에서 쓰고 있으면 그림이 깨질 수 있어요. 그래도 삭제할까요?'
+            )
+            if (!amOk) return
+        } else {
+            const ok = await alertConfirm(`"${entry[0]}" 에셋을 삭제할까요? (되돌리기 가능)`)
+            if (!ok) return
+        }
+        pushUndoSnapshot(`에셋 삭제: ${entry[0]}`)
+        commitAssets(removeAssetIndices(rawAssets, [idx]))
+        detailTarget = null
+        showToast('에셋을 삭제했어요')
     }
 
     // ------------------------------------------------------------------ Add / Delete Assets (A5)
@@ -463,6 +571,7 @@
                 }
             }
             recentImportLog = [...recentImportLog, ...newRecent].slice(-500)
+            justImportedCount = files.length
             commitAssets(nextAssets, nextFolders)
             showToast(`에셋 ${files.length}개를 추가했어요`)
         } catch (err) {
@@ -1020,123 +1129,170 @@
 <div class="ag-root" class:ag-fullscreen={fullscreen}>
     {#if fullscreen}
         <header class="ag-header">
-            <div class="ag-header-title">
-                <SparklesIcon size={18} />
-                <span>에셋의 신</span>
-                <span class="ag-count">{rawAssets.length}</span>
+            <div class="ag-header-left">
+                <span class="ag-header-title">에셋의 신</span>
+                <div class="ag-scope-switch">
+                    <button type="button" class:active={activeMode === 'bot'} onclick={() => { activeMode = 'bot' }}>봇</button>
+                    <button type="button" class:active={activeMode === 'module'} onclick={() => { activeMode = 'module' }}>모듈</button>
+                </div>
+                {#if activeMode === 'bot'}
+                    <select class="ag-target-select" bind:value={pickedCharIdx}>
+                        {#each DBState.db.characters as c, idx ((c.chaId || 'c') + ':' + idx)}
+                            {#if c.type === 'character'}
+                                <option value={idx}>{c.name} ({c.additionalAssets?.length ?? 0})</option>
+                            {/if}
+                        {/each}
+                    </select>
+                {:else}
+                    <select class="ag-target-select" bind:value={pickedModuleId}>
+                        {#each DBState.db.modules as m, mIdx ((m.id || 'm') + ':' + mIdx)}
+                            <option value={m.id}>{m.name} ({m.assets?.length ?? 0})</option>
+                        {/each}
+                    </select>
+                {/if}
             </div>
-            <div class="ag-header-actions">
+            <div class="ag-header-right">
                 {#if undoCount > 0}
-                    <button type="button" class="ag-chip" title={`되돌리기: ${undoTopLabel}`} onclick={performUndo}>
-                        <Undo2Icon size={14} /> 되돌리기({undoCount})
+                    <button type="button" class="ag-ghost-btn" title={`되돌리기: ${undoTopLabel}`} onclick={performUndo}>
+                        되돌리기({undoCount})
                     </button>
                 {/if}
-                <button type="button" class="ag-icon-btn" aria-label="닫기" onclick={handleClose}>
-                    <XIcon size={20} />
-                </button>
+                <button type="button" class="ag-ghost-btn" aria-label="닫기" onclick={handleClose}>✕</button>
             </div>
         </header>
-
-        <div class="ag-target-bar">
-            <div class="ag-seg">
-                <button type="button" class:active={activeMode === 'bot'} onclick={() => { activeMode = 'bot' }}>캐릭터</button>
-                <button type="button" class:active={activeMode === 'module'} onclick={() => { activeMode = 'module' }}>모듈</button>
-            </div>
-            {#if activeMode === 'bot'}
-                <select class="ag-select" bind:value={pickedCharIdx}>
-                    {#each DBState.db.characters as c, idx ((c.chaId || 'c') + ':' + idx)}
-                        {#if c.type === 'character'}
-                            <option value={idx}>{c.name} ({c.additionalAssets?.length ?? 0})</option>
-                        {/if}
-                    {/each}
-                </select>
-            {:else}
-                <select class="ag-select" bind:value={pickedModuleId}>
-                    {#each DBState.db.modules as m, mIdx ((m.id || 'm') + ':' + mIdx)}
-                        <option value={m.id}>{m.name} ({m.assets?.length ?? 0})</option>
-                    {/each}
-                </select>
-            {/if}
-        </div>
     {/if}
 
-    {#if activeMode === 'bot' && partitioned.am.length > 0}
-        <div class="ag-section-tabs">
-            <button type="button" class:active={assetSection === 'bot'} onclick={() => { assetSection = 'bot'; clearSelection() }}>
-                봇 에셋 <span class="ag-badge">{partitioned.bot.length}</span>
-            </button>
-            <button type="button" class:active={assetSection === 'am'} onclick={() => { assetSection = 'am'; clearSelection() }}>
-                에셋메이드 삽화 <span class="ag-badge">{partitioned.am.length}</span>
-            </button>
-        </div>
-    {/if}
+    <!-- SINGLE ULTRA-CLEAN TOP BAR (Zero stacked chip walls!) -->
+    <div class="ag-topbar">
+        <button
+            type="button"
+            class="ag-scope-trigger"
+            onclick={() => { folderMenuOpen = !folderMenuOpen }}
+        >
+            <span class="truncate">{currentScopeTitle}</span>
+            <span class="ag-caret">{folderMenuOpen ? '▴' : '▾'}</span>
+        </button>
 
-    <div class="ag-toolbar">
-        <div class="ag-search">
-            <SearchIcon size={15} />
-            <input type="text" placeholder="에셋 이름 검색" bind:value={searchQuery} />
-            {#if searchQuery}
-                <button type="button" class="ag-clear" onclick={() => { searchQuery = '' }}><XIcon size={14} /></button>
-            {/if}
-        </div>
-        <button type="button" class="ag-btn ag-btn-primary" onclick={handleAddAssets}>
-            <PlusIcon size={15} /><span>추가</span>
-        </button>
-        <button type="button" class="ag-icon-btn" class:active={selectMode} title="선택 모드" onclick={() => {
-            selectMode = !selectMode
-            if (!selectMode) selectedIndices = new Set()
-        }}>
-            <CheckSquareIcon size={17} />
-        </button>
-        <button type="button" class="ag-icon-btn" title="보기 전환" onclick={() => { viewMode = viewMode === 'grid' ? 'list' : 'grid' }}>
-            {#if viewMode === 'grid'}<ListIcon size={17} />{:else}<Grid2x2Icon size={17} />{/if}
-        </button>
-    </div>
-
-    <div class="ag-actions-row">
-        {#if !fullscreen && undoCount > 0}
-            <button type="button" class="ag-chip" title={`되돌리기: ${undoTopLabel}`} onclick={performUndo}>
-                <Undo2Icon size={14} /> 되돌리기
-            </button>
-        {/if}
-        <button type="button" class="ag-chip" onclick={() => { showRenameSheet = true }}>
-            <Wand2Icon size={14} /> 이름 정리
-        </button>
-        <button type="button" class="ag-chip" onclick={() => { showFolderSheet = true }}>
-            <FolderPlusIcon size={14} /> 폴더
-        </button>
-        <button type="button" class="ag-chip" onclick={() => { showToolsSheet = true }}>
-            <WrenchIcon size={14} /> 도구
-        </button>
-        <button type="button" class="ag-chip" onclick={handleExportZip}>
-            <PackageIcon size={14} /> ZIP 저장
-        </button>
-        <button type="button" class="ag-chip" onclick={triggerZipImport}>
-            <PackageIcon size={14} /> ZIP 불러오기
-        </button>
-        <button type="button" class="ag-chip" onclick={openConvertSheet}>
-            <RepeatIcon size={14} /> {activeMode === 'bot' ? '모듈로' : '캐릭터로'}
-        </button>
-        {#if clipboardCount > 0}
-            <button type="button" class="ag-chip ag-chip-accent" onclick={handlePasteClipboard}>
-                <ClipboardPasteIcon size={14} /> 붙여넣기({clipboardCount})
-            </button>
-        {/if}
-    </div>
-
-    {#if assetSection === 'bot' && (folderState.folders.length > 0 || activeFolder !== '__all__')}
-        <div class="ag-folder-bar">
-            <button type="button" class="ag-folder-pill" class:active={activeFolder === '__all__'} onclick={() => { activeFolder = '__all__' }}>
-                전체 ({partitioned.bot.length})
-            </button>
-            <button type="button" class="ag-folder-pill" class:active={activeFolder === '__unfiled__'} onclick={() => { activeFolder = '__unfiled__' }}>
-                미분류
-            </button>
-            {#each folderState.folders as f, fIdx (f + ':' + fIdx)}
-                <button type="button" class="ag-folder-pill" class:active={activeFolder === f} onclick={() => { activeFolder = f }}>
-                    <FolderIcon size={12} /> {f}
+        <div class="ag-top-actions">
+            {#if !fullscreen && undoCount > 0}
+                <button type="button" class="ag-ghost-btn" title={`되돌리기: ${undoTopLabel}`} onclick={performUndo}>
+                    되돌리기
                 </button>
-            {/each}
+            {/if}
+            <button type="button" class="ag-ghost-btn" class:active={searchOpen} onclick={() => { searchOpen = !searchOpen; if (!searchOpen) searchQuery = '' }}>
+                검색
+            </button>
+            <button type="button" class="ag-accent-btn" onclick={handleAddAssets}>
+                + 추가
+            </button>
+            <button
+                type="button"
+                class="ag-ghost-btn"
+                class:active={selectMode}
+                onclick={() => {
+                    selectMode = !selectMode
+                    if (!selectMode) selectedIndices = new Set()
+                }}
+            >
+                {selectMode ? '완료' : '선택'}
+            </button>
+            <button type="button" class="ag-ghost-btn" onclick={() => { showToolsSheet = true }}>
+                도구
+            </button>
+        </div>
+    </div>
+
+    <!-- Expandable Underline Search Row -->
+    {#if searchOpen}
+        <div class="ag-search-row">
+            <input type="text" placeholder="에셋 이름 검색..." bind:value={searchQuery} />
+            {#if searchQuery}
+                <button type="button" class="ag-ghost-btn" onclick={() => { searchQuery = '' }}>지우기</button>
+            {/if}
+        </div>
+    {/if}
+
+    <!-- Contextual Post-Import Strip (Only right after adding files) -->
+    {#if justImportedCount > 0 && !selectMode}
+        <div class="ag-import-strip">
+            <span>방금 <b>{justImportedCount}개</b> 추가됨</span>
+            <div class="ag-import-actions">
+                <button type="button" class="ag-link-accent" onclick={() => {
+                    recentCountInput = justImportedCount
+                    selectRecentByCount()
+                    justImportedCount = 0
+                    showRenameSheet = true
+                }}>바로 이름 정리</button>
+                <button type="button" class="ag-ghost-btn" onclick={() => {
+                    recentCountInput = justImportedCount
+                    selectRecentByCount()
+                    justImportedCount = 0
+                    showFolderSheet = true
+                }}>폴더 이동</button>
+                <button type="button" class="ag-ghost-btn" onclick={() => { justImportedCount = 0 }}>✕</button>
+            </div>
+        </div>
+    {/if}
+
+    <!-- Unified Transparent Folder & View Dropdown -->
+    {#if folderMenuOpen}
+        <div class="ag-dropdown">
+            <div class="ag-dropdown-sec">
+                <button
+                    type="button"
+                    class="ag-dd-row"
+                    class:active={assetSection === 'bot' && activeFolder === '__all__'}
+                    onclick={() => { assetSection = 'bot'; activeFolder = '__all__'; folderMenuOpen = false; clearSelection() }}
+                >
+                    <span>전체 봇 에셋 ({partitioned.bot.length})</span>
+                    {#if assetSection === 'bot' && activeFolder === '__all__'}<span>✓</span>{/if}
+                </button>
+                <button
+                    type="button"
+                    class="ag-dd-row"
+                    class:active={assetSection === 'bot' && activeFolder === '__unfiled__'}
+                    onclick={() => { assetSection = 'bot'; activeFolder = '__unfiled__'; folderMenuOpen = false; clearSelection() }}
+                >
+                    <span>미분류 ({partitioned.bot.filter(({ entry }) => !folderOfAsset(folderState, entry)).length})</span>
+                    {#if assetSection === 'bot' && activeFolder === '__unfiled__'}<span>✓</span>{/if}
+                </button>
+                {#each folderState.folders as f, fIdx (f + ':' + fIdx)}
+                    {@const fCount = partitioned.bot.filter(({ entry }) => folderOfAsset(folderState, entry) === f).length}
+                    <button
+                        type="button"
+                        class="ag-dd-row"
+                        class:active={assetSection === 'bot' && activeFolder === f}
+                        onclick={() => { assetSection = 'bot'; activeFolder = f; folderMenuOpen = false; clearSelection() }}
+                    >
+                        <span class="flex items-center gap-2">
+                            <span class="ag-dot" style="background: {folderColor(f)};"></span>
+                            <span>{f} ({fCount})</span>
+                        </span>
+                        {#if assetSection === 'bot' && activeFolder === f}<span>✓</span>{/if}
+                    </button>
+                {/each}
+            </div>
+            {#if activeMode === 'bot' && partitioned.am.length > 0}
+                <div class="ag-dropdown-sec">
+                    <button
+                        type="button"
+                        class="ag-dd-row"
+                        class:active={assetSection === 'am'}
+                        onclick={() => { assetSection = 'am'; folderMenuOpen = false; clearSelection() }}
+                    >
+                        <span class="text-[#e9d5ff]">에셋메이드 삽화 분리함 ({partitioned.am.length})</span>
+                        {#if assetSection === 'am'}<span>✓</span>{/if}
+                    </button>
+                </div>
+            {/if}
+            <div class="ag-dropdown-foot">
+                <button type="button" class="ag-link-accent" onclick={() => { folderMenuOpen = false; showFolderSheet = true }}>
+                    + 폴더 추가 · 관리
+                </button>
+                <button type="button" class="ag-ghost-btn" onclick={() => { viewMode = viewMode === 'grid' ? 'list' : 'grid'; folderMenuOpen = false }}>
+                    {viewMode === 'grid' ? '목록형으로 보기' : '격자형으로 보기'}
+                </button>
+            </div>
         </div>
     {/if}
 
@@ -1147,48 +1303,53 @@
         <div class="ag-toast">{toastText}</div>
     {/if}
 
-    <div class="ag-content">
+    <!-- FRAMELESS GALLERY / SLIM LIST -->
+    <div class="ag-content" class:has-dock={selectMode}>
         {#if displayedItems.length === 0}
             <div class="ag-empty">
-                <ImageOffIcon size={28} />
+                <ImageOffIcon size={26} />
                 <span>{searchQuery ? '검색 결과가 없어요' : '등록된 에셋이 없어요'}</span>
             </div>
         {:else if viewMode === 'grid'}
-            <div class="ag-grid">
+            <div class="ag-photo-grid">
                 {#each displayedItems as item (item.index + ':' + item.entry[1])}
                     {@const ext = inferAssetExtension(item.entry)}
                     {@const isImg = isImageExtension(ext)}
                     {@const isSel = selectedIndices.has(item.index)}
                     {@const folder = folderOfAsset(folderState, item.entry)}
-                    <div class="ag-card" class:selected={isSel} use:lazyPreview={item.entry[1]}>
-                        <button type="button" class="ag-card-hit" onclick={() => handleAssetTap(item)}>
-                            <div class="ag-thumb">
-                                {#if isImg && previewUrls[item.entry[1]]}
-                                    <img src={previewUrls[item.entry[1]]} alt={item.entry[0]} loading="lazy" decoding="async" />
-                                {:else if isVideoExtension(ext)}
-                                    <span class="ag-media-tag">VIDEO</span>
-                                {:else if isAudioExtension(ext)}
-                                    <span class="ag-media-tag">AUDIO</span>
-                                {:else}
-                                    <ImageIcon size={22} class="opacity-40" />
-                                {/if}
-                                {#if selectMode}
-                                    <span class="ag-check" class:checked={isSel}>{isSel ? '✓' : ''}</span>
-                                {/if}
-                                {#if folder}
-                                    <span class="ag-folder-tag">{folder}</span>
-                                {/if}
-                            </div>
-                        </button>
-                        <div class="ag-card-foot">
-                            <span class="ag-card-name" title={item.entry[0]}>{item.entry[0]}</span>
-                            {#if !selectMode && !isAssetMaidProtectedAsset(item.entry[0])}
-                                <button type="button" class="ag-mini-edit" aria-label="이름 바꾸기" onclick={() => openSingleRename(item)}>
-                                    <PencilIcon size={12} />
-                                </button>
-                            {/if}
+                    <button
+                        type="button"
+                        class="ag-photo-cell"
+                        class:selected={isSel}
+                        use:lazyPreview={item.entry[1]}
+                        onpointerdown={(e) => onAssetPointerDown(e, item.index)}
+                        onpointermove={onAssetPointerMove}
+                        onpointerup={onAssetPointerUp}
+                        onpointercancel={onAssetPointerUp}
+                        onclick={() => handleAssetTap(item)}
+                    >
+                        {#if isImg && previewUrls[item.entry[1]]}
+                            <img src={previewUrls[item.entry[1]]} alt={item.entry[0]} loading="lazy" decoding="async" />
+                        {:else if isVideoExtension(ext)}
+                            <span class="ag-media-tag">VIDEO</span>
+                        {:else if isAudioExtension(ext)}
+                            <span class="ag-media-tag">AUDIO</span>
+                        {:else}
+                            <ImageIcon size={20} class="opacity-35" />
+                        {/if}
+
+                        {#if folder}
+                            <span class="ag-folder-chip" style="color: {folderColor(folder)};">{folder}</span>
+                        {/if}
+
+                        {#if selectMode}
+                            <span class="ag-check" class:checked={isSel}>{isSel ? '✓' : ''}</span>
+                        {/if}
+
+                        <div class="ag-photo-scrim">
+                            <span class="ag-photo-name">{item.entry[0]}</span>
                         </div>
-                    </div>
+                    </button>
                 {/each}
             </div>
         {:else}
@@ -1198,29 +1359,37 @@
                     {@const isImg = isImageExtension(ext)}
                     {@const isSel = selectedIndices.has(item.index)}
                     {@const folder = folderOfAsset(folderState, item.entry)}
-                    <div class="ag-row" class:selected={isSel} use:lazyPreview={item.entry[1]}>
-                        <button type="button" class="ag-row-main" onclick={() => handleAssetTap(item)}>
-                            {#if selectMode}
-                                <span class="ag-check-inline" class:checked={isSel}>{isSel ? '✓' : ''}</span>
-                            {/if}
-                            <div class="ag-row-thumb">
-                                {#if isImg && previewUrls[item.entry[1]]}
-                                    <img src={previewUrls[item.entry[1]]} alt={item.entry[0]} loading="lazy" decoding="async" />
-                                {:else}
-                                    <span class="ag-media-tag">{ext.toUpperCase()}</span>
-                                {/if}
-                            </div>
-                            <div class="ag-row-info">
-                                <span class="ag-row-name">{item.entry[0]}</span>
-                                <span class="ag-row-sub">{ext.toUpperCase()}{folder ? ` · ${folder}` : ''}</span>
-                            </div>
-                        </button>
-                        {#if !selectMode && !isAssetMaidProtectedAsset(item.entry[0])}
-                            <button type="button" class="ag-icon-btn" aria-label="이름 바꾸기" onclick={() => openSingleRename(item)}>
-                                <PencilIcon size={15} />
-                            </button>
+                    <button
+                        type="button"
+                        class="ag-row"
+                        class:selected={isSel}
+                        use:lazyPreview={item.entry[1]}
+                        onpointerdown={(e) => onAssetPointerDown(e, item.index)}
+                        onpointermove={onAssetPointerMove}
+                        onpointerup={onAssetPointerUp}
+                        onpointercancel={onAssetPointerUp}
+                        onclick={() => handleAssetTap(item)}
+                    >
+                        {#if selectMode}
+                            <span class="ag-check-inline" class:checked={isSel}>{isSel ? '✓' : ''}</span>
                         {/if}
-                    </div>
+                        <div class="ag-row-thumb">
+                            {#if isImg && previewUrls[item.entry[1]]}
+                                <img src={previewUrls[item.entry[1]]} alt={item.entry[0]} loading="lazy" decoding="async" />
+                            {:else}
+                                <span class="ag-media-tag">{ext.toUpperCase()}</span>
+                            {/if}
+                        </div>
+                        <div class="ag-row-info">
+                            <span class="ag-row-name">{item.entry[0]}</span>
+                            <span class="ag-row-sub">
+                                {ext.toUpperCase()}
+                                {#if folder}
+                                    · <span style="color: {folderColor(folder)};">{folder}</span>
+                                {/if}
+                            </span>
+                        </div>
+                    </button>
                 {/each}
             </div>
         {/if}
@@ -1232,72 +1401,131 @@
         {/if}
     </div>
 
+    <!-- CONTEXTUAL BOTTOM THUMB DOCK (Select Mode Only + Live Recent Counts!) -->
     {#if selectMode}
-        <div class="ag-selection-bar">
-            <span class="ag-sel-count">{selectedIndices.size}개 선택</span>
-            <div class="ag-sel-btns">
-                <button type="button" class="ag-sel-btn" onclick={selectAllFiltered}>전체</button>
-                <button type="button" class="ag-sel-btn" onclick={() => { showFolderSheet = true }} disabled={selectedIndices.size === 0}>
-                    <FolderIcon size={14} /> 폴더
-                </button>
-                <button type="button" class="ag-sel-btn" onclick={handleCopySelected} disabled={selectedIndices.size === 0}>
-                    <ClipboardCopyIcon size={14} /> 복사
-                </button>
-                <button type="button" class="ag-sel-btn ag-sel-danger" onclick={handleDeleteSelected} disabled={selectedIndices.size === 0}>
-                    <Trash2Icon size={14} /> 삭제
-                </button>
+        {@const c10 = countRecentByMinutes(10)}
+        <div class="ag-thumb-dock" class:ag-dock-fixed={fullscreen}>
+            <div class="ag-dock-quick">
+                <div class="ag-dock-recent">
+                    <button type="button" class="ag-dock-link" onclick={() => selectRecentByMinutes(10)}>
+                        최근 10분({c10}개/{sectionItems.length}개)
+                    </button>
+                    <span class="opacity-35">·</span>
+                    <span class="ag-dock-n">
+                        뒤에서
+                        <input type="number" min="1" bind:value={recentCountInput} />
+                        <button type="button" class="ag-link-accent" onclick={selectRecentByCount}>개 선택</button>
+                    </span>
+                </div>
+                <button type="button" class="ag-dock-link" onclick={selectAllFiltered}>전체</button>
+            </div>
+            <div class="ag-dock-main">
+                <span class="ag-dock-count">{selectedIndices.size}개 선택됨</span>
+                <div class="ag-dock-btns">
+                    <button type="button" onclick={() => { showRenameSheet = true }} disabled={selectedIndices.size === 0}>이름 정리</button>
+                    <button type="button" onclick={() => { showFolderSheet = true }} disabled={selectedIndices.size === 0}>폴더</button>
+                    <button type="button" onclick={handleCopySelected} disabled={selectedIndices.size === 0}>복사</button>
+                    <button type="button" class="ag-danger" onclick={handleDeleteSelected} disabled={selectedIndices.size === 0}>삭제</button>
+                </div>
             </div>
         </div>
     {/if}
 
-    <!-- Video / Audio Preview Sheet -->
-    {#if mediaPreviewItem}
-        <BackLayer onback={() => { mediaPreviewItem = null }} />
+    <!-- SINGLE-TAP DETAIL & INLINE EDIT GLASS SHEET -->
+    {#if detailTarget}
+        {@const curEntry = rawAssets[detailTarget.index]}
+        {@const curFolder = curEntry ? folderOfAsset(folderState, curEntry) : ''}
+        <BackLayer onback={() => { detailTarget = null }} />
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="ag-sheet-backdrop" onclick={() => { mediaPreviewItem = null }}>
+        <div class="ag-sheet-backdrop" onclick={() => { detailTarget = null }}>
             <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="ag-sheet-head">
-                    <h3>{mediaPreviewItem.name}</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { mediaPreviewItem = null }}><XIcon size={18} /></button>
+                    <div class="flex items-center gap-3">
+                        <button type="button" class="ag-ghost-btn" onclick={() => stepDetailAsset(-1)}>‹ 이전</button>
+                        <button type="button" class="ag-ghost-btn" onclick={() => stepDetailAsset(1)}>다음 ›</button>
+                    </div>
+                    <button type="button" class="ag-ghost-btn" onclick={() => { detailTarget = null }}>✕</button>
                 </div>
-                {#if mediaPreviewItem.kind === 'video'}
+
+                {#if isVideoExtension(detailTarget.ext) && detailTarget.url}
                     <!-- svelte-ignore a11y_media_has_caption -->
-                    <video src={mediaPreviewItem.url} controls playsinline class="w-full max-h-[60vh] rounded bg-black"></video>
+                    <video src={detailTarget.url} controls playsinline class="w-full max-h-[45vh] bg-black"></video>
+                {:else if isAudioExtension(detailTarget.ext) && detailTarget.url}
+                    <audio src={detailTarget.url} controls class="w-full my-2"></audio>
                 {:else}
-                    <audio src={mediaPreviewItem.url} controls class="w-full my-4"></audio>
-                {/if}
-            </div>
-        </div>
-    {/if}
-
-    <!-- Single Asset Inline Rename Sheet (A6) -->
-    {#if singleRenameTarget}
-        <BackLayer onback={() => { singleRenameTarget = null }} />
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="ag-sheet-backdrop" onclick={() => { singleRenameTarget = null }}>
-            <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
-                <div class="ag-sheet-head">
-                    <h3>에셋 이름 바꾸기</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { singleRenameTarget = null }}><XIcon size={18} /></button>
-                </div>
-                <input class="ag-input" type="text" bind:value={singleRenameTarget.newName} />
-                {#if singleRenameCollision}
-                    <div class="ag-error-box">{singleRenameCollision}</div>
-                {/if}
-                {#if singleRenameTarget.refCount > 0}
-                    <div class="ag-warn-box">
-                        이 이름을 쓰는 곳 <b>{singleRenameTarget.refCount}군데</b> ({singleRenameTarget.refLocations.slice(0, 3).join(', ')})
-                        <label class="ag-check-row mt-2">
-                            <input type="checkbox" bind:checked={singleRenameTarget.updateRefs} />
-                            <span>로어·정규식·첫 메시지의 참조 이름도 같이 바꾸기</span>
-                        </label>
+                    <div class="ag-detail-top">
+                        <button
+                            type="button"
+                            class="ag-detail-thumb"
+                            onclick={() => { if (detailTarget?.url && isImageExtension(detailTarget.ext)) openImageQuickZoom(detailTarget.url) }}
+                            title="탭하여 크게 보기"
+                        >
+                            {#if detailTarget.url && isImageExtension(detailTarget.ext)}
+                                <img src={detailTarget.url} alt={detailTarget.oldName} />
+                            {:else}
+                                <span class="ag-media-tag">{detailTarget.ext.toUpperCase()}</span>
+                            {/if}
+                        </button>
+                        <div class="ag-detail-meta">
+                            <span class="ag-help">{detailTarget.ext.toUpperCase()}{detailTarget.refCount > 0 ? ` · 본문 참조 ${detailTarget.refCount}곳` : ''}</span>
+                            {#if detailTarget.isProtected}
+                                <div class="ag-detail-readonly">{detailTarget.oldName}</div>
+                                <span class="ag-help">에셋메이드 삽화는 이름 변경이 잠겨 있어요</span>
+                            {:else}
+                                <label class="ag-line-field">
+                                    <span>에셋 이름</span>
+                                    <input class="ag-line-input" type="text" bind:value={detailTarget.newName} />
+                                </label>
+                                {#if detailRenameCollision}
+                                    <div class="ag-error-box">{detailRenameCollision}</div>
+                                {/if}
+                                {#if detailTarget.refCount > 0}
+                                    <label class="ag-check-row">
+                                        <input type="checkbox" bind:checked={detailTarget.updateRefs} />
+                                        <span>로어·정규식·첫 메시지 참조({detailTarget.refCount}곳) 함께 변경</span>
+                                    </label>
+                                {/if}
+                            {/if}
+                        </div>
                     </div>
                 {/if}
-                <button type="button" class="ag-btn ag-btn-primary ag-btn-full" onclick={applySingleRename} disabled={Boolean(singleRenameCollision)}>
-                    이름 저장
-                </button>
+
+                {#if !detailTarget.isProtected && folderState.folders.length > 0}
+                    <div class="ag-detail-folders">
+                        <span class="ag-help shrink-0">폴더:</span>
+                        <button
+                            type="button"
+                            class="ag-folder-inline"
+                            class:active={!curFolder}
+                            onclick={() => moveSingleAssetToFolder(detailTarget!.index, null)}
+                        >미분류</button>
+                        {#each folderState.folders as f, fIdx (f + ':' + fIdx)}
+                            <button
+                                type="button"
+                                class="ag-folder-inline"
+                                class:active={curFolder === f}
+                                onclick={() => moveSingleAssetToFolder(detailTarget!.index, f)}
+                            >{f}</button>
+                        {/each}
+                    </div>
+                {/if}
+
+                <div class="ag-detail-foot">
+                    <button type="button" class="ag-danger font-semibold" onclick={() => handleDeleteSingleAsset(detailTarget!.index)}>
+                        이 에셋 삭제
+                    </button>
+                    <div class="flex items-center gap-4">
+                        {#if detailTarget.url && isImageExtension(detailTarget.ext)}
+                            <button type="button" class="ag-ghost-btn" onclick={() => openImageQuickZoom(detailTarget!.url)}>크게 보기</button>
+                        {/if}
+                        {#if !detailTarget.isProtected}
+                            <button type="button" class="ag-link-accent" onclick={applyDetailRename} disabled={Boolean(detailRenameCollision)}>
+                                저장 완료
+                            </button>
+                        {/if}
+                    </div>
+                </div>
             </div>
         </div>
     {/if}
@@ -1311,17 +1539,17 @@
             <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="ag-sheet-head">
                     <h3>ZIP 중복 에셋 처리 ({pendingZipImport.duplicateCount}개 겹침)</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { pendingZipImport = null }}><XIcon size={18} /></button>
+                    <button type="button" class="ag-ghost-btn" onclick={() => { pendingZipImport = null }}>✕</button>
                 </div>
                 <p class="ag-help">
                     총 {pendingZipImport.files.length}개 파일{pendingZipImport.hasManifest ? ' (manifest 이름·폴더 복원됨)' : ''} 중 {pendingZipImport.duplicateCount}개가 기존 이름과 같아요.
                 </p>
-                <div class="ag-folder-list">
+                <div class="ag-sheet-list">
                     <label class="ag-check-row"><input type="radio" bind:group={pendingZipImport.policy} value="skip" /><span>같은 이름은 건너뛰기 (안전)</span></label>
                     <label class="ag-check-row"><input type="radio" bind:group={pendingZipImport.policy} value="rename" /><span>뒤에 번호 붙여 모두 가져오기 (`_2`)</span></label>
                     <label class="ag-check-row"><input type="radio" bind:group={pendingZipImport.policy} value="overwrite" /><span>기존 에셋을 새 그림으로 덮어쓰기</span></label>
                 </div>
-                <button type="button" class="ag-btn ag-btn-primary ag-btn-full" onclick={() => {
+                <button type="button" class="ag-primary-full" onclick={() => {
                     if (!pendingZipImport) return
                     applyZipImportFiles(pendingZipImport.files, pendingZipImport.folders, pendingZipImport.failed, pendingZipImport.policy)
                 }}>
@@ -1331,7 +1559,7 @@
         </div>
     {/if}
 
-    <!-- Tools Sheet (r017 full toolkit) -->
+    <!-- Tools Sheet (Secondary actions cleanly tucked here!) -->
     {#if showToolsSheet}
         <BackLayer onback={() => { showToolsSheet = false }} />
         <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -1339,39 +1567,54 @@
         <div class="ag-sheet-backdrop" onclick={() => { showToolsSheet = false }}>
             <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="ag-sheet-head">
-                    <h3>에셋의 신 도구</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { showToolsSheet = false }}><XIcon size={18} /></button>
+                    <h3>에셋 정리 도구</h3>
+                    <button type="button" class="ag-ghost-btn" onclick={() => { showToolsSheet = false }}>✕</button>
                 </div>
-                <div class="ag-tool-grid">
-                    <button type="button" class="ag-tool-btn" onclick={() => runDuplicateScan(true)}>
-                        <CopyIcon size={15} /><span>중복 파일 정리 (해시 정밀 검사)</span>
-                    </button>
-                    <button type="button" class="ag-tool-btn" onclick={selectUnusedAssets}>
-                        <SearchIcon size={15} /><span>어디에서도 안 쓰는 에셋 찾기</span>
-                    </button>
-                    <button type="button" class="ag-tool-btn" onclick={runMetadataCleaner}>
-                        <SparklesIcon size={15} /><span>그림 메타데이터(프롬프트) 지우기</span>
-                    </button>
-                    <button type="button" class="ag-tool-btn" onclick={selectSlimmingCandidates}>
-                        <Wand2Icon size={15} /><span>감정별로 중복 변형 줄이기 선택</span>
-                    </button>
-                    {#if activeMode === 'bot'}
-                        <button type="button" class="ag-tool-btn" onclick={selectAllAssetMaid}>
-                            <CheckSquareIcon size={15} /><span>에셋메이드 그림 모두 고르기</span>
+                <div class="ag-tool-list">
+                    {#if clipboardCount > 0}
+                        <button type="button" class="ag-tool-row ag-tool-highlight" onclick={() => { showToolsSheet = false; handlePasteClipboard() }}>
+                            <span>복사한 에셋 붙여넣기 ({clipboardCount}개)</span>
+                            <small>폴더 구조 유지</small>
                         </button>
                     {/if}
-                </div>
-                <div class="ag-recent-box">
-                    <span class="ag-help">최근 추가한 에셋 고르기</span>
-                    <div class="ag-recent-row">
-                        {#each [3, 5, 10, 30] as mins}
-                            <button type="button" class="ag-chip" onclick={() => selectRecentByMinutes(mins)}>{mins}분</button>
-                        {/each}
-                    </div>
-                    <div class="ag-input-row">
-                        <input class="ag-input" type="number" min="1" bind:value={recentCountInput} placeholder="개수" />
-                        <button type="button" class="ag-btn ag-btn-primary" onclick={selectRecentByCount}>최근 N개 선택</button>
-                    </div>
+                    <button type="button" class="ag-tool-row" onclick={() => { showToolsSheet = false; showRenameSheet = true }}>
+                        <span>이름 일괄 정리</span>
+                        <small>치환 · 앞/뒤 · 번호 · 확장자</small>
+                    </button>
+                    <button type="button" class="ag-tool-row" onclick={() => runDuplicateScan(true)}>
+                        <span>중복 파일 정밀 정리</span>
+                        <small>내용 해시 비교</small>
+                    </button>
+                    <button type="button" class="ag-tool-row" onclick={selectUnusedAssets}>
+                        <span>안 쓰는 에셋 골라내기</span>
+                        <small>로어·정규식 대조</small>
+                    </button>
+                    <button type="button" class="ag-tool-row" onclick={runMetadataCleaner}>
+                        <span>그림 프롬프트(EXIF) 지우기</span>
+                        <small>화질 유지 청소</small>
+                    </button>
+                    <button type="button" class="ag-tool-row" onclick={selectSlimmingCandidates}>
+                        <span>감정별 중복 변형 줄이기</span>
+                        <small>비슷한 표정 후보 선택</small>
+                    </button>
+                    {#if activeMode === 'bot'}
+                        <button type="button" class="ag-tool-row" onclick={selectAllAssetMaid}>
+                            <span>에셋메이드 그림 모두 선택</span>
+                            <small>{partitioned.am.length}개</small>
+                        </button>
+                    {/if}
+                    <button type="button" class="ag-tool-row" onclick={() => { showToolsSheet = false; void handleExportZip() }}>
+                        <span>ZIP 파일로 통째 저장</span>
+                        <small>폴더 매니페스트 포함</small>
+                    </button>
+                    <button type="button" class="ag-tool-row" onclick={() => { showToolsSheet = false; triggerZipImport() }}>
+                        <span>ZIP 파일 불러오기</span>
+                        <small>ZIP64 지원</small>
+                    </button>
+                    <button type="button" class="ag-tool-row" onclick={() => { showToolsSheet = false; openConvertSheet() }}>
+                        <span>{activeMode === 'bot' ? '캐릭터 → 새 모듈 변환' : '모듈 → 새 캐릭터 변환'}</span>
+                        <small>로어·정규식 선택 포함</small>
+                    </button>
                 </div>
             </div>
         </div>
@@ -1386,24 +1629,24 @@
             <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="ag-sheet-head">
                     <h3>중복 파일 · 이름 겹침 결과</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { showDuplicateSheet = false }}><XIcon size={18} /></button>
+                    <button type="button" class="ag-ghost-btn" onclick={() => { showDuplicateSheet = false }}>✕</button>
                 </div>
                 <div class="ag-help">
                     완전히 같은 파일: <b>{duplicateReport.duplicateIndices.length}개</b> (경로 {duplicateReport.byPathCount} · 내용 해시 {duplicateReport.byHashCount})
                 </div>
                 {#if duplicateReport.duplicateIndices.length > 0}
-                    <button type="button" class="ag-btn ag-btn-primary ag-btn-full" onclick={applyRemoveDuplicates}>
+                    <button type="button" class="ag-primary-full" onclick={applyRemoveDuplicates}>
                         같은 파일 {duplicateReport.duplicateIndices.length}개만 안전하게 지우기
                     </button>
                 {/if}
                 {#if duplicateReport.sameNameCollisions.length > 0}
                     <div class="ag-warn-box">
-                        <b>이름만 같은 다른 그림 {duplicateReport.sameNameCollisions.length}묶음</b> (자동 삭제하지 않아요!)
+                        <b>이름만 같은 다른 그림 {duplicateReport.sameNameCollisions.length}묶음</b> (자동 삭제하지 않아요)
                         <div class="ag-preview-box mt-2">
                             {#each duplicateReport.sameNameCollisions.slice(0, 12) as grp}
                                 <div class="ag-preview-row">
                                     <span>{grp.displayName} ({grp.indices.length}장)</span>
-                                    <button type="button" class="ag-chip" onclick={() => {
+                                    <button type="button" class="ag-link-accent" onclick={() => {
                                         selectedIndices = new Set(grp.indices)
                                         selectMode = true
                                         showDuplicateSheet = false
@@ -1429,9 +1672,9 @@
             <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="ag-sheet-head">
                     <h3>이름 일괄 정리 ({activeTargetIndices().length}개 대상)</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { showRenameSheet = false }}><XIcon size={18} /></button>
+                    <button type="button" class="ag-ghost-btn" onclick={() => { showRenameSheet = false }}>✕</button>
                 </div>
-                <div class="ag-seg ag-seg-4">
+                <div class="ag-underline-tabs">
                     <button type="button" class:active={renameMode === 'replace'} onclick={() => { renameMode = 'replace' }}>치환</button>
                     <button type="button" class:active={renameMode === 'prefixSuffix'} onclick={() => { renameMode = 'prefixSuffix' }}>앞/뒤</button>
                     <button type="button" class:active={renameMode === 'sequential'} onclick={() => { renameMode = 'sequential' }}>번호</button>
@@ -1439,16 +1682,16 @@
                 </div>
 
                 {#if renameMode === 'replace'}
-                    <input class="ag-input" type="text" placeholder="찾을 글자" bind:value={renameFind} />
-                    <input class="ag-input" type="text" placeholder="바꿀 글자 (비우면 삭제)" bind:value={renameReplace} />
+                    <input class="ag-line-input" type="text" placeholder="찾을 글자" bind:value={renameFind} />
+                    <input class="ag-line-input" type="text" placeholder="바꿀 글자 (비우면 삭제)" bind:value={renameReplace} />
                 {:else if renameMode === 'prefixSuffix'}
-                    <input class="ag-input" type="text" placeholder="앞에 붙일 글자" bind:value={renamePrefix} />
-                    <input class="ag-input" type="text" placeholder="뒤에 붙일 글자" bind:value={renameSuffix} />
+                    <input class="ag-line-input" type="text" placeholder="앞에 붙일 글자" bind:value={renamePrefix} />
+                    <input class="ag-line-input" type="text" placeholder="뒤에 붙일 글자" bind:value={renameSuffix} />
                 {:else if renameMode === 'sequential'}
-                    <input class="ag-input" type="text" placeholder="기본 이름 (예: kazuki)" bind:value={renameSeqBase} />
+                    <input class="ag-line-input" type="text" placeholder="기본 이름 (예: kazuki)" bind:value={renameSeqBase} />
                     <div class="ag-input-row">
-                        <input class="ag-input" type="number" min="0" bind:value={renameSeqStart} placeholder="시작 번호" />
-                        <input class="ag-input" type="number" min="1" max="6" bind:value={renameSeqPad} placeholder="자릿수" />
+                        <input class="ag-line-input" type="number" min="0" bind:value={renameSeqStart} placeholder="시작 번호" />
+                        <input class="ag-line-input" type="number" min="1" max="6" bind:value={renameSeqPad} placeholder="자릿수" />
                     </div>
                 {:else}
                     <p class="ag-help">이름 끝의 `.png`, `.webp`, `.jpg` 같은 확장자만 깔끔하게 뗍니다.</p>
@@ -1472,7 +1715,7 @@
                             <div class="ag-preview-row" class:ag-preview-err={Boolean(colMsg)}>
                                 <span class="truncate">{p.oldName}</span>
                                 <span>→</span>
-                                <span class="truncate font-semibold">{p.newName}</span>
+                                <span class="truncate font-semibold text-[#9bb8ff]">{p.newName}</span>
                             </div>
                         {/each}
                         {#if renamePlan.length > 12}
@@ -1483,7 +1726,7 @@
 
                 <button
                     type="button"
-                    class="ag-btn ag-btn-primary ag-btn-full"
+                    class="ag-primary-full"
                     onclick={applyRenameSheet}
                     disabled={renamePlan.length === 0 || renameCollisionReport.hasCollisions}
                 >
@@ -1502,35 +1745,36 @@
             <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="ag-sheet-head">
                     <h3>폴더 관리 {selectedIndices.size > 0 ? `(${selectedIndices.size}개 이동)` : ''}</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { showFolderSheet = false }}><XIcon size={18} /></button>
+                    <button type="button" class="ag-ghost-btn" onclick={() => { showFolderSheet = false }}>✕</button>
                 </div>
                 <div class="ag-input-row">
-                    <input class="ag-input" type="text" placeholder="새 폴더 이름" bind:value={newFolderName} onkeydown={(e) => { if (e.key === 'Enter') handleCreateFolder() }} />
-                    <button type="button" class="ag-btn ag-btn-primary" onclick={handleCreateFolder}>추가</button>
+                    <input class="ag-line-input" type="text" placeholder="새 폴더 이름 입력..." bind:value={newFolderName} onkeydown={(e) => { if (e.key === 'Enter') handleCreateFolder() }} />
+                    <button type="button" class="ag-accent-btn shrink-0" onclick={handleCreateFolder}>추가</button>
                 </div>
 
                 {#if selectedIndices.size > 0}
-                    <button type="button" class="ag-folder-action" onclick={() => handleMoveSelectedToFolder(null)}>
-                        미분류로 빼기
+                    <button type="button" class="ag-tool-row" onclick={() => handleMoveSelectedToFolder(null)}>
+                        <span>미분류로 빼기</span>
+                        <small>{selectedIndices.size}개</small>
                     </button>
                 {/if}
 
-                <div class="ag-folder-list">
+                <div class="ag-tool-list">
                     {#each folderState.folders as f, fIdx (f + ':' + fIdx)}
                         <div class="ag-folder-item">
                             {#if renamingFolder === f}
-                                <input class="ag-input" type="text" bind:value={renameFolderInput} onkeydown={(e) => { if (e.key === 'Enter') handleConfirmRenameFolder() }} />
-                                <button type="button" class="ag-btn ag-btn-primary" onclick={handleConfirmRenameFolder}>저장</button>
+                                <input class="ag-line-input" type="text" bind:value={renameFolderInput} onkeydown={(e) => { if (e.key === 'Enter') handleConfirmRenameFolder() }} />
+                                <button type="button" class="ag-link-accent shrink-0" onclick={handleConfirmRenameFolder}>저장</button>
                             {:else}
                                 <button type="button" class="ag-folder-name-btn" onclick={() => {
                                     if (selectedIndices.size > 0) handleMoveSelectedToFolder(f)
                                     else { activeFolder = f; showFolderSheet = false }
                                 }}>
-                                    <FolderIcon size={15} />
+                                    <span class="ag-dot" style="background: {folderColor(f)};"></span>
                                     <span>{f}</span>
                                 </button>
-                                <button type="button" class="ag-chip" onclick={() => { renamingFolder = f; renameFolderInput = f }}>이름</button>
-                                <button type="button" class="ag-chip ag-chip-danger" onclick={() => handleDeleteFolder(f)}>삭제</button>
+                                <button type="button" class="ag-ghost-btn" onclick={() => { renamingFolder = f; renameFolderInput = f }}>이름</button>
+                                <button type="button" class="ag-danger text-xs px-1" onclick={() => handleDeleteFolder(f)}>삭제</button>
                             {/if}
                         </div>
                     {/each}
@@ -1548,13 +1792,13 @@
             <div class="ag-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="ag-sheet-head">
                     <h3>{activeMode === 'bot' ? '캐릭터 → 모듈 변환' : '모듈 → 캐릭터 변환'}</h3>
-                    <button type="button" class="ag-icon-btn" onclick={() => { showConvertSheet = false }}><XIcon size={18} /></button>
+                    <button type="button" class="ag-ghost-btn" onclick={() => { showConvertSheet = false }}>✕</button>
                 </div>
-                <input class="ag-input" type="text" placeholder="새 이름" bind:value={convertName} />
+                <input class="ag-line-input" type="text" placeholder="새 이름" bind:value={convertName} />
                 <label class="ag-check-row"><input type="checkbox" bind:checked={convertIncludeLore} /><span>로어북 함께 복사</span></label>
                 <label class="ag-check-row"><input type="checkbox" bind:checked={convertIncludeRegex} /><span>정규식 함께 복사</span></label>
                 <label class="ag-check-row"><input type="checkbox" bind:checked={convertIncludeBg} /><span>배경 HTML 함께 복사</span></label>
-                <button type="button" class="ag-btn ag-btn-primary ag-btn-full" onclick={executeConvert}>
+                <button type="button" class="ag-primary-full" onclick={executeConvert}>
                     변환해서 새로 만들기
                 </button>
             </div>
@@ -1563,94 +1807,576 @@
 </div>
 
 <style>
-    .ag-root { display: flex; flex-direction: column; gap: 8px; color: var(--risu-theme-textcolor); width: 100%; }
-    .ag-fullscreen { position: fixed; inset: 0; z-index: 65; background: var(--risu-theme-bgcolor); padding: 10px 12px env(safe-area-inset-bottom, 12px); overflow: hidden; }
-    .ag-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid var(--risu-theme-darkborderc); }
-    .ag-header-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
-    .ag-header-actions { display: flex; align-items: center; gap: 6px; }
-    .ag-count { font-size: 12px; padding: 2px 7px; border-radius: 999px; background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
-    .ag-target-bar { display: flex; gap: 8px; align-items: center; }
-    .ag-seg { display: flex; border: 1px solid var(--risu-theme-darkborderc); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
-    .ag-seg button { padding: 6px 12px; font-size: 13px; background: transparent; color: var(--risu-theme-textcolor2); }
-    .ag-seg button.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
-    .ag-seg-4 { width: 100%; }
-    .ag-seg-4 button { flex: 1; padding: 7px 4px; font-size: 12px; }
-    .ag-select { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); font-size: 13px; }
-    .ag-section-tabs { display: flex; gap: 6px; }
-    .ag-section-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px; border-radius: 8px; font-size: 13px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
-    .ag-section-tabs button.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
-    .ag-badge { font-size: 11px; opacity: 0.8; }
-    .ag-toolbar { display: flex; gap: 6px; align-items: center; }
-    .ag-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 10px; height: 38px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
-    .ag-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--risu-theme-textcolor); font-size: 13px; }
-    .ag-clear { color: var(--risu-theme-textcolor2); }
-    .ag-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 38px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); flex-shrink: 0; }
-    .ag-btn-primary { background: var(--risu-theme-selected); border-color: var(--risu-theme-selected); }
-    .ag-btn-primary:disabled { opacity: 0.45; }
-    .ag-btn-full { width: 100%; height: 42px; }
-    .ag-icon-btn { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); flex-shrink: 0; }
-    .ag-icon-btn.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); }
-    .ag-actions-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-    .ag-actions-row::-webkit-scrollbar { display: none; }
-    .ag-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); }
-    .ag-chip-accent { border-color: #60a5fa; color: #93c5fd; }
-    .ag-chip-danger { color: #f87171; }
-    .ag-folder-bar { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-    .ag-folder-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); border: 1px solid transparent; }
-    .ag-folder-pill.active { border-color: var(--risu-theme-selected); background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); }
-    .ag-banner, .ag-toast { padding: 8px 12px; border-radius: 8px; font-size: 12px; background: rgba(96, 165, 250, 0.16); color: var(--risu-theme-textcolor); }
-    .ag-content { flex: 1; overflow-y: auto; min-height: 160px; }
-    .ag-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 36px 12px; color: var(--risu-theme-textcolor2); font-size: 13px; }
-    .ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
-    .ag-card { display: flex; flex-direction: column; padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); text-align: left; }
-    .ag-card.selected { border-color: #60a5fa; box-shadow: 0 0 0 1px #60a5fa; }
-    .ag-card-hit { width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }
-    .ag-thumb { position: relative; aspect-ratio: 1 / 1; width: 100%; background: rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-    .ag-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .ag-media-tag { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.1); }
-    .ag-check { position: absolute; top: 5px; left: 5px; width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid #fff; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; }
-    .ag-check.checked { background: #3b82f6; border-color: #3b82f6; }
-    .ag-folder-tag { position: absolute; bottom: 4px; left: 4px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,0.65); color: #fff; }
-    .ag-card-foot { display: flex; align-items: center; gap: 2px; padding: 4px 5px; }
-    .ag-card-name { flex: 1; min-width: 0; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--risu-theme-textcolor); }
-    .ag-mini-edit { padding: 3px; border-radius: 4px; color: var(--risu-theme-textcolor2); flex-shrink: 0; }
-    .ag-list { display: flex; flex-direction: column; gap: 5px; }
-    .ag-row { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
-    .ag-row.selected { border-color: #60a5fa; }
-    .ag-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: transparent; border: 0; text-align: left; }
-    .ag-check-inline { width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--risu-theme-darkborderc); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
-    .ag-check-inline.checked { background: #3b82f6; border-color: #3b82f6; color: #fff; }
-    .ag-row-thumb { width: 42px; height: 42px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ag-root {
+        display: flex;
+        flex-direction: column;
+        color: var(--risu-theme-textcolor, #e8ebf2);
+        width: 100%;
+        position: relative;
+        background: transparent;
+    }
+    .ag-fullscreen {
+        position: fixed;
+        inset: 0;
+        z-index: 65;
+        background: var(--risu-theme-bgcolor, #14161c);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        overflow: hidden;
+    }
+    .ag-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(0, 0, 0, 0.16);
+    }
+    .ag-header-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+    }
+    .ag-header-title {
+        font-weight: 800;
+        font-size: 14px;
+        flex-shrink: 0;
+    }
+    .ag-header-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    .ag-scope-switch {
+        display: flex;
+        gap: 6px;
+        font-size: 11.5px;
+        flex-shrink: 0;
+    }
+    .ag-scope-switch button {
+        color: var(--risu-theme-textcolor2, #7c8496);
+        padding: 2px 3px;
+        border-bottom: 1.5px solid transparent;
+    }
+    .ag-scope-switch button.active {
+        color: #9bb8ff;
+        font-weight: 700;
+        border-bottom-color: #9bb8ff;
+    }
+    .ag-target-select {
+        flex: 1;
+        min-width: 0;
+        max-width: 170px;
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        color: var(--risu-theme-textcolor, #eef1f7);
+        font-size: 12px;
+        padding: 2px 4px;
+        outline: none;
+    }
+    .ag-target-select option { background: #161922; color: #eef1f7; }
+
+    /* Single Ultra-Clean Top Bar */
+    .ag-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 4px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .ag-fullscreen .ag-topbar { padding: 9px 14px; }
+    .ag-scope-trigger {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--risu-theme-textcolor, #eef1f7);
+        min-width: 0;
+    }
+    .ag-caret { font-size: 10px; color: var(--risu-theme-textcolor2, #8d96a8); }
+    .ag-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    .ag-ghost-btn {
+        font-size: 12px;
+        color: var(--risu-theme-textcolor2, #aeb6c7);
+        padding: 3px 4px;
+    }
+    .ag-ghost-btn:hover, .ag-ghost-btn.active {
+        color: #ffffff;
+        font-weight: 700;
+    }
+    .ag-accent-btn {
+        font-size: 12px;
+        font-weight: 700;
+        color: #b8ceff;
+        padding: 3px 6px;
+        border-bottom: 1.5px solid rgba(184, 206, 255, 0.55);
+    }
+    .ag-link-accent {
+        font-size: 12px;
+        font-weight: 700;
+        color: #9bb8ff;
+    }
+    .ag-danger { color: #f87171; }
+
+    .ag-search-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.02);
+    }
+    .ag-search-row input {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: 0;
+        outline: none;
+        color: var(--risu-theme-textcolor, #eef1f7);
+        font-size: 12.5px;
+    }
+
+    .ag-import-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-bottom: 1px solid rgba(155, 184, 255, 0.25);
+        background: rgba(107, 147, 232, 0.1);
+        font-size: 12px;
+        color: #c8daff;
+    }
+    .ag-import-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    /* Transparent Frosted Dropdown */
+    .ag-dropdown {
+        background: rgba(18, 21, 29, 0.96);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 12.5px;
+    }
+    .ag-dropdown-sec {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        padding: 4px 0;
+    }
+    .ag-dd-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 14px;
+        text-align: left;
+        color: #d5dbe7;
+    }
+    .ag-dd-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .ag-dd-row.active { color: #9bb8ff; font-weight: 700; }
+    .ag-dropdown-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 14px;
+    }
+    .ag-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        flex-shrink: 0;
+    }
+
+    .ag-banner, .ag-toast {
+        padding: 7px 12px;
+        font-size: 12px;
+        background: rgba(122, 162, 247, 0.15);
+        border-bottom: 1px solid rgba(122, 162, 247, 0.25);
+        color: #e6e9f0;
+    }
+
+    .ag-content {
+        flex: 1;
+        overflow-y: auto;
+        min-height: 160px;
+    }
+    .ag-content.has-dock { padding-bottom: 92px; }
+    .ag-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 40px 12px;
+        color: var(--risu-theme-textcolor2, #8d96a8);
+        font-size: 12.5px;
+    }
+
+    /* Frameless 2px Contact-Sheet Photo Grid */
+    .ag-photo-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2px;
+        padding: 2px 0;
+    }
+    @media (min-width: 540px) {
+        .ag-photo-grid {
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        }
+    }
+    .ag-photo-cell {
+        position: relative;
+        aspect-ratio: 3 / 3.5;
+        background: rgba(0, 0, 0, 0.28);
+        overflow: hidden;
+        padding: 0;
+        border: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: left;
+    }
+    .ag-photo-cell img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 22%;
+    }
+    .ag-photo-cell.selected::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 2px solid #9bb8ff;
+        background: rgba(122, 162, 247, 0.16);
+        pointer-events: none;
+    }
+    .ag-folder-chip {
+        position: absolute;
+        top: 5px;
+        left: 5px;
+        max-width: calc(100% - 30px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 5px;
+        background: rgba(10, 12, 18, 0.72);
+    }
+    .ag-check {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        width: 20px;
+        height: 20px;
+        border: 1.5px solid rgba(255, 255, 255, 0.7);
+        background: rgba(0, 0, 0, 0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 800;
+        color: #fff;
+        z-index: 2;
+    }
+    .ag-check.checked {
+        background: #9bb8ff;
+        border-color: #9bb8ff;
+        color: #10131a;
+    }
+    .ag-photo-scrim {
+        position: absolute;
+        inset: auto 0 0 0;
+        padding: 18px 6px 5px;
+        background: linear-gradient(to top, rgba(8, 10, 14, 0.88) 0%, rgba(8, 10, 14, 0.34) 60%, transparent 100%);
+    }
+    .ag-photo-name {
+        display: block;
+        font-size: 11px;
+        line-height: 1.2;
+        color: rgba(244, 246, 251, 0.95);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ag-media-tag {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 6px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #cbd5e1;
+    }
+
+    /* Hairline List View */
+    .ag-list { display: flex; flex-direction: column; }
+    .ag-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+        text-align: left;
+    }
+    .ag-row.selected { background: rgba(122, 162, 247, 0.1); }
+    .ag-check-inline {
+        width: 18px;
+        height: 18px;
+        border: 1.5px solid rgba(255, 255, 255, 0.35);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 800;
+        flex-shrink: 0;
+    }
+    .ag-check-inline.checked { background: #9bb8ff; border-color: #9bb8ff; color: #10131a; }
+    .ag-row-thumb {
+        width: 38px;
+        height: 38px;
+        overflow: hidden;
+        background: rgba(0, 0, 0, 0.25);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
     .ag-row-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .ag-row-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .ag-row-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ag-row-sub { font-size: 11px; color: var(--risu-theme-textcolor2); }
-    .ag-load-more { width: 100%; margin-top: 8px; padding: 9px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); font-size: 13px; color: var(--risu-theme-textcolor); }
-    .ag-selection-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--risu-theme-darkbg); border: 1px solid var(--risu-theme-selected); }
-    .ag-sel-count { font-size: 13px; font-weight: 700; }
-    .ag-sel-btns { display: flex; gap: 6px; flex-wrap: wrap; }
-    .ag-sel-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 7px; font-size: 12px; background: var(--risu-theme-bgcolor); border: 1px solid var(--risu-theme-darkborderc); color: var(--risu-theme-textcolor); }
-    .ag-sel-btn:disabled { opacity: 0.4; }
-    .ag-sel-danger { color: #f87171; border-color: rgba(248, 113, 113, 0.4); }
-    .ag-sheet-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.6); display: flex; align-items: flex-end; justify-content: center; }
-    .ag-sheet { width: 100%; max-width: 520px; max-height: 82vh; overflow-y: auto; background: var(--risu-theme-bgcolor); border-top-left-radius: 16px; border-top-right-radius: 16px; padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--risu-theme-darkborderc); }
-    .ag-sheet-head { display: flex; align-items: center; justify-content: space-between; }
-    .ag-sheet-head h3 { font-size: 15px; font-weight: 700; margin: 0; }
-    .ag-input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); font-size: 13px; }
-    .ag-input-row { display: flex; gap: 8px; }
-    .ag-help { font-size: 12px; color: var(--risu-theme-textcolor2); margin: 0; }
-    .ag-error-box { padding: 8px 10px; border-radius: 8px; font-size: 12px; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
-    .ag-warn-box { padding: 8px 10px; border-radius: 8px; font-size: 12px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35); color: var(--risu-theme-textcolor); }
-    .ag-preview-box { max-height: 180px; overflow-y: auto; padding: 8px 10px; border-radius: 8px; background: var(--risu-theme-darkbg); display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-    .ag-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .ag-row-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .ag-row-name { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ag-row-sub { font-size: 11px; color: var(--risu-theme-textcolor2, #8d96a8); }
+
+    .ag-load-more {
+        width: 100%;
+        padding: 11px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 12.5px;
+        color: #9bb8ff;
+        font-weight: 600;
+    }
+
+    /* Bottom Floating Thumb Dock */
+    .ag-thumb-dock {
+        position: sticky;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 25;
+        background: rgba(16, 19, 27, 0.94);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid rgba(155, 184, 255, 0.3);
+        padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 12px;
+    }
+    .ag-dock-fixed { position: fixed; }
+    .ag-dock-quick {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11px;
+        color: #aeb6c7;
+    }
+    .ag-dock-recent { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .ag-dock-link { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.25); text-underline-offset: 3px; }
+    .ag-dock-n { display: inline-flex; align-items: center; gap: 4px; }
+    .ag-dock-n input {
+        width: 38px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        text-align: center;
+        padding: 1px 2px;
+        border: 0;
+        outline: none;
+    }
+    .ag-dock-main {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .ag-dock-count { font-weight: 800; color: #9bb8ff; }
+    .ag-dock-btns { display: flex; align-items: center; gap: 14px; font-weight: 700; }
+    .ag-dock-btns button:disabled { opacity: 0.35; }
+
+    /* Frosted Glass Sheets */
+    .ag-sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        background: rgba(6, 8, 12, 0.62);
+        backdrop-filter: blur(5px);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+    }
+    .ag-sheet {
+        width: 100%;
+        max-width: 520px;
+        max-height: 84vh;
+        overflow-y: auto;
+        background: rgba(20, 23, 31, 0.95);
+        backdrop-filter: blur(22px);
+        -webkit-backdrop-filter: blur(22px);
+        border-top: 1px solid rgba(255, 255, 255, 0.15);
+        padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        color: #eef1f7;
+    }
+    .ag-sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .ag-sheet-head h3 { font-size: 14px; font-weight: 700; margin: 0; }
+    .ag-sheet-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .ag-detail-top { display: flex; align-items: flex-start; gap: 12px; }
+    .ag-detail-thumb {
+        width: 92px;
+        height: 112px;
+        flex-shrink: 0;
+        background: rgba(0, 0, 0, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .ag-detail-thumb img { width: 100%; height: 100%; object-fit: contain; }
+    .ag-detail-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .ag-detail-readonly { font-size: 13px; font-weight: 700; word-break: break-all; }
+    .ag-detail-folders {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 6px 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        font-size: 12px;
+    }
+    .ag-folder-inline {
+        white-space: nowrap;
+        padding: 2px 4px;
+        color: #9aa2b2;
+        border-bottom: 1.5px solid transparent;
+    }
+    .ag-folder-inline.active { color: #9bb8ff; font-weight: 700; border-bottom-color: #9bb8ff; }
+    .ag-detail-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 12.5px;
+    }
+
+    .ag-line-field { display: flex; flex-direction: column; gap: 2px; }
+    .ag-line-field span { font-size: 11px; color: #8d96a8; }
+    .ag-line-input {
+        width: 100%;
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+        padding: 6px 2px;
+        font-size: 13px;
+        color: #eef1f7;
+        outline: none;
+    }
+    .ag-line-input:focus { border-bottom-color: #9bb8ff; }
+    .ag-input-row { display: flex; gap: 10px; align-items: center; }
+
+    .ag-underline-tabs {
+        display: flex;
+        gap: 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 12px;
+    }
+    .ag-underline-tabs button {
+        padding: 6px 0;
+        color: #8d96a8;
+        border-bottom: 2px solid transparent;
+    }
+    .ag-underline-tabs button.active {
+        color: #ffffff;
+        font-weight: 700;
+        border-bottom-color: #9bb8ff;
+    }
+
+    .ag-tool-list {
+        display: flex;
+        flex-direction: column;
+    }
+    .ag-tool-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 11px 2px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+        font-size: 13px;
+        text-align: left;
+        color: #eef1f7;
+    }
+    .ag-tool-row small { font-size: 11px; color: #7c8496; }
+    .ag-tool-highlight span { color: #9bb8ff; font-weight: 700; }
+
+    .ag-folder-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 2px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+    }
+    .ag-folder-name-btn {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        text-align: left;
+        font-size: 13px;
+    }
+
+    .ag-help { font-size: 11.5px; color: #8d96a8; margin: 0; }
+    .ag-error-box { padding: 7px 10px; font-size: 12px; border-left: 2px solid #f87171; background: rgba(239, 68, 68, 0.12); color: #fca5a5; }
+    .ag-warn-box { padding: 8px 10px; font-size: 12px; border-left: 2px solid #fbbf24; background: rgba(245, 158, 11, 0.1); color: #eef1f7; }
+    .ag-preview-box { max-height: 170px; overflow-y: auto; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); border-bottom: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+    .ag-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .ag-preview-err { color: #f87171; }
-    .ag-folder-list { display: flex; flex-direction: column; gap: 6px; }
-    .ag-folder-item { display: flex; align-items: center; gap: 6px; }
-    .ag-folder-name-btn { flex: 1; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; background: var(--risu-theme-darkbg); border: 1px solid var(--risu-theme-darkborderc); text-align: left; font-size: 13px; }
-    .ag-folder-action { width: 100%; padding: 9px; border-radius: 8px; border: 1px dashed var(--risu-theme-darkborderc); font-size: 13px; color: var(--risu-theme-textcolor2); }
-    .ag-check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-    .ag-tool-grid { display: flex; flex-direction: column; gap: 6px; }
-    .ag-tool-btn { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); font-size: 13px; text-align: left; color: var(--risu-theme-textcolor); }
-    .ag-recent-box { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--risu-theme-darkborderc); }
-    .ag-recent-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ag-check-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #cbd5e1; }
+    .ag-primary-full {
+        width: 100%;
+        padding: 11px;
+        background: rgba(142, 178, 255, 0.2);
+        border: 1px solid rgba(142, 178, 255, 0.55);
+        color: #eef1f7;
+        font-size: 13px;
+        font-weight: 700;
+    }
+    .ag-primary-full:disabled { opacity: 0.4; }
 </style>

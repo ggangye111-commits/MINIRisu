@@ -185,8 +185,9 @@ export async function processScriptFull(
             const curChar = (rawChar?.type === 'character' ? rawChar : getCurrentCharacter()) as any
             const chat = curChar?.chats?.[curChar?.chatPage ?? 0]
             const roomKey = chat?.id ? `chat:${chat.id}` : (curChar?.chaId ? `char:${curChar.chaId}` : undefined)
+            const boundPersonaId = chat?.bindedPersona || curChar?.extentions?.minirisuDefaultPersonaId
             const activePersona =
-                (chat?.bindedPersona && db.personas?.find((p: any) => p?.id === chat.bindedPersona)) ||
+                (boundPersonaId && db.personas?.find((p: any) => p?.id === boundPersonaId)) ||
                 db.personas?.[db.selectedPersona ?? 0]
             const nonSparkScripts = scripts.filter((s) => !isDuplicateLegacySparkLayoutScript(s))
             data = decorateSparkDisplay(data, {

@@ -3,6 +3,9 @@ import { DBState, selectedCharID } from '../stores.svelte'
 import { parseKeyValue } from '../util'
 import { getCurrentCharacter, getCurrentChat } from '../storage/database.svelte'
 import { workingCharIndex, workingChatIndex } from '../process/chatTarget'
+import { markCharacterDirtyByIndex } from '../storage/saveTracker'
+
+export type TogglePinScope = 'none' | 'bot' | 'chat'
 
 export function getChatVar(key:string): string {
     const char = DBState.db.characters[workingCharIndex()]
@@ -38,31 +41,77 @@ export function setChatVar(key:string, value:string): boolean {
     return true
 }
 
+function getCurrentBotPinnedToggles(): Record<string, string> | undefined {
+    const char = getCurrentCharacter() as any
+    const map = char?.extentions?.minirisuPinnedToggles
+    return map && typeof map === 'object' ? map : undefined
+}
+
+function markCurrentCharDirty(): void {
+    const idx = get(selectedCharID)
+    if (typeof idx === 'number' && idx >= 0) {
+        markCharacterDirtyByIndex(DBState.db.characters, idx)
+    }
+}
+
 export function getGLChatVar(key:string): string {
-    console.log('getGLChatVar', key)
     const chat = getCurrentChat()
     return chat?.GLGlobalVariables?.[key]
 }
 
 export function setGLChatVar(key:string, value:string) {
-    console.log('setGLChatVar', key, value)
     const chat = getCurrentChat()
     if(chat){
-        console.log('setGLChatVar', key, value, chat.GLGlobalVariables)
         chat.GLGlobalVariables ??= {}
         chat.GLGlobalVariables[key] = value
+        markCurrentCharDirty()
     }
 }
 
+export function setBotPinnedToggleVar(key: string, value: string): void {
+    const char = getCurrentCharacter() as any
+    if (!char) return
+    char.extentions ??= {}
+    char.extentions.minirisuPinnedToggles ??= {}
+    char.extentions.minirisuPinnedToggles[key] = value
+    markCurrentCharDirty()
+}
+
+export function getTogglePinState(key: string): TogglePinScope {
+    const chatVal = getGLChatVar(key)
+    if (chatVal !== undefined && chatVal !== 'null') {
+        return 'chat'
+    }
+    const botMap = getCurrentBotPinnedToggles()
+    if (botMap && botMap[key] !== undefined && botMap[key] !== 'null') {
+        return 'bot'
+    }
+    return 'none'
+}
+
 export function getGlobalChatVar(key:string): string {
-    const vt = getGLChatVar(key)
-    if(vt !== 'null' && vt){
-        return vt
+    const chatVal = getGLChatVar(key)
+    if(chatVal !== undefined && chatVal !== 'null'){
+        return chatVal
+    }
+    const botMap = getCurrentBotPinnedToggles()
+    const botVal = botMap?.[key]
+    if(botVal !== undefined && botVal !== 'null'){
+        return botVal
     }
     return DBState.db.globalChatVariables[key] ?? 'null'
 }
 
 export function setGlobalChatVar(key:string, value:string) {
+    const pinState = getTogglePinState(key)
+    if (pinState === 'chat') {
+        setGLChatVar(key, value)
+        return
+    }
+    if (pinState === 'bot') {
+        setBotPinnedToggleVar(key, value)
+        return
+    }
     if(getCurrentChat()?.useLocallySetGlobalVariables){
         setGLChatVar(key, value)
         return
@@ -73,14 +122,66 @@ export function setGlobalChatVar(key:string, value:string) {
     DBState.db.globalChatVariables[key] = value
 }
 
+/**
+ * Pins the toggle's CURRENT effective value to the bot or current chat immediately,
+ * without needing to flip the toggle back and forth first.
+ */
+export function pinToggleCurrentValue(key: string, scope: 'bot' | 'chat'): void {
+    const raw = getGlobalChatVar(key)
+    const val = raw === 'null' ? '' : raw
+    if (scope === 'chat') {
+        setGLChatVar(key, val)
+    } else {
+        // Clear chat-level override if moving to bot-level pin
+        const chat = getCurrentChat()
+        if (chat?.GLGlobalVariables && key in chat.GLGlobalVariables) {
+            delete chat.GLGlobalVariables[key]
+        }
+        setBotPinnedToggleVar(key, val)
+    }
+}
+
+export function unpinToggle(key: string): boolean {
+    let changed = false
+    const chat = getCurrentChat()
+    if (chat?.GLGlobalVariables && key in chat.GLGlobalVariables) {
+        delete chat.GLGlobalVariables[key]
+        changed = true
+    }
+    const botMap = getCurrentBotPinnedToggles()
+    if (botMap && key in botMap) {
+        delete botMap[key]
+        changed = true
+    }
+    if (changed) markCurrentCharDirty()
+    return changed
+}
+
+export function pinAllCurrentToggles(keys: string[], scope: 'bot' | 'chat'): void {
+    for (const key of keys) {
+        pinToggleCurrentValue(key, scope)
+    }
+}
+
+export function unpinAllToggles(): void {
+    let changed = false
+    const chat = getCurrentChat()
+    if (chat?.GLGlobalVariables && Object.keys(chat.GLGlobalVariables).length > 0) {
+        chat.GLGlobalVariables = {}
+        changed = true
+    }
+    const char = getCurrentCharacter() as any
+    if (char?.extentions?.minirisuPinnedToggles && Object.keys(char.extentions.minirisuPinnedToggles).length > 0) {
+        char.extentions.minirisuPinnedToggles = {}
+        changed = true
+    }
+    if (changed) markCurrentCharDirty()
+}
+
 export function isLocallyHandledGlobalChatVar(key:string): boolean {
-    return !!getGLChatVar(key)
+    return getTogglePinState(key) !== 'none'
 }
 
 export function removeLocallyHandledGlobalChatVar(key:string): boolean {
-    if(getGLChatVar(key) !== undefined){
-        delete getCurrentChat().GLGlobalVariables[key]
-        return true
-    }
-    return false
+    return unpinToggle(key)
 }

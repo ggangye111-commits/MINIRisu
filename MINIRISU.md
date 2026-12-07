@@ -45,7 +45,13 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- **에셋의 신 UI 전면 개편** (`AssetGodPanel.svelte`): 둥근 네모 카드를 없애고 리스 다크모드 투명 밀착형 1줄 상단바 + 2px 밀착 갤러리 + 350ms 롱프레스/탭 상세 시트 + 하단 엄지 독(최근 10분/뒤에서 N개)으로 재구성.
+- **정리의 신 UI 개편 + 좌측 슬라이드 액션** (`OrganizeGodPanel.svelte`): 상단 4탭(로어북·정규식·채팅방·요약) 고정, 로어북(좌측 상태선·순서·키워드 칩)과 정규식(단계 배지·IN/OUT 모노스페이스 코드 스택) 시각 구분, 스크롤 잠금형 좌측 슬라이드 빠른 액션(복제/켜기·끄기·순서/삭제)과 인라인 편집 드로어.
+- **로컬 토글 원탭 고정 재설계** (`chatVar.svelte.ts`, `Toggles.svelte`): 녹화 모드(토글을 껐다 켜야 고정되던 방식)와 `h-48` 스크롤 트랩을 제거하고, 모든 토글에 1탭 `고정 / 📌 봇 / 📌 채팅` 버튼·그룹 색상 띠·검색/고정 필터·`.light-switch` 트랙 스위치를 제공 (`char.extentions.minirisuPinnedToggles` 봇 단위 영구 고정 + `chat.GLGlobalVariables` 채팅 단위 고정).
+- **페르소나 바인드 봇 설정·스파크 통합** (`personaBind.ts`, `PersonaBindBar.svelte`, `CharConfig.svelte`, `SparkSettingsPanel.svelte`, `util.ts`): 봇 설정 최상단 2분할 바(좌: 실제 페르소나 초상화 + 3열 포트레이트 피커 / 우: 스파크 3색 스와치)와 스파크 패널 내 페르소나 바인드 바 추가. 봇 기본 페르소나(`char.extentions.minirisuDefaultPersonaId`)와 채팅별 바인드(`chat.bindedPersona`) 통합 해석.
+- **플러그인 업데이트 로그(변경 내역)** (`pluginUpdater.ts`, `PluginSettings.svelte`): 각 플러그인별 `로그` 버튼으로 GitHub 최근 커밋 내역(미적용 변경 배지 포함)과 업데이트 직후 적용된 변경 요약을 바로 확인.
+- **새 응답·에셋메이드 삽화 묶음 완료 시 자동 책갈피 & 첫머리 이동** (`replyAutoJump.ts`, `DefaultChatScreen.svelte`, `ReadingBookmarkFlower.svelte`, `Chats.svelte`, `apiV3/v3.svelte.ts`, `insertCharReply.ts`): 새 답장 완료 및 에셋메이드 전체 삽화 생성·커밋 완료 시 현재 읽던 위치를 꽃 책갈피에 자동 저장하고 새 응답의 맨 위(`offsetRatio = 0`)로 이동. 기억 노트 갱신·분석만 완료·삽화 1장 재생성에서는 이동하지 않음.
+- **미니리스 설정 허브 개편 & 전역 기능·탭 검색** (`settingSearchIndex.ts`, `MINIRisuSettings.svelte`, `Settings.svelte`): 설정 화면 최상단에 모든 미니리스 도구·리스 설정 탭·세부 항목을 색 배지와 함께 찾아 바로 이동하는 전역 검색바 추가, 미니리스 설정창을 5개 구역 탭(전체/스튜디오/백업/채팅/시스템)·색상 코딩 타일·라이브 도트 미리보기로 전면 개편.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
@@ -55,7 +61,6 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   images to `public/spark-cutins/`; star/flower have no AFTERTONE pack). Still to do: play those files in
   `SparkCutinOverlay.svelte` (wait for `getAnimations({subtree:true})` to finish), a per-theme preview button in Spark
   settings that does not record the date, and `dailyCutin` back to on by default.
-- Split the MINIRisu settings page into groups with distinct looks (ask Jeongmin how to group first).
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,

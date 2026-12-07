@@ -7,6 +7,7 @@
     import { DBState, hotReloading } from "src/ts/stores.svelte";
     import { importPlugin, loadPlugins } from "src/ts/plugins/plugins.svelte";
     import {
+        fetchPluginChangelog,
         getEffectivePluginSourceUrl,
         getSavedGitHubToken,
         hasSavedGitHubToken,
@@ -15,6 +16,7 @@
         setPluginSourceUrl,
         setSavedGitHubToken,
         updateExistingPluginFromSource,
+        type PluginCommitEntry,
     } from "src/ts/plugins/pluginUpdater";
     import TextInput from "src/lib/UI/GUI/TextInput.svelte";
     import NumberInput from "src/lib/UI/GUI/NumberInput.svelte";
@@ -30,7 +32,42 @@
     let editingUrlDraft = $state('')
     let updatingIdx = $state<number | null>(null)
     let updatingAll = $state(false)
-    let updateNotice = $state<{ ok: boolean; text: string } | null>(null)
+    let updateNotice = $state<{ ok: boolean; text: string; details?: Array<{ label: string; commits: PluginCommitEntry[] }> } | null>(null)
+
+    let openLogIdx = $state<number | null>(null)
+    let logLoading = $state(false)
+    let logEntriesMap = $state<Record<string, { entries: PluginCommitEntry[]; error?: string }>>({})
+
+    function formatCommitDate(iso: string): string {
+        if (!iso) return ''
+        const d = new Date(iso)
+        if (Number.isNaN(d.getTime())) return iso
+        const m = String(d.getMonth() + 1).padStart(2, '0')
+        const day = String(d.getDate()).padStart(2, '0')
+        const hh = String(d.getHours()).padStart(2, '0')
+        const mm = String(d.getMinutes()).padStart(2, '0')
+        return `${m}/${day} ${hh}:${mm}`
+    }
+
+    async function toggleChangelogForPlugin(idx: number, e: MouseEvent) {
+        e.stopPropagation()
+        if (openLogIdx === idx) {
+            openLogIdx = null
+            return
+        }
+        const plugin = DBState.db.plugins?.[idx]
+        if (!plugin) return
+        const url = getEffectivePluginSourceUrl(plugin)
+        if (!url) return
+        openLogIdx = idx
+        logLoading = true
+        try {
+            const res = await fetchPluginChangelog(plugin.name, url, { fallbackCode: plugin.script })
+            logEntriesMap = { ...logEntriesMap, [plugin.name]: { entries: res.entries, error: res.error } }
+        } finally {
+            logLoading = false
+        }
+    }
 
     let showInstallUrlBox = $state(false)
     let installUrlDraft = $state('')
@@ -40,8 +77,8 @@
     let tokenSaved = $state(hasSavedGitHubToken())
     let tokenDraft = $state('')
 
-    function flashNotice(ok: boolean, text: string) {
-        updateNotice = { ok, text }
+    function flashNotice(ok: boolean, text: string, details?: Array<{ label: string; commits: PluginCommitEntry[] }>) {
+        updateNotice = { ok, text, details }
     }
 
     function toggleEditSourceUrl(idx: number, e: MouseEvent) {
@@ -73,10 +110,10 @@
         try {
             const res = await updateExistingPluginFromSource(idx)
             const msg = res.changed
-                ? `업데이트 완료: ${res.newDisplayName}`
+                ? `업데이트 완료: ${res.previousDisplayName} → ${res.newDisplayName}`
                 : `이미 최신 버전이에요: ${res.newDisplayName}`
-            flashNotice(true, msg)
-            alertToast(msg)
+            flashNotice(true, msg, res.appliedCommits.length > 0 ? [{ label: res.newDisplayName, commits: res.appliedCommits }] : undefined)
+            alertToast(res.changed ? `업데이트 완료: ${res.newDisplayName}` : msg)
         } catch (err: any) {
             const msg = err?.message ?? String(err)
             flashNotice(false, msg)
@@ -99,6 +136,7 @@
         let sameCount = 0
         const failedNames: string[] = []
         const updatedLabels: string[] = []
+        const updatedDetails: Array<{ label: string; commits: PluginCommitEntry[] }> = []
 
         try {
             for (const t of targets) {
@@ -108,6 +146,9 @@
                     if (res.changed) {
                         updatedCount++
                         updatedLabels.push(res.newDisplayName)
+                        if (res.appliedCommits.length > 0) {
+                            updatedDetails.push({ label: res.newDisplayName, commits: res.appliedCommits })
+                        }
                     } else {
                         sameCount++
                     }
@@ -123,9 +164,9 @@
                 ? `새로 바뀜 ${updatedCount}개 (${updatedLabels.join(', ')}) · 최신 유지 ${sameCount}개`
                 : `모두 최신 버전이에요 (${sameCount}개 확인)`
             if (failedNames.length > 0) {
-                flashNotice(false, `${summary} · 실패: ${failedNames.join(', ')}`)
+                flashNotice(false, `${summary} · 실패: ${failedNames.join(', ')}`, updatedDetails)
             } else {
-                flashNotice(true, summary)
+                flashNotice(true, summary, updatedDetails)
                 alertToast(summary)
             }
         } finally {
@@ -180,9 +221,24 @@
 <span class="text-draculared text-xs mb-3">{language.pluginWarn}</span>
 
 {#if updateNotice}
-    <div class="mb-3 px-3 py-2 rounded-md text-xs flex items-center justify-between gap-2 border {updateNotice.ok ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-red-950/40 border-red-500/40 text-red-200'}">
-        <span class="leading-relaxed">{updateNotice.text}</span>
-        <button type="button" class="opacity-70 hover:opacity-100 px-1 shrink-0" onclick={() => { updateNotice = null }}>✕</button>
+    <div class="mb-3 px-3 py-2.5 text-xs flex flex-col gap-2 border-l-2 {updateNotice.ok ? 'bg-emerald-950/35 border-emerald-400 text-emerald-200' : 'bg-red-950/35 border-red-400 text-red-200'}">
+        <div class="flex items-center justify-between gap-2">
+            <span class="leading-relaxed font-semibold">{updateNotice.text}</span>
+            <button type="button" class="opacity-70 hover:opacity-100 px-1 shrink-0" onclick={() => { updateNotice = null }}>✕</button>
+        </div>
+        {#if updateNotice.details && updateNotice.details.length > 0}
+            <div class="flex flex-col gap-1.5 pt-1 border-t border-white/10 text-textcolor">
+                {#each updateNotice.details as det}
+                    <div class="font-semibold text-[11.5px]">{det.label}</div>
+                    {#each det.commits.slice(0, 3) as c}
+                        <div class="pl-2.5 border-l border-emerald-400/50 text-[11px] text-textcolor2">
+                            <span class="text-textcolor">{c.title}</span>
+                            {#if c.shortSha}<span class="opacity-60 ml-1 font-mono">({c.shortSha})</span>{/if}
+                        </div>
+                    {/each}
+                {/each}
+            </div>
+        {/if}
     </div>
 {/if}
 
@@ -225,6 +281,14 @@
             {/if}
 
             {#if effectiveSourceUrl}
+                <button
+                    type="button"
+                    class="px-2 py-1 text-xs font-semibold text-textcolor2 hover:text-textcolor cursor-pointer shrink-0 {openLogIdx === i ? 'text-sky-300 underline underline-offset-4' : ''}"
+                    title="최근 변경 내역(커밋 로그) 보기"
+                    onclick={(e) => toggleChangelogForPlugin(i, e)}
+                >
+                    로그
+                </button>
                 <button
                     type="button"
                     class="px-2 py-1 rounded text-xs font-semibold flex items-center gap-1 border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 cursor-pointer shrink-0 disabled:opacity-50"
@@ -297,6 +361,40 @@
                 <TrashIcon />
             </button>
         </div>
+        {#if openLogIdx === i}
+            {@const logState = logEntriesMap[plugin.name]}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="mt-2 px-3 py-2.5 bg-white/[0.02] border-l-2 border-sky-400/60 flex flex-col gap-2 text-xs" onclick={(e) => e.stopPropagation()}>
+                <div class="flex items-center justify-between text-[11px] text-textcolor2">
+                    <span>최근 업데이트 내역 ({plugin.displayName ?? plugin.name})</span>
+                    <button type="button" class="hover:text-textcolor" onclick={() => { openLogIdx = null }}>닫기 ✕</button>
+                </div>
+                {#if logLoading}
+                    <div class="text-textcolor2 py-1">GitHub 변경 내역을 불러오는 중이에요...</div>
+                {:else if logState?.error && (!logState.entries || logState.entries.length === 0)}
+                    <div class="text-red-300">{logState.error}</div>
+                {:else if !logState || logState.entries.length === 0}
+                    <div class="text-textcolor2">표시할 변경 내역이 없어요.</div>
+                {:else}
+                    {#each logState.entries as entry (entry.sha + entry.title)}
+                        <div class="pl-2.5 border-l-2 {entry.isUnread ? 'border-emerald-400' : 'border-white/15'} flex flex-col gap-0.5">
+                            <div class="flex items-center justify-between gap-2 text-[11px]">
+                                <span class="{entry.isUnread ? 'text-emerald-300 font-bold' : 'text-textcolor font-semibold'}">
+                                    {#if entry.isUnread}[새 변경] {/if}{entry.title}
+                                </span>
+                                <span class="text-textcolor2 shrink-0 font-mono text-[10px]">
+                                    {formatCommitDate(entry.dateIso)}
+                                </span>
+                            </div>
+                            {#if entry.body}
+                                <div class="text-[11px] text-textcolor2 whitespace-pre-wrap leading-relaxed">{entry.body}</div>
+                            {/if}
+                        </div>
+                    {/each}
+                {/if}
+            </div>
+        {/if}
         {#if editingUrlIdx === i}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->

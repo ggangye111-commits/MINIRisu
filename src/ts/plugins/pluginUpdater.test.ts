@@ -24,6 +24,8 @@ import { DBState } from '../stores.svelte'
 import { loadPlugins } from './plugins.svelte'
 import {
     downloadPluginCode,
+    extractScriptCommentChangelog,
+    fetchPluginChangelog,
     getEffectivePluginSourceUrl,
     installPluginFromUrl,
     parseAndValidatePluginHeaders,
@@ -159,5 +161,52 @@ describe('pluginUpdater (safe one-click GitHub & URL plugin update)', () => {
         expect(res.replaced).toBe(false)
         expect(DBState.db.plugins).toHaveLength(3)
         expect(DBState.db.plugins[2].displayName).toBe('S2D.TTS 4.3.1')
+    })
+
+    it('fetches GitHub commit changelog and marks unread commits relative to lastCommitSha', async () => {
+        const fakeCommits = [
+            {
+                sha: 'aaaa1111bbbb2222',
+                html_url: 'https://github.com/ggangye111-commits/asset-maid-mini/commit/aaaa1111',
+                commit: {
+                    message: 'feat(r95): 배치 완료 신호 추가\n상세 설명 줄',
+                    author: { name: 'jeongmin', date: '2026-12-07T09:00:00Z' },
+                },
+            },
+            {
+                sha: 'cccc3333dddd4444',
+                html_url: 'https://github.com/ggangye111-commits/asset-maid-mini/commit/cccc3333',
+                commit: {
+                    message: 'fix(r94): 캐시 무효화 수정',
+                    author: { name: 'jeongmin', date: '2026-12-06T09:00:00Z' },
+                },
+            },
+        ]
+        const mockFetch = vi.fn(async () => new Response(JSON.stringify(fakeCommits), { status: 200 })) as unknown as typeof fetch
+
+        const log = await fetchPluginChangelog(
+            'AssetMaid',
+            'ggangye111-commits/asset-maid-mini:AssetMaid.js',
+            { fetchImpl: mockFetch, perPage: 5 }
+        )
+        expect(log.source).toBe('github')
+        expect(log.entries).toHaveLength(2)
+        expect(log.entries[0].shortSha).toBe('aaaa111')
+        expect(log.entries[0].title).toBe('feat(r95): 배치 완료 신호 추가')
+        expect(log.entries[0].body).toBe('상세 설명 줄')
+
+        const headerFallback = extractScriptCommentChangelog([
+            '//@name AssetMaid',
+            '//@display-name Asset Maid r95',
+            '//@api 3.0',
+            '/*',
+            ' * r95 (2026-12-07): 배치 완료 시 자동 점프 지원',
+            ' * - 삽화 묶음 커밋 후 첫머리로 자동 스크롤',
+            ' */',
+            'console.log(1)',
+        ].join('\n'))
+        expect(headerFallback).toHaveLength(1)
+        expect(headerFallback[0].shortSha).toBe('r95')
+        expect(headerFallback[0].title).toContain('배치 완료')
     })
 })

@@ -89,9 +89,9 @@
         onClose?: () => void
     } = $props()
 
-    let activeMode: PanelMode = $state(mode)
-    let pickedCharIdx = $state(charIndex ?? $selectedCharID ?? 0)
-    let pickedModuleId = $state(moduleId ?? DBState.db.modules?.[0]?.id ?? '')
+    let activeMode: PanelMode = $state(untrack(() => mode))
+    let pickedCharIdx = $state(untrack(() => charIndex ?? $selectedCharID ?? 0))
+    let pickedModuleId = $state(untrack(() => moduleId ?? DBState.db.modules?.[0]?.id ?? ''))
 
     $effect(() => {
         if (!fullscreen) {
@@ -208,6 +208,9 @@
         return () => { if (debounceTimer) clearTimeout(debounceTimer) }
     })
 
+    let searchOpen = $state(false)
+    let filterMenuOpen = $state(false)
+    let showToolsSheet = $state(false)
     let globalSearchMode = $state(false)
     let activeFolderKey = $state('__all__')
     let regexTypeFilter = $state('all')
@@ -218,6 +221,187 @@
     let regexClipCount = $state(getRegexClipboardCount())
     let toastText = $state('')
     let toastTimer: ReturnType<typeof setTimeout> | null = null
+
+    // Swipe-to-reveal quick actions (Lorebook & Regex rows) with strict vertical-scroll lock
+    const SWIPE_MAX_PX = 164
+    const SWIPE_SNAP_PX = 56
+    let swipedRowKey = $state<string | null>(null)
+    let dragRowKey = $state<string | null>(null)
+    let dragOffsetX = $state(0)
+    let touchOrigin = { x: 0, y: 0, baseX: 0 }
+    let touchLock: 'idle' | 'scroll' | 'swipe' = 'idle'
+    let swipeJustEnded = false
+
+    function onRowTouchStart(e: TouchEvent, key: string) {
+        if (selectMode || e.touches.length !== 1) return
+        const t = e.touches[0]
+        touchOrigin = { x: t.clientX, y: t.clientY, baseX: swipedRowKey === key ? -SWIPE_MAX_PX : 0 }
+        touchLock = 'idle'
+        dragRowKey = key
+        dragOffsetX = touchOrigin.baseX
+    }
+
+    function onRowTouchMove(e: TouchEvent, key: string) {
+        if (dragRowKey !== key || e.touches.length !== 1) return
+        const t = e.touches[0]
+        const dx = t.clientX - touchOrigin.x
+        const dy = t.clientY - touchOrigin.y
+        if (touchLock === 'idle') {
+            if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 6) {
+                touchLock = 'scroll'
+                dragRowKey = null
+                return
+            }
+            if (Math.abs(dx) > Math.abs(dy) * 1.3 && Math.abs(dx) > 10) {
+                touchLock = 'swipe'
+                if (swipedRowKey && swipedRowKey !== key) swipedRowKey = null
+            } else {
+                return
+            }
+        }
+        if (touchLock === 'swipe') {
+            e.preventDefault()
+            const raw = touchOrigin.baseX + dx
+            dragOffsetX = Math.max(-SWIPE_MAX_PX, Math.min(0, raw))
+        }
+    }
+
+    function onRowTouchEnd(key: string) {
+        if (dragRowKey !== key) return
+        if (touchLock === 'swipe') {
+            swipedRowKey = dragOffsetX <= -SWIPE_SNAP_PX ? key : null
+            swipeJustEnded = true
+            setTimeout(() => { swipeJustEnded = false }, 220)
+        }
+        dragRowKey = null
+        dragOffsetX = 0
+        touchLock = 'idle'
+    }
+
+    function rowTranslateX(key: string): number {
+        if (dragRowKey === key && touchLock === 'swipe') return dragOffsetX
+        return swipedRowKey === key ? -SWIPE_MAX_PX : 0
+    }
+
+    function toggleSwipeRow(key: string) {
+        swipedRowKey = swipedRowKey === key ? null : key
+    }
+
+    function splitKeywords(raw?: string): string[] {
+        if (!raw) return []
+        return raw.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6)
+    }
+
+    function folderNameOf(folderKey?: string): string {
+        if (!folderKey) return ''
+        return loreFolders.find((f) => f.key === folderKey)?.name ?? ''
+    }
+
+    function regexStageColor(stage?: string): string {
+        switch (stage) {
+            case 'editdisplay': return '#7dd3fc'
+            case 'editoutput': return '#fcd34d'
+            case 'editinput': return '#6ee7b7'
+            case 'editprocess': return '#c4b5fd'
+            case 'edittrans': return '#f4a8b8'
+            case 'disabled': return '#64748b'
+            default: return '#93c5fd'
+        }
+    }
+
+    let isModuleTarget = $derived(activeMode === 'moduleLore' || activeMode === 'moduleRegex')
+    let topTabKind = $derived<'lore' | 'regex' | 'chats' | 'hypa'>(
+        isRegexMode ? 'regex' : activeMode === 'chatManager' ? 'chats' : activeMode === 'hypa' ? 'hypa' : 'lore'
+    )
+
+    function switchTopTab(tab: 'lore' | 'regex' | 'chats' | 'hypa') {
+        if (tab === 'lore') activeMode = isModuleTarget ? 'moduleLore' : 'charLore'
+        else if (tab === 'regex') activeMode = isModuleTarget ? 'moduleRegex' : 'charRegex'
+        else if (tab === 'chats') activeMode = 'chatManager'
+        else activeMode = 'hypa'
+    }
+
+    function switchTargetKind(kind: 'bot' | 'module') {
+        if (kind === 'module') {
+            activeMode = isRegexMode ? 'moduleRegex' : 'moduleLore'
+        } else {
+            activeMode = isRegexMode ? 'charRegex' : 'charLore'
+        }
+    }
+
+    let currentFilterTitle = $derived.by(() => {
+        if (isRegexMode) {
+            const label = regexTypeFilter === 'all' ? `전체 ${regexList.length}` : (REGEX_TYPE_LABELS[regexTypeFilter] ?? regexTypeFilter)
+            return `정규식 · ${label}`
+        }
+        const scopeLabel = activeMode === 'chatLore' ? '채팅 로어' : activeMode === 'moduleLore' ? '모듈 로어' : '봇 로어'
+        if (activeFolderKey === '__all__') return `${scopeLabel} · 전체 ${filteredLore.length}`
+        if (activeFolderKey === '__unfiled__') return `${scopeLabel} · 미분류 ${filteredLore.length}`
+        return `${scopeLabel} · ${folderNameOf(activeFolderKey) || '폴더'}`
+    })
+
+    // Single-row quick duplicate / delete / toggle helpers (used by swipe tray & inline drawer)
+    function handleDuplicateSingleLore(index: number) {
+        const src = loreList[index]
+        if (!src) return
+        pushUndo('로어 복제')
+        const copy = structuredClone(src)
+        copy.comment = copy.comment ? `${copy.comment} (복사)` : '복사된 로어'
+        const next = [...loreList]
+        next.splice(index + 1, 0, copy)
+        commitLore(next)
+        swipedRowKey = null
+        showToast('로어를 복제했어요')
+    }
+
+    async function handleDeleteSingleLore(index: number) {
+        const src = loreList[index]
+        if (!src) return
+        const ok = await alertConfirm(`"${src.comment || src.key || '이 로어'}"를 삭제할까요? (되돌리기 가능)`)
+        if (!ok) return
+        pushUndo('로어 삭제')
+        const next = loreList.filter((_, i) => i !== index)
+        commitLore(next)
+        if (expandedIndex === index) expandedIndex = null
+        swipedRowKey = null
+        showToast('로어를 삭제했어요')
+    }
+
+    function handleDuplicateSingleRegex(index: number) {
+        const src = regexList[index]
+        if (!src) return
+        pushUndo('정규식 복제')
+        const copy = structuredClone(src)
+        copy.comment = copy.comment ? `${copy.comment} (복사)` : '복사된 정규식'
+        const next = [...regexList]
+        next.splice(index + 1, 0, copy)
+        commitRegex(next)
+        swipedRowKey = null
+        showToast('정규식을 복제했어요')
+    }
+
+    function handleToggleRegexDisabled(index: number) {
+        const src = regexList[index]
+        if (!src) return
+        pushUndo(src.type === 'disabled' ? '정규식 켜기' : '정규식 끄기')
+        src.type = src.type === 'disabled' ? 'editdisplay' : 'disabled'
+        markCurrentDirty()
+        swipedRowKey = null
+        showToast(src.type === 'disabled' ? '정규식을 껐어요' : '정규식을 켰어요')
+    }
+
+    async function handleDeleteSingleRegex(index: number) {
+        const src = regexList[index]
+        if (!src) return
+        const ok = await alertConfirm(`"${src.comment || src.in || '이 정규식'}"을 삭제할까요? (되돌리기 가능)`)
+        if (!ok) return
+        pushUndo('정규식 삭제')
+        const next = regexList.filter((_, i) => i !== index)
+        commitRegex(next)
+        if (expandedIndex === index) expandedIndex = null
+        swipedRowKey = null
+        showToast('정규식을 삭제했어요')
+    }
 
     $effect(() => {
         activeMode
@@ -712,86 +896,74 @@
 <div class="og-root" class:og-fullscreen={fullscreen}>
     {#if fullscreen}
         <header class="og-header">
-            <div class="og-title">
-                <BookOpenIcon size={18} />
-                <span>정리의 신</span>
-            </div>
-            <div class="flex items-center gap-1.5">
-                {#if undoCount > 0}
-                    <button type="button" class="og-chip" onclick={performUndo}>
-                        <Undo2Icon size={13} /> 되돌리기({undoCount})
-                    </button>
+            <div class="og-header-left">
+                <span class="og-title">정리의 신</span>
+                <div class="og-scope-switch">
+                    <button type="button" class:active={!isModuleTarget} onclick={() => switchTargetKind('bot')}>봇</button>
+                    <button type="button" class:active={isModuleTarget} onclick={() => switchTargetKind('module')}>모듈</button>
+                </div>
+                {#if isModuleTarget}
+                    <select class="og-target-select" bind:value={pickedModuleId}>
+                        {#each DBState.db.modules as m, mIdx ((m.id || 'm') + ':' + mIdx)}
+                            <option value={m.id}>
+                                {enabledModuleIds.has(m.id) ? '● ' : '○ '}{m.name}
+                            </option>
+                        {/each}
+                    </select>
+                {:else}
+                    <select class="og-target-select" bind:value={pickedCharIdx}>
+                        {#each DBState.db.characters as c, idx ((c.chaId || 'c') + ':' + idx)}
+                            {#if c.type === 'character'}
+                                <option value={idx}>{c.name}</option>
+                            {/if}
+                        {/each}
+                    </select>
                 {/if}
-                <button type="button" class="og-chip" onclick={() => { showConflictSheet = true }}>
-                    <AlertTriangleIcon size={13} /> 모듈 충돌 점검
-                </button>
-                <button type="button" class="og-icon-btn" aria-label="닫기" onclick={handleClose}>
-                    <XIcon size={20} />
-                </button>
+            </div>
+            <div class="og-header-right">
+                {#if undoCount > 0}
+                    <button type="button" class="og-ghost-btn" onclick={performUndo}>되돌리기({undoCount})</button>
+                {/if}
+                <button type="button" class="og-ghost-btn" aria-label="닫기" onclick={handleClose}>✕</button>
             </div>
         </header>
 
-        <div class="og-mode-tabs">
-            <button type="button" class:active={activeMode === 'charLore'} onclick={() => { activeMode = 'charLore' }}>봇 로어</button>
-            <button type="button" class:active={activeMode === 'chatLore'} onclick={() => { activeMode = 'chatLore' }}>채팅 로어</button>
-            <button type="button" class:active={activeMode === 'moduleLore'} onclick={() => { activeMode = 'moduleLore' }}>모듈 로어</button>
-            <button type="button" class:active={activeMode === 'charRegex'} onclick={() => { activeMode = 'charRegex' }}>봇 정규식</button>
-            <button type="button" class:active={activeMode === 'moduleRegex'} onclick={() => { activeMode = 'moduleRegex' }}>모듈 정규식</button>
-            <button type="button" class:active={activeMode === 'chatManager'} onclick={() => { activeMode = 'chatManager' }}>채팅 관리</button>
-            <button type="button" class:active={activeMode === 'hypa'} onclick={() => { activeMode = 'hypa' }}>Hypa 요약</button>
-        </div>
-
-        <div class="og-target-row">
-            {#if activeMode === 'moduleLore' || activeMode === 'moduleRegex'}
-                <select class="og-select" bind:value={pickedModuleId}>
-                    {#each DBState.db.modules as m, mIdx ((m.id || 'm') + ':' + mIdx)}
-                        <option value={m.id}>
-                            {enabledModuleIds.has(m.id) ? '● ' : '○ '}{m.name} ({activeMode === 'moduleRegex' ? (m.regex?.length ?? 0) : (m.lorebook?.length ?? 0)})
-                        </option>
-                    {/each}
-                </select>
-            {:else}
-                <select class="og-select" bind:value={pickedCharIdx}>
-                    {#each DBState.db.characters as c, idx ((c.chaId || 'c') + ':' + idx)}
-                        {#if c.type === 'character'}
-                            <option value={idx}>{c.name}</option>
-                        {/if}
-                    {/each}
-                </select>
+        <!-- Fixed 4 Underline Tabs (Never clipped by horizontal scroll!) -->
+        <nav class="og-underline-nav">
+            <button type="button" class:active={topTabKind === 'lore'} onclick={() => switchTopTab('lore')}>로어북</button>
+            <button type="button" class:active={topTabKind === 'regex'} onclick={() => switchTopTab('regex')}>정규식</button>
+            {#if !isModuleTarget}
+                <button type="button" class:active={topTabKind === 'chats'} onclick={() => switchTopTab('chats')}>채팅방</button>
+                <button type="button" class:active={topTabKind === 'hypa'} onclick={() => switchTopTab('hypa')}>요약</button>
             {/if}
-        </div>
+        </nav>
     {/if}
 
     {#if activeMode === 'chatManager'}
         <div class="og-list">
             {#if targetChar}
                 {#each targetChar.chats as chat, cIdx ((chat.id || 'chat') + ':' + cIdx)}
-                    <div class="og-card p-2.5 flex flex-col gap-2">
+                    <div class="og-chat-row">
                         <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-2 min-w-0">
-                                <MessageSquareIcon size={15} class="opacity-60 shrink-0" />
-                                <input
-                                    class="og-input"
-                                    type="text"
-                                    value={chat.name || `채팅 #${cIdx + 1}`}
-                                    oninput={(e) => {
-                                        chat.name = e.currentTarget.value
-                                        markCharacterDirtyByIndex(DBState.db.characters, pickedCharIdx)
-                                    }}
-                                />
-                            </div>
-                            <button type="button" class="og-chip og-chip-danger" onclick={() => handleDeleteChat(cIdx)}>
-                                <Trash2Icon size={13} />
-                            </button>
+                            <input
+                                class="og-line-input font-semibold"
+                                type="text"
+                                value={chat.name || `채팅 #${cIdx + 1}`}
+                                oninput={(e) => {
+                                    chat.name = e.currentTarget.value
+                                    markCharacterDirtyByIndex(DBState.db.characters, pickedCharIdx)
+                                }}
+                            />
+                            <button type="button" class="og-danger text-xs shrink-0" onclick={() => handleDeleteChat(cIdx)}>삭제</button>
                         </div>
-                        <div class="flex items-center gap-2 text-xs">
-                            <span class="opacity-70 shrink-0">페르소나:</span>
+                        <div class="flex items-center gap-2 text-xs mt-1.5">
+                            <span class="og-muted shrink-0">페르소나 고정:</span>
                             <select
-                                class="og-select"
+                                class="og-line-select flex-1"
                                 value={chat.bindedPersona ?? ''}
                                 onchange={(e) => handleBindPersonaToChat(cIdx, e.currentTarget.value)}
                             >
-                                <option value="">(기본 페르소나 따르기)</option>
+                                <option value="">(봇 기본 / 전역 따르기)</option>
                                 {#each DBState.db.personas ?? [] as p, pIdx ((p.id || p.name || 'p') + ':' + pIdx)}
                                     <option value={p.id}>{p.name}</option>
                                 {/each}
@@ -812,13 +984,13 @@
                     <div class="og-empty">이 채팅에 저장된 HypaV3 요약이 없어요</div>
                 {:else}
                     {#each summaries as sum, sIdx (sIdx)}
-                        <div class="og-card p-2.5 flex flex-col gap-1.5">
-                            <div class="flex items-center justify-between text-xs opacity-75">
+                        <div class="og-chat-row">
+                            <div class="flex items-center justify-between text-xs og-muted mb-1">
                                 <span>요약 #{sIdx + 1}</span>
-                                <span>{sum.isImportant ? '★ 중요' : ''}</span>
+                                <span class="text-[#fcd34d]">{sum.isImportant ? '★ 중요' : ''}</span>
                             </div>
                             <textarea
-                                class="og-textarea"
+                                class="og-area-input"
                                 rows="3"
                                 value={sum.text ?? ''}
                                 oninput={(e) => {
@@ -832,116 +1004,130 @@
             </div>
         {/if}
     {:else}
-        <!-- Lore / Regex Toolbar -->
-        <div class="og-toolbar">
-            <div class="og-search">
-                <SearchIcon size={15} />
-                <input
-                    type="text"
-                    placeholder={globalSearchMode ? '모든 봇·모듈 전체 검색' : (isRegexMode ? '정규식 이름·패턴 검색' : '로어북 이름·키·내용 검색')}
-                    bind:value={searchQuery}
-                />
-                {#if searchQuery}
-                    <button type="button" class="og-clear" onclick={() => { searchQuery = '' }}><XIcon size={14} /></button>
-                {/if}
-            </div>
+        <!-- SINGLE ULTRA-CLEAN 1-ROW HEADER BAR -->
+        <div class="og-topbar">
             <button
                 type="button"
-                class="og-btn"
-                class:og-btn-primary={globalSearchMode}
-                title="모든 봇·모듈 전체 검색"
-                onclick={() => { globalSearchMode = !globalSearchMode }}
+                class="og-scope-trigger"
+                onclick={() => { filterMenuOpen = !filterMenuOpen }}
             >
-                <GlobeIcon size={15} />
-                <span>{globalSearchMode ? '전체' : '현재'}</span>
+                <span class="truncate">{currentFilterTitle}</span>
+                <span class="og-caret">{filterMenuOpen ? '▴' : '▾'}</span>
             </button>
-            <button type="button" class="og-btn og-btn-primary" onclick={isRegexMode ? handleAddRegex : handleAddLore} disabled={hydratingChat}>
-                <PlusIcon size={15} /><span>추가</span>
-            </button>
-        </div>
 
-        <div class="og-actions-row">
-            {#if !fullscreen && undoCount > 0}
-                <button type="button" class="og-chip" onclick={performUndo}>
-                    <Undo2Icon size={13} /> 되돌리기
-                </button>
-            {/if}
-            <button type="button" class="og-chip" class:active={selectMode} onclick={() => {
-                selectMode = !selectMode
-                if (!selectMode) selectedIndices = new Set()
-            }}>
-                <CheckSquareIcon size={13} /> 선택
-            </button>
-            {#if !isRegexMode}
-                <button type="button" class="og-chip" onclick={handleAddFolder}>
-                    <FolderPlusIcon size={13} /> 폴더 추가
-                </button>
-                {#if loreFolders.length > 0}
-                    <button type="button" class="og-chip" onclick={() => { showFolderManageSheet = true }}>
-                        <PencilIcon size={13} /> 폴더 관리
-                    </button>
+            <div class="og-top-actions">
+                {#if !fullscreen && undoCount > 0}
+                    <button type="button" class="og-ghost-btn" onclick={performUndo}>되돌리기</button>
                 {/if}
-                <button type="button" class="og-chip" onclick={handleDedupeLore}>
-                    <SparklesIcon size={13} /> 중복 정리
+                <button type="button" class="og-ghost-btn" class:active={searchOpen} onclick={() => { searchOpen = !searchOpen; if (!searchOpen) { searchQuery = ''; globalSearchMode = false } }}>
+                    검색
                 </button>
-            {:else}
-                <button type="button" class="og-chip og-chip-accent" onclick={() => { showTraceSheet = true; void runRealTrace() }}>
-                    <PlayIcon size={13} /> 실제 추적 테스트
+                <button type="button" class="og-accent-btn" onclick={isRegexMode ? handleAddRegex : handleAddLore} disabled={hydratingChat}>
+                    + 추가
                 </button>
-            {/if}
-            <button type="button" class="og-chip" onclick={handleCopySelected}>
-                <ClipboardCopyIcon size={13} /> 복사
-            </button>
-            {#if (isRegexMode ? regexClipCount : loreClipCount) > 0}
-                <button type="button" class="og-chip og-chip-accent" onclick={handlePaste}>
-                    <ClipboardPasteIcon size={13} /> 붙여넣기({isRegexMode ? regexClipCount : loreClipCount})
+                <button
+                    type="button"
+                    class="og-ghost-btn"
+                    class:active={selectMode}
+                    onclick={() => {
+                        selectMode = !selectMode
+                        if (!selectMode) selectedIndices = new Set()
+                        swipedRowKey = null
+                    }}
+                >
+                    {selectMode ? '완료' : '선택'}
                 </button>
-            {/if}
-            <button type="button" class="og-chip" onclick={() => { showImportFromSheet = true }}>
-                <UploadIcon size={13} /> 다른 봇/모듈에서
-            </button>
-            <button type="button" class="og-chip" onclick={handleExportJson}>
-                <DownloadIcon size={13} /> JSON 저장
-            </button>
-            <button type="button" class="og-chip" onclick={handleImportJson}>
-                <UploadIcon size={13} /> JSON 불러오기
-            </button>
+                <button type="button" class="og-ghost-btn" onclick={() => { showToolsSheet = true }}>
+                    도구
+                </button>
+            </div>
         </div>
 
-        {#if !globalSearchMode}
-            {#if isRegexMode}
-                <div class="og-filter-bar">
-                    <button type="button" class="og-pill" class:active={regexTypeFilter === 'all'} onclick={() => { regexTypeFilter = 'all' }}>
-                        전체 ({regexList.length})
-                    </button>
-                    {#each Object.entries(REGEX_TYPE_LABELS) as [key, label] (key)}
-                        <button type="button" class="og-pill" class:active={regexTypeFilter === key} onclick={() => { regexTypeFilter = key }}>
-                            {label}
+        <!-- Expandable Underline Search Row (with Current vs Global toggle) -->
+        {#if searchOpen}
+            <div class="og-search-row">
+                <input
+                    type="text"
+                    placeholder={globalSearchMode ? '모든 봇·모듈 전체 검색...' : (isRegexMode ? '정규식 이름·패턴 검색...' : '로어 제목·키워드·내용 검색...')}
+                    bind:value={searchQuery}
+                />
+                <button
+                    type="button"
+                    class="og-scope-badge"
+                    class:active={globalSearchMode}
+                    onclick={() => { globalSearchMode = !globalSearchMode }}
+                >
+                    {globalSearchMode ? '전체 봇·모듈' : '현재 목록'}
+                </button>
+                {#if searchQuery}
+                    <button type="button" class="og-ghost-btn" onclick={() => { searchQuery = '' }}>✕</button>
+                {/if}
+            </div>
+        {/if}
+
+        <!-- Unified Scope & Folder/Stage Dropdown -->
+        {#if filterMenuOpen}
+            <div class="og-dropdown">
+                {#if !isRegexMode && !isModuleTarget}
+                    <div class="og-dd-scope-row">
+                        <button type="button" class:active={activeMode === 'charLore'} onclick={() => { activeMode = 'charLore'; filterMenuOpen = false }}>
+                            봇 전체 로어 ({targetChar?.globalLore?.filter((x) => x && !isLoreFolder(x)).length ?? 0})
                         </button>
-                    {/each}
-                </div>
-            {:else if loreFolders.length > 0}
-                <div class="og-filter-bar">
-                    <button type="button" class="og-pill" class:active={activeFolderKey === '__all__'} onclick={() => { activeFolderKey = '__all__' }}>
-                        전체
-                    </button>
-                    <button type="button" class="og-pill" class:active={activeFolderKey === '__unfiled__'} onclick={() => { activeFolderKey = '__unfiled__' }}>
-                        미분류
-                    </button>
-                    {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
-                        <button type="button" class="og-pill" class:active={activeFolderKey === f.key} onclick={() => { activeFolderKey = f.key }}>
-                            <FolderIcon size={12} /> {f.name}
+                        <button type="button" class:active={activeMode === 'chatLore'} onclick={() => { activeMode = 'chatLore'; filterMenuOpen = false }}>
+                            현재 채팅 로어
                         </button>
-                    {/each}
-                </div>
-            {/if}
+                    </div>
+                {/if}
+
+                {#if isRegexMode}
+                    <div class="og-dd-sec">
+                        <button type="button" class="og-dd-row" class:active={regexTypeFilter === 'all'} onclick={() => { regexTypeFilter = 'all'; filterMenuOpen = false }}>
+                            <span>전체 단계 ({regexList.length})</span>
+                            {#if regexTypeFilter === 'all'}<span>✓</span>{/if}
+                        </button>
+                        {#each Object.entries(REGEX_TYPE_LABELS) as [key, label] (key)}
+                            <button type="button" class="og-dd-row" class:active={regexTypeFilter === key} onclick={() => { regexTypeFilter = key; filterMenuOpen = false }}>
+                                <span class="flex items-center gap-2">
+                                    <span class="og-stage-dot" style="background: {regexStageColor(key)};"></span>
+                                    <span>{label}</span>
+                                </span>
+                                {#if regexTypeFilter === key}<span>✓</span>{/if}
+                            </button>
+                        {/each}
+                    </div>
+                {:else}
+                    <div class="og-dd-sec">
+                        <button type="button" class="og-dd-row" class:active={activeFolderKey === '__all__'} onclick={() => { activeFolderKey = '__all__'; filterMenuOpen = false }}>
+                            <span>전체 폴더 보기</span>
+                            {#if activeFolderKey === '__all__'}<span>✓</span>{/if}
+                        </button>
+                        <button type="button" class="og-dd-row" class:active={activeFolderKey === '__unfiled__'} onclick={() => { activeFolderKey = '__unfiled__'; filterMenuOpen = false }}>
+                            <span>미분류</span>
+                            {#if activeFolderKey === '__unfiled__'}<span>✓</span>{/if}
+                        </button>
+                        {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
+                            <button type="button" class="og-dd-row" class:active={activeFolderKey === f.key} onclick={() => { activeFolderKey = f.key; filterMenuOpen = false }}>
+                                <span>📁 {f.name}</span>
+                                {#if activeFolderKey === f.key}<span>✓</span>{/if}
+                            </button>
+                        {/each}
+                    </div>
+                    <div class="og-dd-foot">
+                        <button type="button" class="og-link-accent" onclick={() => { filterMenuOpen = false; handleAddFolder() }}>+ 새 폴더 추가</button>
+                        {#if loreFolders.length > 0}
+                            <button type="button" class="og-ghost-btn" onclick={() => { filterMenuOpen = false; showFolderManageSheet = true }}>폴더 관리</button>
+                        {/if}
+                    </div>
+                {/if}
+            </div>
         {/if}
 
         {#if toastText}
             <div class="og-toast">{toastText}</div>
         {/if}
 
-        <div class="og-list">
+        <!-- ZERO-CARD EDITORIAL INDEX LIST (Lore Keyword Chips vs Regex Stage Pipeline + Left Swipe!) -->
+        <div class="og-list" class:has-dock={selectMode}>
             {#if hydratingChat}
                 <div class="og-empty">내려 둔 채팅의 로어북을 안전하게 불러오는 중이에요...</div>
             {:else if globalSearchMode}
@@ -952,13 +1138,13 @@
                         <div class="og-empty">일치하는 정규식이 없어요</div>
                     {:else}
                         {#each globalRegexHits as hit (hit.scope + ':' + hit.targetId + ':' + hit.index)}
-                            <div class="og-hit">
+                            <div class="og-hit" style="border-left: 3px solid {regexStageColor(hit.script.type)};">
                                 <div class="og-hit-head">
-                                    <span class="og-hit-scope">{hit.moduleEnabled ? '● ' : ''}{hit.targetName}</span>
-                                    <span class="og-hit-badge">{REGEX_TYPE_LABELS[hit.script.type] ?? hit.script.type}</span>
+                                    <span>{hit.moduleEnabled ? '● ' : ''}{hit.targetName}</span>
+                                    <span style="color: {regexStageColor(hit.script.type)};">{REGEX_TYPE_LABELS[hit.script.type] ?? hit.script.type}</span>
                                 </div>
                                 <div class="og-hit-title">{hit.script.comment || '이름 없는 정규식'}</div>
-                                <div class="og-hit-sub">{hit.script.in}</div>
+                                <div class="og-code-in">{hit.script.in}</div>
                             </div>
                         {/each}
                     {/if}
@@ -966,10 +1152,10 @@
                     <div class="og-empty">일치하는 로어북이 없어요</div>
                 {:else}
                     {#each globalLoreHits as hit (hit.scope + ':' + hit.targetId + ':' + hit.index)}
-                        <div class="og-hit">
+                        <div class="og-hit" style="border-left: 3px solid {hit.entry.alwaysActive ? '#6ee7b7' : '#64748b'};">
                             <div class="og-hit-head">
-                                <span class="og-hit-scope">{hit.moduleEnabled ? '● ' : ''}{hit.targetName}</span>
-                                <span class="og-hit-badge">{hit.entry.alwaysActive ? '항상' : '키워드'}</span>
+                                <span>{hit.moduleEnabled ? '● ' : ''}{hit.targetName}</span>
+                                <span class={hit.entry.alwaysActive ? 'text-[#6ee7b7]' : 'og-muted'}>{hit.entry.alwaysActive ? '● 상시' : '키워드'}</span>
                             </div>
                             <div class="og-hit-title">{hit.entry.comment || hit.entry.key || '이름 없는 로어'}</div>
                             <div class="og-hit-sub">{hit.entry.content?.slice(0, 120)}</div>
@@ -981,199 +1167,372 @@
                     <div class="og-empty">정규식이 없어요</div>
                 {:else}
                     {#each filteredRegex as { index, item } (index)}
+                        {@const rKey = `rx:${index}`}
                         {@const isOpen = expandedIndex === index}
                         {@const isSel = selectedIndices.has(index)}
-                        <div class="og-card" class:selected={isSel}>
-                            <div class="og-card-head">
-                                <div class="og-card-top">
-                                    {#if selectMode}
-                                        <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
-                                    {/if}
-                                    <button type="button" class="og-card-toggle" onclick={() => { expandedIndex = isOpen ? null : index }}>
-                                        {#if isOpen}<ChevronDownIcon size={15} class="shrink-0" />{:else}<ChevronRightIcon size={15} class="shrink-0" />{/if}
-                                        <span class="og-card-title">{item.comment || item.in || `정규식 #${index + 1}`}</span>
-                                    </button>
-                                </div>
-                                <div class="og-card-meta">
-                                    <span class="og-type-badge" class:disabled={item.type === 'disabled'}>{REGEX_TYPE_LABELS[item.type] ?? item.type}</span>
-                                    <div class="og-card-arrows">
-                                        <button type="button" class="og-mini-btn" aria-label="위로" onclick={() => handleMoveRegex(index, -1)}><ArrowUpIcon size={13} /></button>
-                                        <button type="button" class="og-mini-btn" aria-label="아래로" onclick={() => handleMoveRegex(index, 1)}><ArrowDownIcon size={13} /></button>
-                                    </div>
-                                </div>
+                        {@const stageCol = regexStageColor(item.type)}
+                        {@const tx = rowTranslateX(rKey)}
+                        <div class="og-swipe-wrap" class:selected={isSel}>
+                            <!-- Underlying Right Action Tray (Revealed on Left Swipe or ⋯) -->
+                            <div class="og-swipe-tray">
+                                <button type="button" class="og-tray-btn" onclick={() => handleDuplicateSingleRegex(index)}>복제</button>
+                                <button type="button" class="og-tray-btn text-[#9bb8ff]" onclick={() => handleToggleRegexDisabled(index)}>
+                                    {item.type === 'disabled' ? '켜기' : '끄기'}
+                                </button>
+                                <button type="button" class="og-tray-btn og-tray-danger" onclick={() => handleDeleteSingleRegex(index)}>삭제</button>
                             </div>
-                            {#if isOpen}
-                                <div class="og-editor">
-                                    <label class="og-field">
-                                        <span>이름</span>
-                                        <input class="og-input" type="text" value={item.comment} oninput={(e) => { item.comment = e.currentTarget.value; markCurrentDirty() }} />
-                                    </label>
-                                    <div class="og-field-row">
-                                        <label class="og-field flex-1">
-                                            <span>실행 단계</span>
-                                            <select class="og-select" value={item.type} onchange={(e) => { item.type = e.currentTarget.value; markCurrentDirty() }}>
-                                                {#each Object.entries(REGEX_TYPE_LABELS) as [k, l] (k)}
-                                                    <option value={k}>{l}</option>
-                                                {/each}
-                                            </select>
-                                        </label>
-                                        <label class="og-field w-24">
-                                            <span>플래그</span>
-                                            <input class="og-input" type="text" value={item.flag ?? 'g'} oninput={(e) => { item.flag = e.currentTarget.value; item.ableFlag = true; markCurrentDirty() }} />
-                                        </label>
+
+                            <!-- Foreground Sliding Row -->
+                            <div
+                                class="og-swipe-fg og-regex-row"
+                                class:og-disabled-row={item.type === 'disabled'}
+                                style="transform: translateX({tx}px); border-left: 3px solid {stageCol};"
+                                ontouchstart={(e) => onRowTouchStart(e, rKey)}
+                                ontouchmove={(e) => onRowTouchMove(e, rKey)}
+                                ontouchend={() => onRowTouchEnd(rKey)}
+                                ontouchcancel={() => onRowTouchEnd(rKey)}
+                            >
+                                {#if selectMode}
+                                    <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
+                                {/if}
+                                <button
+                                    type="button"
+                                    class="og-row-hit"
+                                    onclick={() => {
+                                        if (swipeJustEnded) return
+                                        if (swipedRowKey === rKey) { swipedRowKey = null; return }
+                                        if (selectMode) { toggleSelect(index); return }
+                                        expandedIndex = isOpen ? null : index
+                                    }}
+                                >
+                                    <div class="og-row-top">
+                                        <span class="og-row-title" class:line-through={item.type === 'disabled'}>
+                                            {item.comment || item.in || `정규식 #${index + 1}`}
+                                        </span>
+                                        <span class="og-stage-tag" style="color: {stageCol}; background: {stageCol}1c;">
+                                            {REGEX_TYPE_LABELS[item.type] ?? item.type}
+                                        </span>
                                     </div>
-                                    <label class="og-field">
-                                        <span>IN (찾을 정규식)</span>
-                                        <textarea class="og-textarea" rows="2" value={item.in} oninput={(e) => { item.in = e.currentTarget.value; markCurrentDirty() }}></textarea>
+                                    <div class="og-code-stack">
+                                        <div class="og-code-in"><span>IN</span>{item.in || '(비어 있음)'}</div>
+                                        <div class="og-code-out"><span>OUT</span>{item.out ? item.out.replace(/\s+/g, ' ').slice(0, 90) : '(삭제)'}</div>
+                                    </div>
+                                </button>
+                                {#if !selectMode}
+                                    <button type="button" class="og-more-dots" aria-label="빠른 동작" onclick={() => toggleSwipeRow(rKey)}>⋯</button>
+                                {/if}
+                            </div>
+                        </div>
+
+                        {#if isOpen && !selectMode}
+                            <div class="og-drawer">
+                                <div class="og-drawer-bar">
+                                    <div class="flex items-center gap-3">
+                                        <button type="button" class="og-ghost-btn" onclick={() => handleMoveRegex(index, -1)}>위로 ↑</button>
+                                        <button type="button" class="og-ghost-btn" onclick={() => handleMoveRegex(index, 1)}>아래로 ↓</button>
+                                        <button type="button" class="og-link-accent" onclick={() => { showTraceSheet = true; void runRealTrace() }}>▶ 추적</button>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <button type="button" class="og-ghost-btn" onclick={() => handleDuplicateSingleRegex(index)}>복제</button>
+                                        <button type="button" class="og-danger text-xs font-semibold" onclick={() => handleDeleteSingleRegex(index)}>삭제</button>
+                                    </div>
+                                </div>
+                                <label class="og-field">
+                                    <span>이름</span>
+                                    <input class="og-line-input" type="text" value={item.comment} oninput={(e) => { item.comment = e.currentTarget.value; markCurrentDirty() }} />
+                                </label>
+                                <div class="og-field-row">
+                                    <label class="og-field flex-1">
+                                        <span>실행 단계</span>
+                                        <select class="og-line-select" value={item.type} onchange={(e) => { item.type = e.currentTarget.value; markCurrentDirty() }}>
+                                            {#each Object.entries(REGEX_TYPE_LABELS) as [k, l] (k)}
+                                                <option value={k}>{l}</option>
+                                            {/each}
+                                        </select>
                                     </label>
-                                    <label class="og-field">
-                                        <span>OUT (바꿀 내용)</span>
-                                        <textarea class="og-textarea" rows="3" value={item.out} oninput={(e) => { item.out = e.currentTarget.value; markCurrentDirty() }}></textarea>
+                                    <label class="og-field w-24">
+                                        <span>플래그</span>
+                                        <input class="og-line-input" type="text" value={item.flag ?? 'g'} oninput={(e) => { item.flag = e.currentTarget.value; item.ableFlag = true; markCurrentDirty() }} />
                                     </label>
                                 </div>
-                            {/if}
-                        </div>
+                                <label class="og-field">
+                                    <span>IN (찾을 정규식)</span>
+                                    <textarea class="og-area-input font-mono" rows="2" value={item.in} oninput={(e) => { item.in = e.currentTarget.value; markCurrentDirty() }}></textarea>
+                                </label>
+                                <label class="og-field">
+                                    <span>OUT (바꿀 내용)</span>
+                                    <textarea class="og-area-input font-mono" rows="3" value={item.out} oninput={(e) => { item.out = e.currentTarget.value; markCurrentDirty() }}></textarea>
+                                </label>
+                            </div>
+                        {/if}
                     {/each}
                 {/if}
             {:else if filteredLore.length === 0}
                 <div class="og-empty">로어북 항목이 없어요</div>
             {:else}
                 {#each filteredLore as { index, item } (index)}
+                    {@const lKey = `lr:${index}`}
                     {@const isOpen = expandedIndex === index}
                     {@const isSel = selectedIndices.has(index)}
-                    <div class="og-card" class:selected={isSel}>
-                        <div class="og-card-head">
-                            <div class="og-card-top">
-                                {#if selectMode}
-                                    <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
-                                {/if}
-                                <button type="button" class="og-card-toggle" onclick={() => { expandedIndex = isOpen ? null : index }}>
-                                    {#if isOpen}<ChevronDownIcon size={15} class="shrink-0" />{:else}<ChevronRightIcon size={15} class="shrink-0" />{/if}
-                                    <span class="og-card-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
-                                </button>
-                            </div>
-                            <div class="og-card-meta">
-                                {#if item.mode && item.mode !== 'normal'}
-                                    <span class="og-type-badge">{item.mode}</span>
-                                {/if}
-                                <button
-                                    type="button"
-                                    class="og-active-pill"
-                                    class:always={item.alwaysActive}
-                                    onclick={() => { item.alwaysActive = !item.alwaysActive; markCurrentDirty() }}
-                                >
-                                    {item.alwaysActive ? '항상' : '키워드'}
-                                </button>
-                                <button type="button" class="og-order" title="순서 위치 이동" onclick={() => handleJumpLorePosition(index)}>#{item.insertorder}</button>
-                                <div class="og-card-arrows">
-                                    <button type="button" class="og-mini-btn" aria-label="위로" onclick={() => handleMoveLore(index, -1)}><ArrowUpIcon size={13} /></button>
-                                    <button type="button" class="og-mini-btn" aria-label="아래로" onclick={() => handleMoveLore(index, 1)}><ArrowDownIcon size={13} /></button>
+                    {@const fName = folderNameOf(item.folder)}
+                    {@const kwList = splitKeywords(item.key)}
+                    {@const tx = rowTranslateX(lKey)}
+                    <div class="og-swipe-wrap" class:selected={isSel}>
+                        <!-- Underlying Right Action Tray (Revealed on Left Swipe or ⋯) -->
+                        <div class="og-swipe-tray">
+                            <button type="button" class="og-tray-btn" onclick={() => handleDuplicateSingleLore(index)}>복제</button>
+                            <button type="button" class="og-tray-btn text-[#9bb8ff]" onclick={() => { swipedRowKey = null; handleJumpLorePosition(index) }}>순서</button>
+                            <button type="button" class="og-tray-btn og-tray-danger" onclick={() => handleDeleteSingleLore(index)}>삭제</button>
+                        </div>
+
+                        <!-- Foreground Sliding Row -->
+                        <div
+                            class="og-swipe-fg og-lore-row"
+                            style="transform: translateX({tx}px); border-left: 3px solid {item.alwaysActive ? '#6ee7b7' : '#64748b'};"
+                            ontouchstart={(e) => onRowTouchStart(e, lKey)}
+                            ontouchmove={(e) => onRowTouchMove(e, lKey)}
+                            ontouchend={() => onRowTouchEnd(lKey)}
+                            ontouchcancel={() => onRowTouchEnd(lKey)}
+                        >
+                            {#if selectMode}
+                                <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)}>{isSel ? '✓' : ''}</button>
+                            {/if}
+                            <button
+                                type="button"
+                                class="og-row-hit"
+                                onclick={() => {
+                                    if (swipeJustEnded) return
+                                    if (swipedRowKey === lKey) { swipedRowKey = null; return }
+                                    if (selectMode) { toggleSelect(index); return }
+                                    expandedIndex = isOpen ? null : index
+                                }}
+                            >
+                                <div class="og-row-top">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="og-order-mono">#{item.insertorder}</span>
+                                        <span class="og-row-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
+                                    </div>
+                                    <span
+                                        class="og-status-text"
+                                        class:always={item.alwaysActive}
+                                        role="button"
+                                        tabindex="0"
+                                        onclick={(e) => {
+                                            e.stopPropagation()
+                                            item.alwaysActive = !item.alwaysActive
+                                            markCurrentDirty()
+                                        }}
+                                        onkeydown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault()
+                                                e.stopPropagation()
+                                                item.alwaysActive = !item.alwaysActive
+                                                markCurrentDirty()
+                                            }
+                                        }}
+                                    >
+                                        {item.alwaysActive ? '● 상시' : '키워드'}
+                                    </span>
+                                </div>
+
+                                <div class="og-kw-row">
+                                    {#if fName}
+                                        <span class="og-folder-mini">📁 {fName}</span>
+                                    {/if}
+                                    {#if item.mode && item.mode !== 'normal'}
+                                        <span class="og-folder-mini text-[#c4b5fd]">{item.mode}</span>
+                                    {/if}
+                                    {#if item.alwaysActive}
+                                        <span class="text-[10.5px] text-[#6ee7b7]/80">매 턴 자동 포함</span>
+                                    {:else if kwList.length > 0}
+                                        {#each kwList as kw}
+                                            <span class="og-kw-chip">{kw}</span>
+                                        {/each}
+                                    {:else}
+                                        <span class="text-[10.5px] og-muted">키워드 없음</span>
+                                    {/if}
+                                </div>
+                            </button>
+                            {#if !selectMode}
+                                <button type="button" class="og-more-dots" aria-label="빠른 동작" onclick={() => toggleSwipeRow(lKey)}>⋯</button>
+                            {/if}
+                        </div>
+                    </div>
+
+                    {#if isOpen && !selectMode}
+                        <!-- O2: Complete Risu LoreBookData fields right where tapped -->
+                        <div class="og-drawer">
+                            <div class="og-drawer-bar">
+                                <div class="flex items-center gap-3">
+                                    <button type="button" class="og-link-accent" onclick={() => { item.alwaysActive = !item.alwaysActive; markCurrentDirty() }}>
+                                        {item.alwaysActive ? '● 상시 활성' : '○ 키워드 활성'}
+                                    </button>
+                                    <button type="button" class="og-ghost-btn" onclick={() => handleJumpLorePosition(index)}>순서 #{item.insertorder}</button>
+                                    <button type="button" class="og-ghost-btn" onclick={() => handleMoveLore(index, -1)}>↑</button>
+                                    <button type="button" class="og-ghost-btn" onclick={() => handleMoveLore(index, 1)}>↓</button>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <button type="button" class="og-ghost-btn" onclick={() => handleDuplicateSingleLore(index)}>복제</button>
+                                    <button type="button" class="og-danger text-xs font-semibold" onclick={() => handleDeleteSingleLore(index)}>삭제</button>
                                 </div>
                             </div>
-                        </div>
-                        {#if isOpen}
-                            <!-- O2: Complete Risu LoreBookData fields + instant dirty tracking -->
-                            <div class="og-editor">
-                                <label class="og-field">
-                                    <span>이름 (Comment)</span>
-                                    <input class="og-input" type="text" value={item.comment} oninput={(e) => { item.comment = e.currentTarget.value; markCurrentDirty() }} />
+
+                            <label class="og-field">
+                                <span>이름 (Comment)</span>
+                                <input class="og-line-input" type="text" value={item.comment} oninput={(e) => { item.comment = e.currentTarget.value; markCurrentDirty() }} />
+                            </label>
+                            <div class="og-field-row">
+                                <label class="og-field flex-1">
+                                    <span>모드 (Mode)</span>
+                                    <select class="og-line-select" value={item.mode ?? 'normal'} onchange={(e) => { item.mode = e.currentTarget.value as loreBook['mode']; markCurrentDirty() }}>
+                                        <option value="normal">일반 (normal)</option>
+                                        <option value="constant">상시 (constant)</option>
+                                        <option value="multiple">다중 (multiple)</option>
+                                        <option value="child">자식 (child)</option>
+                                    </select>
                                 </label>
-                                <div class="og-field-row">
-                                    <label class="og-field flex-1">
-                                        <span>모드 (Mode)</span>
-                                        <select class="og-select" value={item.mode ?? 'normal'} onchange={(e) => { item.mode = e.currentTarget.value as loreBook['mode']; markCurrentDirty() }}>
-                                            <option value="normal">일반 (normal)</option>
-                                            <option value="constant">상시 (constant)</option>
-                                            <option value="multiple">다중 (multiple)</option>
-                                            <option value="child">자식 (child)</option>
-                                        </select>
+                                <label class="og-field w-20">
+                                    <span>삽입 순서</span>
+                                    <input class="og-line-input" type="number" value={item.insertorder} oninput={(e) => { item.insertorder = Number(e.currentTarget.value) || 0; markCurrentDirty() }} />
+                                </label>
+                                <label class="og-field w-20">
+                                    <span>확률(%)</span>
+                                    <input class="og-line-input" type="number" min="0" max="100" placeholder="100" value={item.activationPercent ?? ''} oninput={(e) => {
+                                        const v = e.currentTarget.value.trim()
+                                        item.activationPercent = v === '' ? undefined : Math.max(0, Math.min(100, Number(v) || 0))
+                                        markCurrentDirty()
+                                    }} />
+                                </label>
+                            </div>
+
+                            {#if !item.alwaysActive}
+                                <label class="og-field">
+                                    <span>활성 키 (쉼표로 구분)</span>
+                                    <input class="og-line-input" type="text" value={item.key} oninput={(e) => { item.key = e.currentTarget.value; markCurrentDirty() }} />
+                                </label>
+                                <div class="og-check-grid">
+                                    <label class="og-check-label">
+                                        <input type="checkbox" checked={Boolean(item.selective)} onchange={(e) => { item.selective = e.currentTarget.checked; markCurrentDirty() }} />
+                                        <span>보조 키 필요</span>
                                     </label>
-                                    <label class="og-field w-24">
-                                        <span>삽입 순서</span>
-                                        <input class="og-input" type="number" value={item.insertorder} oninput={(e) => { item.insertorder = Number(e.currentTarget.value) || 0; markCurrentDirty() }} />
+                                    <label class="og-check-label">
+                                        <input type="checkbox" checked={Boolean(item.useRegex)} onchange={(e) => { item.useRegex = e.currentTarget.checked; markCurrentDirty() }} />
+                                        <span>정규식 키</span>
                                     </label>
-                                    <label class="og-field w-24">
-                                        <span>활성 확률(%)</span>
-                                        <input class="og-input" type="number" min="0" max="100" placeholder="100" value={item.activationPercent ?? ''} oninput={(e) => {
-                                            const v = e.currentTarget.value.trim()
-                                            item.activationPercent = v === '' ? undefined : Math.max(0, Math.min(100, Number(v) || 0))
+                                    <label class="og-check-label">
+                                        <input type="checkbox" checked={Boolean(item.extentions?.risu_case_sensitive)} onchange={(e) => {
+                                            item.extentions = { ...(item.extentions ?? {}), risu_case_sensitive: e.currentTarget.checked }
                                             markCurrentDirty()
                                         }} />
+                                        <span>대소문자 구분</span>
                                     </label>
                                 </div>
-
-                                {#if !item.alwaysActive}
+                                {#if item.selective}
                                     <label class="og-field">
-                                        <span>활성 키 (쉼표로 구분)</span>
-                                        <input class="og-input" type="text" value={item.key} oninput={(e) => { item.key = e.currentTarget.value; markCurrentDirty() }} />
-                                    </label>
-                                    <div class="og-check-grid">
-                                        <label class="og-check-label">
-                                            <input type="checkbox" checked={Boolean(item.selective)} onchange={(e) => { item.selective = e.currentTarget.checked; markCurrentDirty() }} />
-                                            <span>선택 모드 (보조 키 필요)</span>
-                                        </label>
-                                        <label class="og-check-label">
-                                            <input type="checkbox" checked={Boolean(item.useRegex)} onchange={(e) => { item.useRegex = e.currentTarget.checked; markCurrentDirty() }} />
-                                            <span>정규식 키 (useRegex)</span>
-                                        </label>
-                                        <label class="og-check-label">
-                                            <input type="checkbox" checked={Boolean(item.extentions?.risu_case_sensitive)} onchange={(e) => {
-                                                item.extentions = { ...(item.extentions ?? {}), risu_case_sensitive: e.currentTarget.checked }
-                                                markCurrentDirty()
-                                            }} />
-                                            <span>대소문자 구분</span>
-                                        </label>
-                                    </div>
-                                    {#if item.selective}
-                                        <label class="og-field">
-                                            <span>보조 키 (Secondary Key)</span>
-                                            <input class="og-input" type="text" value={item.secondkey ?? ''} oninput={(e) => { item.secondkey = e.currentTarget.value; markCurrentDirty() }} />
-                                        </label>
-                                    {/if}
-                                {/if}
-
-                                {#if loreFolders.length > 0}
-                                    <label class="og-field">
-                                        <span>폴더</span>
-                                        <select class="og-select" value={item.folder ?? ''} onchange={(e) => {
-                                            const v = e.currentTarget.value
-                                            if (v) item.folder = v
-                                            else delete item.folder
-                                            markCurrentDirty()
-                                        }}>
-                                            <option value="">미분류</option>
-                                            {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
-                                                <option value={f.key}>{f.name}</option>
-                                            {/each}
-                                        </select>
+                                        <span>보조 키 (Secondary Key)</span>
+                                        <input class="og-line-input" type="text" value={item.secondkey ?? ''} oninput={(e) => { item.secondkey = e.currentTarget.value; markCurrentDirty() }} />
                                     </label>
                                 {/if}
+                            {/if}
 
+                            {#if loreFolders.length > 0}
                                 <label class="og-field">
-                                    <span>내용 (Prompt)</span>
-                                    <textarea class="og-textarea" rows="5" value={item.content} oninput={(e) => { item.content = e.currentTarget.value; markCurrentDirty() }}></textarea>
+                                    <span>폴더</span>
+                                    <select class="og-line-select" value={item.folder ?? ''} onchange={(e) => {
+                                        const v = e.currentTarget.value
+                                        if (v) item.folder = v
+                                        else delete item.folder
+                                        markCurrentDirty()
+                                    }}>
+                                        <option value="">미분류</option>
+                                        {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
+                                            <option value={f.key}>{f.name}</option>
+                                        {/each}
+                                    </select>
                                 </label>
-                            </div>
-                        {/if}
-                    </div>
+                            {/if}
+
+                            <label class="og-field">
+                                <span>내용 (Prompt)</span>
+                                <textarea class="og-area-input" rows="5" value={item.content} oninput={(e) => { item.content = e.currentTarget.value; markCurrentDirty() }}></textarea>
+                            </label>
+                        </div>
+                    {/if}
                 {/each}
             {/if}
         </div>
 
+        <!-- BOTTOM THUMB DOCK FOR MULTI-SELECT -->
         {#if selectMode}
-            <div class="og-sel-bar">
-                <span class="text-xs font-bold">{selectedIndices.size}개 선택</span>
-                <div class="flex gap-1.5 flex-wrap">
-                    <button type="button" class="og-chip" onclick={selectAllVisible}>전체</button>
+            <div class="og-thumb-dock" class:og-dock-fixed={fullscreen}>
+                <span class="font-bold text-[#9bb8ff]">{selectedIndices.size}개 선택됨</span>
+                <div class="og-dock-btns">
+                    <button type="button" onclick={selectAllVisible}>전체</button>
                     {#if !isRegexMode}
-                        <button type="button" class="og-chip" onclick={() => handleBulkToggleAlwaysActive(true)} disabled={selectedIndices.size === 0}>항상 ON</button>
-                        <button type="button" class="og-chip" onclick={() => handleBulkToggleAlwaysActive(false)} disabled={selectedIndices.size === 0}>키워드</button>
+                        <button type="button" class="text-[#6ee7b7]" onclick={() => handleBulkToggleAlwaysActive(true)} disabled={selectedIndices.size === 0}>상시로</button>
+                        <button type="button" onclick={() => handleBulkToggleAlwaysActive(false)} disabled={selectedIndices.size === 0}>키워드</button>
                     {/if}
-                    <button type="button" class="og-chip" onclick={handleCopySelected} disabled={selectedIndices.size === 0}>복사</button>
-                    <button type="button" class="og-chip og-chip-danger" onclick={isRegexMode ? handleDeleteSelectedRegex : handleDeleteSelectedLore} disabled={selectedIndices.size === 0}>삭제</button>
+                    <button type="button" onclick={handleCopySelected} disabled={selectedIndices.size === 0}>복사</button>
+                    <button type="button" class="og-danger" onclick={isRegexMode ? handleDeleteSelectedRegex : handleDeleteSelectedLore} disabled={selectedIndices.size === 0}>삭제</button>
                 </div>
             </div>
         {/if}
+    {/if}
+
+    <!-- Secondary Tools Sheet (Tucks all clutter cleanly away!) -->
+    {#if showToolsSheet}
+        <BackLayer onback={() => { showToolsSheet = false }} />
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="og-sheet-backdrop" onclick={() => { showToolsSheet = false }}>
+            <div class="og-sheet" onclick={(e) => e.stopPropagation()}>
+                <div class="og-sheet-head">
+                    <h3>정리의 신 도구</h3>
+                    <button type="button" class="og-ghost-btn" onclick={() => { showToolsSheet = false }}>✕</button>
+                </div>
+                <div class="og-tool-list">
+                    {#if (isRegexMode ? regexClipCount : loreClipCount) > 0}
+                        <button type="button" class="og-tool-row og-tool-hl" onclick={() => { showToolsSheet = false; handlePaste() }}>
+                            <span>복사한 항목 붙여넣기 ({isRegexMode ? regexClipCount : loreClipCount}개)</span>
+                            <small>폴더 구조 보존</small>
+                        </button>
+                    {/if}
+                    {#if isRegexMode}
+                        <button type="button" class="og-tool-row og-tool-hl" onclick={() => { showToolsSheet = false; showTraceSheet = true; void runRealTrace() }}>
+                            <span>실제 채팅 문장으로 정규식 추적 테스트</span>
+                            <small>단계별 검증</small>
+                        </button>
+                    {:else}
+                        <button type="button" class="og-tool-row" onclick={() => { showToolsSheet = false; handleDedupeLore() }}>
+                            <span>중복 로어 항목 자동 정리</span>
+                            <small>같은 키·내용 점검</small>
+                        </button>
+                        {#if loreFolders.length > 0}
+                            <button type="button" class="og-tool-row" onclick={() => { showToolsSheet = false; showFolderManageSheet = true }}>
+                                <span>로어북 폴더 관리</span>
+                                <small>{loreFolders.length}개 폴더</small>
+                            </button>
+                        {/if}
+                    {/if}
+                    <button type="button" class="og-tool-row" onclick={() => { showToolsSheet = false; showConflictSheet = true }}>
+                        <span>켜진 모듈 간 충돌 점검</span>
+                        <small>겹치는 키워드·정규식</small>
+                    </button>
+                    <button type="button" class="og-tool-row" onclick={() => { showToolsSheet = false; showImportFromSheet = true }}>
+                        <span>다른 봇 · 모듈에서 가져오기</span>
+                        <small>폴더 유지 복사</small>
+                    </button>
+                    <button type="button" class="og-tool-row" onclick={() => { showToolsSheet = false; handleExportJson() }}>
+                        <span>JSON 파일로 내보내기</span>
+                        <small>Risu 표준 호환</small>
+                    </button>
+                    <button type="button" class="og-tool-row" onclick={() => { showToolsSheet = false; handleImportJson() }}>
+                        <span>JSON 파일 불러오기</span>
+                        <small>끊어진 폴더 정리</small>
+                    </button>
+                </div>
+            </div>
+        </div>
     {/if}
 
     <!-- Folder Management Sheet (O2) -->
@@ -1185,18 +1544,17 @@
             <div class="og-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="og-sheet-head">
                     <h3>로어북 폴더 관리</h3>
-                    <button type="button" class="og-icon-btn" onclick={() => { showFolderManageSheet = false }}><XIcon size={18} /></button>
+                    <button type="button" class="og-ghost-btn" onclick={() => { showFolderManageSheet = false }}>✕</button>
                 </div>
-                <div class="og-import-list">
+                <div class="og-tool-list">
                     {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
-                        <div class="flex items-center gap-1.5 p-2 rounded-lg border border-darkborderc bg-darkbg">
-                            <FolderIcon size={14} class="shrink-0" />
-                            <span class="flex-1 text-xs truncate">{f.name}</span>
-                            <button type="button" class="og-chip" onclick={() => handleToggleLoreFolderAlwaysActive(f.index)}>
-                                {f.alwaysActive ? '항상' : '키워드'}
+                        <div class="og-folder-row">
+                            <span class="flex-1 text-xs truncate">📁 {f.name}</span>
+                            <button type="button" class="og-ghost-btn" onclick={() => handleToggleLoreFolderAlwaysActive(f.index)}>
+                                {f.alwaysActive ? '● 상시' : '키워드'}
                             </button>
-                            <button type="button" class="og-chip" onclick={() => handleRenameLoreFolder(f.index)}>이름</button>
-                            <button type="button" class="og-chip og-chip-danger" onclick={() => handleDeleteLoreFolder(f.index)}>삭제</button>
+                            <button type="button" class="og-ghost-btn" onclick={() => handleRenameLoreFolder(f.index)}>이름</button>
+                            <button type="button" class="og-danger text-xs px-1" onclick={() => handleDeleteLoreFolder(f.index)}>삭제</button>
                         </div>
                     {/each}
                 </div>
@@ -1213,22 +1571,22 @@
             <div class="og-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="og-sheet-head">
                     <h3>다른 캐릭터 / 모듈에서 {isRegexMode ? '정규식' : '로어북'} 가져오기</h3>
-                    <button type="button" class="og-icon-btn" onclick={() => { showImportFromSheet = false }}><XIcon size={18} /></button>
+                    <button type="button" class="og-ghost-btn" onclick={() => { showImportFromSheet = false }}>✕</button>
                 </div>
-                <div class="og-import-list">
+                <div class="og-tool-list">
                     <div class="og-import-label">모듈</div>
                     {#each DBState.db.modules ?? [] as m, mIdx ((m.id || 'm') + ':' + mIdx)}
-                        <button type="button" class="og-import-item" onclick={() => handleImportFromOther('module', m.id)}>
+                        <button type="button" class="og-tool-row" onclick={() => handleImportFromOther('module', m.id)}>
                             <span>{m.name}</span>
-                            <span class="text-xs opacity-70">{isRegexMode ? (m.regex?.length ?? 0) : (m.lorebook?.length ?? 0)}개</span>
+                            <small>{isRegexMode ? (m.regex?.length ?? 0) : (m.lorebook?.length ?? 0)}개</small>
                         </button>
                     {/each}
                     <div class="og-import-label">캐릭터</div>
                     {#each DBState.db.characters ?? [] as c, ci ((c.chaId || 'c') + ':' + ci)}
                         {#if c.type === 'character'}
-                            <button type="button" class="og-import-item" onclick={() => handleImportFromOther('char', ci)}>
+                            <button type="button" class="og-tool-row" onclick={() => handleImportFromOther('char', ci)}>
                                 <span>{c.name}</span>
-                                <span class="text-xs opacity-70">{isRegexMode ? (c.customscript?.length ?? 0) : (c.globalLore?.length ?? 0)}개</span>
+                                <small>{isRegexMode ? (c.customscript?.length ?? 0) : (c.globalLore?.length ?? 0)}개</small>
                             </button>
                         {/if}
                     {/each}
@@ -1245,18 +1603,18 @@
         <div class="og-sheet-backdrop" onclick={() => { showTraceSheet = false }}>
             <div class="og-sheet og-sheet-tall" onclick={(e) => e.stopPropagation()}>
                 <div class="og-sheet-head">
-                    <h3 class="flex items-center gap-1.5"><CodeIcon size={16} /> 실제 정규식 단계별 추적기</h3>
-                    <button type="button" class="og-icon-btn" onclick={() => { showTraceSheet = false }}><XIcon size={18} /></button>
+                    <h3>실제 정규식 단계별 추적기</h3>
+                    <button type="button" class="og-ghost-btn" onclick={() => { showTraceSheet = false }}>✕</button>
                 </div>
                 <div class="og-field-row">
-                    <select class="og-select" bind:value={traceType} onchange={() => void runRealTrace()}>
+                    <select class="og-line-select flex-1" bind:value={traceType} onchange={() => void runRealTrace()}>
                         <option value="editdisplay">화면 표시 (editdisplay)</option>
                         <option value="editoutput">출력문 (editoutput)</option>
                         <option value="editinput">입력문 (editinput)</option>
                         <option value="editprocess">요청문 (editprocess)</option>
                         <option value="edittrans">번역문 (edittrans)</option>
                     </select>
-                    <select class="og-select" bind:value={traceScope} onchange={() => void runRealTrace()}>
+                    <select class="og-line-select flex-1" bind:value={traceScope} onchange={() => void runRealTrace()}>
                         <option value="current">현재 목록만</option>
                         <option value="full">실제 전체 순서(프리셋+봇+모듈)</option>
                     </select>
@@ -1264,22 +1622,22 @@
                 {#if (targetChar ?? DBState.db.characters?.[$selectedCharID])?.chats?.[0]?.message?.length}
                     {@const c = targetChar ?? DBState.db.characters?.[$selectedCharID]}
                     {@const msgs = c?.chats?.[c.chatPage ?? 0]?.message ?? []}
-                    <div class="flex items-center gap-1.5 overflow-x-auto">
-                        <span class="text-[11px] opacity-70 shrink-0">실제 채팅 불러오기:</span>
+                    <div class="flex items-center gap-2 overflow-x-auto text-xs">
+                        <span class="og-muted shrink-0">최근 채팅:</span>
                         {#each msgs.slice(-4) as m, offset}
                             {@const realIdx = msgs.length - Math.min(4, msgs.length) + offset}
-                            <button type="button" class="og-chip" onclick={() => loadRecentMessageIntoTracer(realIdx)}>
-                                #{realIdx + 1} {m.role === 'user' ? '나' : '봇'}
+                            <button type="button" class="og-link-accent shrink-0" onclick={() => loadRecentMessageIntoTracer(realIdx)}>
+                                #{realIdx + 1}({m.role === 'user' ? '나' : '봇'})
                             </button>
                         {/each}
                     </div>
                 {/if}
-                <textarea class="og-textarea" rows="3" placeholder="테스트할 문장을 넣거나 위에서 최근 채팅을 고르세요" bind:value={traceInput}></textarea>
-                <button type="button" class="og-btn og-btn-primary" onclick={() => void runRealTrace()} disabled={traceRunning}>
+                <textarea class="og-area-input" rows="3" placeholder="테스트할 문장을 넣거나 위에서 최근 채팅을 고르세요" bind:value={traceInput}></textarea>
+                <button type="button" class="og-primary-full" onclick={() => void runRealTrace()} disabled={traceRunning}>
                     {traceRunning ? '실행 중...' : '실제 처리기로 추적 실행'}
                 </button>
                 <div class="og-trace-final">
-                    <div class="text-xs font-bold opacity-75 mb-1">최종 결과 ({traceSteps.filter((s) => s.matched).length}개 변경됨 / 총 {traceSteps.length}개 검사)</div>
+                    <div class="text-xs font-bold og-muted mb-1">최종 결과 ({traceSteps.filter((s) => s.matched).length}개 변경됨 / 총 {traceSteps.length}개 검사)</div>
                     <pre class="og-pre">{traceFinal}</pre>
                 </div>
                 <div class="og-trace-steps">
@@ -1310,18 +1668,18 @@
             <div class="og-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="og-sheet-head">
                     <h3>켜진 모듈 간 충돌 점검</h3>
-                    <button type="button" class="og-icon-btn" onclick={() => { showConflictSheet = false }}><XIcon size={18} /></button>
+                    <button type="button" class="og-ghost-btn" onclick={() => { showConflictSheet = false }}>✕</button>
                 </div>
                 {#if moduleConflicts.length === 0}
                     <div class="og-empty">켜진 모듈들 사이에 겹치는 로어 키나 중복 정규식이 없어요!</div>
                 {:else}
-                    <div class="og-import-list">
+                    <div class="og-tool-list">
                         {#each moduleConflicts.slice(0, 40) as c, cIdx (c.kind + ':' + c.signature + ':' + cIdx)}
-                            <div class="p-2.5 rounded-lg border border-darkborderc bg-darkbg text-xs flex flex-col gap-1">
-                                <div class="font-bold">
+                            <div class="og-conflict-row">
+                                <div class="font-bold text-xs">
                                     {c.kind === 'loreKeyOverlap' ? '로어 키워드 겹침' : '동일 정규식 패턴'}: {c.signature}
                                 </div>
-                                <div class="opacity-80">
+                                <div class="text-xs og-muted">
                                     {c.sources.map((s) => `${s.moduleName}(${s.entryName})`).join(' · ')}
                                 </div>
                             </div>
@@ -1334,80 +1692,278 @@
 </div>
 
 <style>
-    .og-root { display: flex; flex-direction: column; gap: 8px; color: var(--risu-theme-textcolor); width: 100%; }
-    .og-fullscreen { position: fixed; inset: 0; z-index: 65; background: var(--risu-theme-bgcolor); padding: 10px 12px env(safe-area-inset-bottom, 12px); overflow: hidden; }
-    .og-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid var(--risu-theme-darkborderc); }
-    .og-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
-    .og-mode-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-    .og-mode-tabs::-webkit-scrollbar { display: none; }
-    .og-mode-tabs button { padding: 7px 11px; border-radius: 8px; font-size: 12px; white-space: nowrap; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
-    .og-mode-tabs button.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
-    .og-target-row { display: flex; }
-    .og-select { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); font-size: 13px; }
-    .og-toolbar { display: flex; gap: 6px; align-items: center; }
-    .og-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 10px; height: 38px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
-    .og-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--risu-theme-textcolor); font-size: 13px; }
-    .og-clear { color: var(--risu-theme-textcolor2); }
-    .og-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 38px; padding: 0 11px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); flex-shrink: 0; }
-    .og-btn-primary { background: var(--risu-theme-selected); border-color: var(--risu-theme-selected); }
-    .og-btn:disabled { opacity: 0.45; }
-    .og-icon-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
-    .og-actions-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-    .og-actions-row::-webkit-scrollbar { display: none; }
-    .og-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); }
-    .og-chip.active { background: var(--risu-theme-selected); border-color: var(--risu-theme-selected); }
-    .og-chip-accent { border-color: #60a5fa; color: #93c5fd; }
-    .og-chip-danger { color: #f87171; }
-    .og-chip:disabled { opacity: 0.4; }
-    .og-filter-bar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-    .og-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
-    .og-pill.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
-    .og-toast { padding: 7px 11px; border-radius: 8px; font-size: 12px; background: rgba(96, 165, 250, 0.16); }
-    .og-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 140px; }
-    .og-empty { padding: 28px 12px; text-align: center; font-size: 13px; color: var(--risu-theme-textcolor2); }
-    .og-card { border-radius: 9px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); overflow: hidden; }
-    .og-card.selected { border-color: #60a5fa; }
-    .og-card-head { display: flex; flex-direction: column; gap: 4px; padding: 8px 9px 6px; }
-    .og-card-top { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
-    .og-card-meta { display: flex; align-items: center; gap: 6px; padding-left: 20px; }
-    .og-card-arrows { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
-    .og-card-row { display: flex; align-items: center; gap: 6px; padding: 8px 9px; }
-    .og-check { width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--risu-theme-darkborderc); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
-    .og-check.checked { background: #3b82f6; border-color: #3b82f6; color: #fff; }
-    .og-card-toggle { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 5px; text-align: left; }
-    .og-card-title { font-size: 13px; font-weight: 600; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .og-active-pill { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--risu-theme-darkborderc); color: var(--risu-theme-textcolor2); flex-shrink: 0; }
-    .og-active-pill.always { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
-    .og-type-badge { font-size: 10px; padding: 2px 6px; border-radius: 6px; background: rgba(96, 165, 250, 0.15); color: #93c5fd; flex-shrink: 0; }
-    .og-type-badge.disabled { background: rgba(255,255,255,0.08); color: var(--risu-theme-textcolor2); }
-    .og-order { font-size: 11px; color: var(--risu-theme-textcolor2); flex-shrink: 0; padding: 2px 4px; border-radius: 4px; }
-    .og-mini-btn { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: var(--risu-theme-textcolor2); flex-shrink: 0; }
-    .og-editor { padding: 8px 10px 10px; border-top: 1px solid var(--risu-theme-darkborderc); display: flex; flex-direction: column; gap: 8px; background: var(--risu-theme-bgcolor); }
-    .og-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--risu-theme-textcolor2); }
-    .og-field-row { display: flex; gap: 8px; }
-    .og-check-grid { display: flex; flex-wrap: wrap; gap: 10px; }
-    .og-check-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--risu-theme-textcolor); }
-    .og-input, .og-textarea { width: 100%; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor); font-size: 13px; }
-    .og-textarea { font-family: inherit; resize: vertical; }
-    .og-sel-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--risu-theme-darkbg); border: 1px solid var(--risu-theme-selected); }
-    .og-hit { padding: 9px 10px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); display: flex; flex-direction: column; gap: 3px; }
-    .og-hit-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--risu-theme-textcolor2); }
-    .og-hit-badge { padding: 1px 6px; border-radius: 999px; background: rgba(96, 165, 250, 0.14); color: #93c5fd; }
-    .og-hit-title { font-size: 13px; font-weight: 600; }
-    .og-hit-sub { font-size: 11px; color: var(--risu-theme-textcolor2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .og-sheet-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.6); display: flex; align-items: flex-end; justify-content: center; }
-    .og-sheet { width: 100%; max-width: 560px; max-height: 80vh; overflow-y: auto; background: var(--risu-theme-bgcolor); border-top-left-radius: 16px; border-top-right-radius: 16px; padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--risu-theme-darkborderc); }
+    .og-root {
+        display: flex;
+        flex-direction: column;
+        color: var(--risu-theme-textcolor, #e8ebf2);
+        width: 100%;
+        position: relative;
+        background: transparent;
+    }
+    .og-fullscreen {
+        position: fixed;
+        inset: 0;
+        z-index: 65;
+        background: var(--risu-theme-bgcolor, #14161c);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        overflow: hidden;
+    }
+    .og-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(0, 0, 0, 0.16);
+    }
+    .og-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .og-header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .og-title { font-weight: 800; font-size: 14px; flex-shrink: 0; }
+    .og-scope-switch { display: flex; gap: 6px; font-size: 11.5px; flex-shrink: 0; }
+    .og-scope-switch button { color: var(--risu-theme-textcolor2, #7c8496); padding: 2px 3px; border-bottom: 1.5px solid transparent; }
+    .og-scope-switch button.active { color: #9bb8ff; font-weight: 700; border-bottom-color: #9bb8ff; }
+    .og-target-select {
+        flex: 1; min-width: 0; max-width: 170px; background: transparent; border: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.15); color: var(--risu-theme-textcolor, #eef1f7);
+        font-size: 12px; padding: 2px 4px; outline: none;
+    }
+    .og-target-select option { background: #161922; color: #eef1f7; }
+
+    .og-underline-nav {
+        display: flex;
+        gap: 16px;
+        padding: 0 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(0, 0, 0, 0.1);
+        font-size: 12.5px;
+    }
+    .og-underline-nav button {
+        padding: 9px 2px;
+        color: var(--risu-theme-textcolor2, #7c8496);
+        border-bottom: 2px solid transparent;
+        font-weight: 600;
+    }
+    .og-underline-nav button.active {
+        color: #ffffff;
+        font-weight: 700;
+        border-bottom-color: #9bb8ff;
+    }
+
+    /* Single Ultra-Clean Top Bar */
+    .og-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 4px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .og-fullscreen .og-topbar { padding: 9px 14px; }
+    .og-scope-trigger {
+        display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700;
+        color: var(--risu-theme-textcolor, #eef1f7); min-width: 0;
+    }
+    .og-caret { font-size: 10px; color: var(--risu-theme-textcolor2, #8d96a8); }
+    .og-top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .og-ghost-btn { font-size: 12px; color: var(--risu-theme-textcolor2, #aeb6c7); padding: 3px 4px; }
+    .og-ghost-btn:hover, .og-ghost-btn.active { color: #ffffff; font-weight: 700; }
+    .og-accent-btn { font-size: 12px; font-weight: 700; color: #b8ceff; padding: 3px 6px; border-bottom: 1.5px solid rgba(184, 206, 255, 0.55); }
+    .og-link-accent { font-size: 12px; font-weight: 700; color: #9bb8ff; }
+    .og-danger { color: #f87171; }
+    .og-muted { color: var(--risu-theme-textcolor2, #8d96a8); }
+
+    .og-search-row {
+        display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.02);
+    }
+    .og-search-row input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: #eef1f7; font-size: 12.5px; }
+    .og-scope-badge {
+        font-size: 11px; padding: 2px 7px; border-bottom: 1.5px solid rgba(255, 255, 255, 0.2);
+        color: #9aa2b2; flex-shrink: 0;
+    }
+    .og-scope-badge.active { color: #9bb8ff; border-bottom-color: #9bb8ff; font-weight: 700; }
+
+    .og-dropdown {
+        background: rgba(18, 21, 29, 0.96);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 12.5px;
+    }
+    .og-dd-scope-row {
+        display: flex; gap: 16px; padding: 9px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .og-dd-scope-row button { color: #8d96a8; font-weight: 600; }
+    .og-dd-scope-row button.active { color: #9bb8ff; font-weight: 700; }
+    .og-dd-sec { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+    .og-dd-row { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; text-align: left; color: #d5dbe7; }
+    .og-dd-row.active { color: #9bb8ff; font-weight: 700; }
+    .og-dd-foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; }
+    .og-stage-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; }
+
+    .og-toast { padding: 7px 12px; font-size: 12px; background: rgba(122, 162, 247, 0.15); border-bottom: 1px solid rgba(122, 162, 247, 0.25); }
+
+    .og-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-height: 140px; }
+    .og-list.has-dock { padding-bottom: 64px; }
+    .og-empty { padding: 32px 12px; text-align: center; font-size: 12.5px; color: var(--risu-theme-textcolor2, #8d96a8); }
+
+    /* Swipe-to-Reveal Wrapper */
+    .og-swipe-wrap {
+        position: relative;
+        overflow: hidden;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+    }
+    .og-swipe-wrap.selected { background: rgba(122, 162, 247, 0.09); }
+    .og-swipe-tray {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 164px;
+        display: flex;
+        align-items: stretch;
+        background: #1a1e29;
+        border-left: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .og-tray-btn {
+        flex: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: #cbd5e1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .og-tray-danger { background: rgba(244, 63, 94, 0.2); color: #fda4af; font-weight: 700; }
+
+    .og-swipe-fg {
+        position: relative;
+        z-index: 1;
+        background: var(--risu-theme-bgcolor, #14161c);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 6px 10px 10px;
+        transition: transform 0.16s ease-out;
+        touch-action: pan-y;
+    }
+    .og-disabled-row { opacity: 0.48; }
+    .og-row-hit { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 5px; }
+    .og-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .og-order-mono { font-family: monospace; font-size: 10.5px; color: #6e7788; flex-shrink: 0; }
+    .og-row-title { font-size: 13px; font-weight: 700; color: var(--risu-theme-textcolor, #eef1f7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .og-status-text { font-size: 11px; color: #8d96a8; flex-shrink: 0; font-weight: 600; padding: 1px 4px; }
+    .og-status-text.always { color: #6ee7b7; font-weight: 700; }
+    .og-more-dots { padding: 4px 6px; font-size: 13px; color: #7c8496; flex-shrink: 0; }
+    .og-more-dots:hover { color: #ffffff; }
+
+    /* Lorebook Keyword Chips */
+    .og-kw-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .og-folder-mini { font-size: 10.5px; padding: 1px 5px; background: rgba(255, 255, 255, 0.06); color: #aeb6c7; }
+    .og-kw-chip { font-size: 10.5px; padding: 1px 5px; background: rgba(155, 184, 255, 0.08); border-bottom: 1px solid rgba(155, 184, 255, 0.45); color: #c8daff; }
+
+    /* Regex Distinct Code Pipeline */
+    .og-stage-tag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; flex-shrink: 0; }
+    .og-code-stack { display: flex; flex-direction: column; gap: 2px; font-family: monospace; font-size: 11px; }
+    .og-code-in, .og-code-out {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        background: rgba(0, 0, 0, 0.28); padding: 2px 6px;
+    }
+    .og-code-in { color: #fca5a5; }
+    .og-code-out { color: #86efac; }
+    .og-code-in span, .og-code-out span { color: #7c8496; margin-right: 6px; font-weight: 700; }
+
+    .og-check {
+        width: 18px; height: 18px; border: 1.5px solid rgba(255, 255, 255, 0.35);
+        display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; flex-shrink: 0;
+    }
+    .og-check.checked { background: #9bb8ff; border-color: #9bb8ff; color: #10131a; }
+
+    /* Inline Editorial Drawer */
+    .og-drawer {
+        padding: 10px 12px 14px;
+        background: rgba(255, 255, 255, 0.025);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .og-drawer-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        font-size: 11.5px;
+    }
+    .og-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #8d96a8; }
+    .og-field-row { display: flex; gap: 10px; }
+    .og-check-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+    .og-check-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #d5dbe7; }
+    .og-line-input, .og-line-select {
+        width: 100%; background: transparent; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+        padding: 5px 2px; font-size: 13px; color: #eef1f7; outline: none;
+    }
+    .og-line-input:focus, .og-line-select:focus { border-bottom-color: #9bb8ff; }
+    .og-line-select option { background: #161922; color: #eef1f7; }
+    .og-area-input {
+        width: 100%; background: rgba(0, 0, 0, 0.26); border: 0; border-left: 2px solid rgba(155, 184, 255, 0.45);
+        padding: 8px 10px; font-size: 12.5px; color: #eef1f7; outline: none; resize: vertical;
+    }
+
+    .og-chat-row { padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+
+    .og-thumb-dock {
+        position: sticky; bottom: 0; left: 0; right: 0; z-index: 25;
+        background: rgba(16, 19, 27, 0.94); backdrop-filter: blur(18px);
+        border-top: 1px solid rgba(155, 184, 255, 0.3);
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px;
+    }
+    .og-dock-fixed { position: fixed; }
+    .og-dock-btns { display: flex; align-items: center; gap: 14px; font-weight: 700; }
+    .og-dock-btns button:disabled { opacity: 0.35; }
+
+    .og-hit { padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); display: flex; flex-direction: column; gap: 4px; }
+    .og-hit-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #8d96a8; }
+    .og-hit-title { font-size: 13px; font-weight: 700; }
+    .og-hit-sub { font-size: 11.5px; color: #8d96a8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .og-sheet-backdrop {
+        position: fixed; inset: 0; z-index: 80; background: rgba(6, 8, 12, 0.62); backdrop-filter: blur(5px);
+        display: flex; align-items: flex-end; justify-content: center;
+    }
+    .og-sheet {
+        width: 100%; max-width: 560px; max-height: 82vh; overflow-y: auto;
+        background: rgba(20, 23, 31, 0.95); backdrop-filter: blur(22px);
+        border-top: 1px solid rgba(255, 255, 255, 0.15);
+        padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+        display: flex; flex-direction: column; gap: 10px; color: #eef1f7;
+    }
     .og-sheet-tall { max-height: 88vh; }
-    .og-sheet-head { display: flex; align-items: center; justify-content: space-between; }
-    .og-sheet-head h3 { font-size: 15px; font-weight: 700; margin: 0; }
-    .og-import-list { display: flex; flex-direction: column; gap: 6px; }
-    .og-import-label { font-size: 11px; font-weight: 700; color: var(--risu-theme-textcolor2); margin-top: 4px; }
-    .og-import-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); font-size: 13px; }
-    .og-trace-final { padding: 8px 10px; border-radius: 8px; background: var(--risu-theme-darkbg); border: 1px solid var(--risu-theme-darkborderc); }
+    .og-sheet-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .og-sheet-head h3 { font-size: 14px; font-weight: 700; margin: 0; }
+    .og-tool-list { display: flex; flex-direction: column; }
+    .og-tool-row {
+        width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 11px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.065); font-size: 13px; text-align: left;
+    }
+    .og-tool-row small { font-size: 11px; color: #7c8496; }
+    .og-tool-hl span { color: #9bb8ff; font-weight: 700; }
+    .og-folder-row { display: flex; align-items: center; gap: 8px; padding: 9px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.065); }
+    .og-import-label { font-size: 11px; font-weight: 700; color: #8d96a8; padding-top: 8px; }
+    .og-conflict-row { padding: 9px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.065); display: flex; flex-direction: column; gap: 2px; }
+    .og-primary-full {
+        width: 100%; padding: 10px; background: rgba(142, 178, 255, 0.2); border: 1px solid rgba(142, 178, 255, 0.55);
+        color: #eef1f7; font-size: 13px; font-weight: 700;
+    }
+    .og-primary-full:disabled { opacity: 0.4; }
+    .og-trace-final { padding: 8px 10px; border-left: 2px solid #9bb8ff; background: rgba(0, 0, 0, 0.24); }
     .og-trace-steps { display: flex; flex-direction: column; gap: 6px; }
-    .og-step { padding: 7px 9px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
-    .og-step.matched { border-color: rgba(34, 197, 94, 0.5); }
-    .og-step.err { border-color: rgba(248, 113, 113, 0.6); }
+    .og-step { padding: 7px 9px; border-left: 2px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.02); }
+    .og-step.matched { border-left-color: #6ee7b7; }
+    .og-step.err { border-left-color: #f87171; }
     .og-step-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; }
     .og-pre { margin: 4px 0 0; font-size: 11px; white-space: pre-wrap; word-break: break-word; font-family: monospace; max-height: 120px; overflow-y: auto; }
 </style>

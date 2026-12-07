@@ -6,6 +6,14 @@
     import { selectedCharID, PlaygroundStore, createSimpleCharacter, hypaV3ModalOpen, ScrollToMessageStore, additionalChatMenu, additionalFloatingActionButtons, easyPanelStore, chatPanelStore, onboardingModalStore } from "../../ts/stores.svelte";
     import { onMount, tick } from 'svelte';
     import { rememberChatSpot, restoreChatSpot, takeChatSpot } from 'src/ts/gui/chatReturnSpot';
+    import {
+        bookmarkAndJumpToMessageStart,
+        CHAR_REPLY_INSERTED_EVENT,
+        ILLUSTRATION_BATCH_SETTLED_EVENT,
+        watchFirstAssetMaidBatchCommit,
+        type IllustrationBatchSettledDetail,
+    } from 'src/ts/gui/replyAutoJump';
+    import { onReplyProgress } from 'src/ts/process/replyProgress';
     import ChatNavigator from './ChatNavigator.svelte';
     import ReadingBookmarkFlower from './ReadingBookmarkFlower.svelte';
     import BackLayer from '../UI/BackLayer.svelte';
@@ -82,7 +90,81 @@
         if (returnSpot && chatScroller) {
             stopSpotRestore = restoreChatSpot(chatScroller, returnSpot)
         }
+
+        // Auto-bookmark reading position & jump to the start (top) of a newly finished reply
+        // or after Asset Maid finishes generating & committing a full batch of illustrations.
+        let stopBatchWatch: (() => void) | null = null
+        const settledIllustrations = new Set<string>()
+
+        const triggerJump = (
+            charIdx: number,
+            chatIdx: number,
+            msgIdx: number,
+            msgChatId: string | undefined,
+            reason: 'reply' | 'illustration'
+        ) => {
+            const curChar = DBState.db.characters?.[$selectedCharID]
+            if (!curChar || $selectedCharID !== charIdx || (curChar.chatPage ?? 0) !== chatIdx) return
+            const msgs = curChar.chats?.[chatIdx]?.message ?? []
+            const safeIdx = msgIdx >= 0 ? msgIdx : msgs.length - 1
+            if (safeIdx < 0) return
+            const resolvedChatId = msgChatId || msgs[safeIdx]?.chatId
+            const key = `${chatRoomKey(curChar)}:${resolvedChatId || safeIdx}`
+
+            if (reason === 'illustration') {
+                if (settledIllustrations.has(key)) return
+                settledIllustrations.add(key)
+                stopBatchWatch?.()
+                stopBatchWatch = null
+            }
+
+            void bookmarkAndJumpToMessageStart({
+                roomKey: chatRoomKey(curChar),
+                scroller: chatScroller,
+                targetMessageIndex: safeIdx,
+                targetChatId: resolvedChatId,
+                reason,
+                waitForImages: reason === 'illustration',
+            })
+
+            if (reason === 'reply') {
+                stopBatchWatch?.()
+                stopBatchWatch = watchFirstAssetMaidBatchCommit(
+                    chatScroller,
+                    { messageIndex: safeIdx, chatId: resolvedChatId },
+                    () => {
+                        triggerJump(charIdx, chatIdx, safeIdx, resolvedChatId, 'illustration')
+                    }
+                )
+            }
+        }
+
+        const offReply = onReplyProgress((ev) => {
+            if (ev.type === 'end' && ev.outcome === 'done') {
+                triggerJump(ev.reply.target.charIndex, ev.reply.target.chatIndex, ev.reply.messageIndex, undefined, 'reply')
+            }
+        })
+
+        const onInserted = (ev: Event) => {
+            const d = (ev as CustomEvent<IllustrationBatchSettledDetail>)?.detail
+            if (!d) return
+            triggerJump(d.characterIndex, d.chatIndex, d.messageIndex, d.messageId, 'reply')
+        }
+
+        const onBatchSettled = (ev: Event) => {
+            const d = (ev as CustomEvent<IllustrationBatchSettledDetail>)?.detail
+            if (!d) return
+            triggerJump(d.characterIndex, d.chatIndex, d.messageIndex, d.messageId, 'illustration')
+        }
+
+        window.addEventListener(CHAR_REPLY_INSERTED_EVENT, onInserted)
+        window.addEventListener(ILLUSTRATION_BATCH_SETTLED_EVENT, onBatchSettled)
+
         return () => {
+            offReply()
+            stopBatchWatch?.()
+            window.removeEventListener(CHAR_REPLY_INSERTED_EVENT, onInserted)
+            window.removeEventListener(ILLUSTRATION_BATCH_SETTLED_EVENT, onBatchSettled)
             stopSpotRestore?.()
             cancelAnimationFrame(rememberFrame)
         }
@@ -449,10 +531,12 @@
     }
 
     let { userIconPortrait, currentUsername, userIcon } = $derived.by(() => {
-        const bindedPersona = DBState?.db?.characters?.[$selectedCharID]?.chats?.[DBState?.db?.characters?.[$selectedCharID]?.chatPage]?.bindedPersona
+        const curChar = DBState?.db?.characters?.[$selectedCharID]
+        const curChat = curChar?.chats?.[curChar?.chatPage ?? 0]
+        const boundId = curChat?.bindedPersona || (curChar as any)?.extentions?.minirisuDefaultPersonaId
 
-        if(bindedPersona){
-            const persona = DBState.db.personas.find((p) => p.id === bindedPersona)
+        if(boundId){
+            const persona = DBState.db.personas.find((p) => p.id === boundId)
             if(persona){
                 return {
                     currentUsername: persona.name,

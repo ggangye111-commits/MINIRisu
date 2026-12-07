@@ -10,6 +10,7 @@
         type ReadingBookmark,
     } from 'src/ts/gui/readingBookmark';
     import { findChatMessageElement } from 'src/ts/gui/chatScrollSpot';
+    import { READING_BOOKMARK_UPDATED_EVENT } from 'src/ts/gui/replyAutoJump';
     import { sleep } from 'src/ts/util';
 
     let {
@@ -32,6 +33,24 @@
 
     $effect(() => {
         savedSpot = getReadingBookmark(roomKey)
+    })
+
+    $effect(() => {
+        const curRoom = roomKey
+        const onUpdated = (ev: Event) => {
+            const detail = (ev as CustomEvent)?.detail
+            if (!detail || detail.roomKey !== curRoom) return
+            savedSpot = getReadingBookmark(curRoom)
+            if (detail.spot) {
+                showToast(
+                    detail.reason === 'illustration'
+                        ? '삽화 완료 · 읽던 곳을 책갈피에 꽂고 처음으로 왔어요'
+                        : '읽던 곳을 책갈피에 꽂고 새 응답 처음으로 왔어요'
+                )
+            }
+        }
+        window.addEventListener(READING_BOOKMARK_UPDATED_EVENT, onUpdated)
+        return () => window.removeEventListener(READING_BOOKMARK_UPDATED_EVENT, onUpdated)
     })
 
     function showToast(msg: string) {
