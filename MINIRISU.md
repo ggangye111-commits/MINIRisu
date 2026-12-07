@@ -45,13 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 원클릭 GitHub 플러그인 업데이터(`DEFAULT_KNOWN_PLUGIN_SOURCES`)에 `DiaryLog`, `RisuS2D.TTS`, `snsgod_postman`, `SNSGod` 기본 연결 추가.
-- **설정 전역 검색 크래시 수정** (`settingSearchIndex.ts`): `seedSetting` 단건 객체를 배열 전개해 검색어 입력 시 `is not iterable` 오류가 나던 버그 수정.
-- **프롬프트 토글 기본 접힘 & 270px 컴팩트 재설계** (`SideChatList.svelte`, `Toggles.svelte`): 채팅방 사이드바에서 토글이 기본 접힘(1줄 요약바 + `⤢` 넓은 시트 버튼)으로 시작해 위쪽 채팅방 목록이 밀려 사라지지 않도록 하고, 펼쳤을 때도 `max-height: 32vh` 및 1줄 헤더·그룹 기본 접힘(>12개)·중복 캡션 숨김으로 정돈.
-- **봇 설정 상단 탭·페르소나 바 슬림화** (`CharConfig.svelte`, `PersonaBindBar.svelte`): 상단 7개 아이콘 서브탭을 1줄 그리드로 압축하고, 페르소나·스파크 바를 `기본` 탭 전용 1줄 컴팩트 바(높이 절반 이하, 줄바꿈 방지)로 슬림화. 에셋 탭 하위 3버튼 줄바꿈도 함께 정리.
-- **에셋의 신 선택 취소·전체선택 및 270px 하단 바 정렬** (`AssetGodPanel.svelte`): 선택 모드 진입 시 상단바가 `전체 선택/전체 해제 · 비우기 · N개 · 취소`로 전환되고, 하단 독을 균등 4칸 `nowrap` 그리드(`이름/폴더/복사/삭제`)로 고쳐 글자 세로 깨짐 제거 + 일반 모드 `⤢` 전체화면 버튼 추가.
-- **정리의 신 로어북 폴더 묶음·키워드 숨김·행 겹침 수정** (`OrganizeGodPanel.svelte`): `.og-list` flex 수축으로 글자가 반토막 잘리던 CSS 버그 수정, 전체 보기에서 로어북을 접이식 폴더 블록(`📁 폴더명 · 개수`)으로 실제 그룹화, 목록 행에서 활성화 키 칩 나열을 숨겨 제목 1줄만 깔끔하게 표시(편집 열 때만 활성 키 노출), 선택 모드 `전체 선택/해제 · 취소` 추가.
-- **플러그인 목록 정렬 복구 & 최신 버전 시 업데이트 버튼 숨김** (`pluginUpdater.ts`, `PluginSettings.svelte`): `checkPluginUpdateAvailable`로 원격 코드와 비교해 **실제 업데이트가 있는 플러그인에만** 소형 `업데이트` 알약을 띄우고 이미 최신이거나 업데이트를 마치면 `최신`으로 바꾸고 버튼을 숨김. 메인 줄에는 이름 + (업데이트 알약) + 전원 아이콘만 두어 이름이 5줄로 쪼개지거나 버튼이 세로로 늘어나던 현상 해결(탭하여 펼치면 변경 로그·주소·백업·삭제 표시).
+- (none)
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
