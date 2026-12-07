@@ -45,10 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 스파크 테마·파츠·화자색·사진 카드 변경 시 `ReloadGUIPointer` + `resetScriptCache()`를 함께 호출해 별도 적용 버튼이나 플러그인 재시작 없이 채팅 화면에 즉시 반영되도록 수정 (`sparkSettings.svelte.ts`).
-- `scripts.ts`에서 `createSimpleCharacter()` 간이 객체(`type: 'simple'`)가 들어와도 `getCurrentCharacter()`로 진짜 현재 봇(`name`/`nickname`/`chats`)을 읽고, `App.svelte`·`ChatBody.svelte`·`SparkSettingsPanel.svelte`의 봇 식별을 `getBotIdentity()`로 통일.
-- 스파크 설정 3단 구조 및 파츠별 테마 섞어 쓰기 구현: 전체 기본 탭 `[전체 테마 | 봇 테마 | 끄기]` + 개별 테마 지정 봇 목록/일괄 초기화, 이 봇 탭 `전체 기본 따르기` + `[전체 따름 | 이 봇 테마 | 끄기]` + 실제 출처 배지, 채팅방/설정 진입에 따른 자동 첫 탭 선택 (`sparkSettings.svelte.ts`, `sparkSkins.ts`, `SparkSettingsPanel.svelte`).
-- 스파크 원문 병기 포맷(`"일본어/영어" (한국어 번역)`)을 원본 스파크(`r070`)와 동일하게 `.spark-bilingual`로 분리해 줄바꿈·작은 번역으로 표시하고, 설정에 원문 병기 모드(함께/원문만/번역만) 추가 (`sparkEngine.ts`, `SparkSettingsPanel.svelte`).
+- (none)
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
