@@ -261,16 +261,14 @@ function renderNestedQuotes(text: string, outerPair: MatchedQuotePair | null, hu
     const before = text.slice(0, openIndex)
     const inside = text.slice(openIndex + pair.open.length, closeIndex)
     const after = text.slice(closeIndex + pair.close.length)
-    // Preserve the original quote/bracket characters literally in text (never strip into ::before/::after CSS)
-    // so mixed pairs like `'좋아해’` or `『好き』` never break CSS or lose punctuation,
-    // while giving the inner span a subtle tinted ink color.
-    const nestedHue = (hue + (pair.kind === 'single' ? 38 : 322)) % 360
-    const nestedColor = `hsl(${nestedHue} 44% 85%)`
+    // Preserve original quote/bracket symbols literally while applying distinct nested tint + CSS
+    const nestedHue = (hue + (pair.kind === 'single' ? 46 : 314)) % 360
+    const nestedColor = `hsl(${nestedHue}, 70%, 84%)`
     const openEsc = escapeText(pair.open)
     const closeEsc = escapeText(pair.close)
     return (
         escapeText(before) +
-        `<span class="spark-quote-nested" style="--spark-nested-color:${nestedColor}">${openEsc}${renderNestedQuotes(inside, pair, nestedHue)}${closeEsc}</span>` +
+        `<span class="spark-quote-nested spark-quote-nested-${pair.kind}" style="color:${nestedColor};--spark-nested-color:${nestedColor}">${openEsc}${renderNestedQuotes(inside, pair, nestedHue)}${closeEsc}</span>` +
         renderNestedQuotes(after, outerPair, hue)
     )
 }
@@ -374,13 +372,17 @@ export function computeForeignDisplayClaims(text: string, scripts?: readonly cus
     for (const s of scripts) {
         if (!s || s.type !== 'editdisplay' || !s.in) continue
         if (String(s.out ?? '').includes('ssp-message') || /spark-|ssp-|\uE000|\\uE000/u.test(s.in)) continue
+        // Skip full-body / multi-line wrapper regexes (e.g. Ipari Status `^([\s\S]*?)...$` which passes `$1` through
+        // and appends a status card at the end — claiming `[0, text.length]` would disable Spark on the entire reply!)
+        if (/^\^.*\[\\s\\S\]|^\^.*\[\\S\\s\]/u.test(s.in)) continue
         try {
             const rawFlag = s.ableFlag && s.flag ? s.flag : 'g'
             let safeFlag = rawFlag.replace(/<[^>]*>/g, '').replace(/[^dgimsuvy]/g, '')
             if (!safeFlag.includes('g')) safeFlag += 'g'
             const re = new RegExp(s.in, safeFlag)
             for (const m of text.matchAll(re)) {
-                if (!m[0] || m[0].includes('<') || m.index === undefined) continue
+                if (!m[0] || m[0].includes('<') || m[0].includes('\n') || m.index === undefined) continue
+                if (m[0].length >= text.length) continue
                 claims.push([m.index, m.index + m[0].length])
             }
         } catch {
@@ -397,11 +399,11 @@ function overlapsRange(start: number, end: number, ranges: readonly SpanRange[])
     return false
 }
 
-const HTML_BLOCK_OPEN_RE = /^<(div|section|article|aside|details|summary|table|thead|tbody|tr|style|script|blockquote|figure|ul|ol|pre|svg|iframe|form|header|footer|nav|main|lb-[\w-]+|ip-[\w-]+|status[\w-]*|GigaTrans)\b[^>]*>/i
+const HTML_BLOCK_OPEN_RE = /^<(div|section|article|aside|details|summary|table|thead|tbody|tr|style|script|blockquote|figure|ul|ol|pre|svg|iframe|form|header|footer|nav|main|lb-[\w-]+|ip-[\w-]+|imh-[\w-]+|status[\w-]*|GigaTrans)\b[^>]*>/i
 const HTML_SELF_CLOSE_RE = /\/>\s*$/
 const EMOJI_LEAD_SRC = String.raw`(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u2600-\u27BF\u2B00-\u2BFF])(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})(?:\uFE0F|\p{Emoji_Modifier})?)*`
 const CUE_LINE_RE = new RegExp(
-    String.raw`^([ \t]*)(?:(${EMOJI_LEAD_SRC})[ \t]*)?([^:\n\r<>{}"'「」『』]{1,48}?)[ \t]*[:：][ \t]*(.+)$`,
+    String.raw`^([ \t]*)(?:(${EMOJI_LEAD_SRC})[ \t]*)?([^:\n\r<>{}"'「」『』]{1,48}?)[ \t]*[:：][ \t]*(.*)$`,
     'u',
 )
 const SCENE_BREAK_RE = /^[ \t]*(?:\*[ \t]*|(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|[✦✧❖◆◇✿❀★☆·•]{1,5}|═{3,})\r?$/u
@@ -583,12 +585,18 @@ function isStandaloneParentheticalLine(line: string): string | null {
     return null
 }
 
-function isRealSpeakerCueMatch(cueMatch: RegExpMatchArray): boolean {
+function isRealSpeakerCueMatch(cueMatch: RegExpMatchArray, nextLine?: string): boolean {
     const hasEmoji = Boolean(cueMatch[2] && cueMatch[2].trim())
     const speaker = cueMatch[3]?.trim() ?? ''
     const body = cueMatch[4]?.trim() ?? ''
-    if (!speaker || !body) return false
+    if (!speaker) return false
     if (STORY_HEADING_RE.test(cueMatch[0])) return false
+    if (!body) {
+        // Handle `👨 独歩:\n“謝るくらいなら…”` where the LLM broke line right after the colon!
+        if (!hasEmoji || !nextLine) return false
+        const nextTrim = nextLine.trimStart()
+        return SPARK_QUOTE_PAIRS.some((p) => nextTrim.startsWith(p.open)) || nextTrim.startsWith('(') || nextTrim.startsWith('（')
+    }
     if (hasEmoji) return true
     // Without a leading speaker emoji, require the body to start with a quote or parenthetical
     // so metadata lines like `장소: 도쿄` or `체력: 100` are never misclassified as dialogue!
@@ -777,8 +785,14 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
                 const openRe = new RegExp(`<${tag}\\b[^>]*>`, 'gi')
                 const delta = (line.match(openRe) ?? []).length - (line.match(closeRe) ?? []).length
                 if (delta > 0) {
-                    htmlBlockTag = tag
-                    htmlBlockDepth = delta
+                    // Guard against unclosed/void-like custom tags (e.g. `<imh-now ...>` or truncated tags):
+                    // only enter multi-line HTML block protection if a matching `</tag>` actually exists ahead!
+                    const aheadCloseRe = new RegExp(`</${tag}\\s*>`, 'i')
+                    const hasCloseAhead = lines.slice(i + 1).some((ahead) => aheadCloseRe.test(ahead))
+                    if (hasCloseAhead) {
+                        htmlBlockTag = tag
+                        htmlBlockDepth = delta
+                    }
                 }
             }
             outLines.push(line)
@@ -830,13 +844,17 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             continue
         }
 
-        // 7. Named speaker cue (`💬 이름: "대사"` or `이름: '속마음'`, including multiline quotes & next-line `(번역)`)
+        // 7. Named speaker cue (`💬 이름: "대사"`, `👨 独歩:\n"대사"`, or `이름: '속마음'`, including multiline quotes & next-line `(번역)`)
         const cueMatch = line.match(CUE_LINE_RE)
-        if (cueMatch && !trimmed.startsWith('http') && !trimmed.includes('://') && isRealSpeakerCueMatch(cueMatch)) {
+        if (cueMatch && !trimmed.startsWith('http') && !trimmed.includes('://') && isRealSpeakerCueMatch(cueMatch, lines[i + 1])) {
             const indent = cueMatch[1] ?? ''
             const speaker = cueMatch[3].trim()
             let body = cueMatch[4]
             let endIdx = i
+            if (!body.trim() && i + 1 < lines.length) {
+                body = lines[i + 1]
+                endIdx = i + 1
+            }
 
             const bodyTrimStart = body.trimStart()
             const beginsWithQuote = SPARK_QUOTE_PAIRS.some((p) => bodyTrimStart.startsWith(p.open))
@@ -1138,8 +1156,13 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
                 normMatches.push({ start, end, rawText: line, kind: 'line' })
                 continue
             }
-            // Also check 2-line bilingual block (line i = speaker/quote, line i+1 = `(한국어 번역)`)
-            if (i + 1 < lineOffsets.length && isStandaloneParentheticalLine(lineOffsets[i + 1].text)) {
+            // Also check 2-line cue or bilingual block:
+            // - line i = `👨 独歩:` (empty body) + line i+1 = `“謝る…” (...)`
+            // - line i = speaker/quote + line i+1 = standalone `(한국어 번역)`
+            if (
+                i + 1 < lineOffsets.length &&
+                (isStandaloneParentheticalLine(lineOffsets[i + 1].text) || (cue && !cue[4].trim()))
+            ) {
                 const combinedRaw = rawMsgData.slice(start, lineOffsets[i + 1].end)
                 const combinedBody = cue ? `${cue[4]}\n${lineOffsets[i + 1].text}` : combinedRaw
                 if (

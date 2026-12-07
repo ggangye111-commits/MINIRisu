@@ -148,12 +148,27 @@ const SPARK_WORLD_EXTRA_CSS = risuClassSelectors(`
     font-weight:700;font-size:1.06em;font-style:normal;
     opacity:var(--spark-quote-opacity,.9);
 }
-.spark-quote-nested{
+.spark-inline-quote mark[risu-mark="quote1"],
+.spark-inline-quote mark[risu-mark="quote2"]{
+    color:inherit!important;-webkit-text-fill-color:currentColor!important;
+    background:transparent!important;background-color:transparent!important;
+    border:0!important;padding:0!important;margin:0!important;
+}
+.spark-quote-nested,
+.spark-edit-cue-dialogue .spark-quote-nested,
+.spark-edit-orphan .spark-quote-nested,
+.spark-edit-cue-dialogue .spark-bilingual-translation .spark-quote-nested,
+.spark-edit-orphan .spark-bilingual-translation .spark-quote-nested,
+.spark-quote-nested mark[risu-mark="quote1"],
+.spark-quote-nested mark[risu-mark="quote2"]{
     color:var(--spark-nested-color,currentColor)!important;
     -webkit-text-fill-color:var(--spark-nested-color,currentColor)!important;
-    background:transparent!important;
-    background-color:transparent!important;
-    padding:0!important;border:0!important;border-radius:0!important;
+}
+.spark-quote-nested{
+    background:color-mix(in srgb,var(--spark-nested-color,currentColor) 11%,transparent)!important;
+    border-bottom:1px dashed color-mix(in srgb,var(--spark-nested-color,currentColor) 52%,transparent)!important;
+    padding:0 .16em!important;
+    border-radius:.18em!important;
     font-style:normal;
 }
 

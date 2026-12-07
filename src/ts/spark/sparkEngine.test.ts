@@ -288,4 +288,54 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
         expect(patched!).toContain('<div class="status-card"><p>수정됨</p></div>')
         expect(patched!).not.toContain('자료보관실')
     })
+
+    it('keeps Spark dialogue, nested quotes, and narration single-quotes active when Ipari_status full-body regex & <imh-now> are present', () => {
+        const ipariScripts: customscript[] = [
+            {
+                comment: '🌿 이파리 상태창 · 장면 줄 숨김',
+                type: 'editdisplay',
+                in: '<imh-now\\b(?:[^>"]|"[^"]*(?:"|$))*(?:>|$)',
+                out: '',
+                ableFlag: true,
+                flag: 'g',
+            },
+            {
+                comment: '🌿 이파리 상태창 · 잡지 표지 상태창',
+                type: 'editdisplay',
+                in: '^([\\s\\S]*?)((?:\\n*-{3,}[ \\t]*\\n+)?\\[LBDATA START\\][\\s\\S]*|<div class="lb-platform-area">[\\s\\S]*)?$',
+                out: '$1',
+                ableFlag: true,
+                flag: '<cbs>',
+            },
+        ]
+
+        const msg = [
+            '<imh-now date="2026-11-04" time="12:28" place="신주쿠 본사">',
+            `👨 独歩:`,
+            `“謝るくらいなら最初からナメた口利くんじゃねえよ…っ。『ごめんなしゃい』だあ？” (사과할 거면 처음부터 건방진 입 놀리지 말았어야지…. '죄송해여’라고?)`,
+            `👨 独歩: "味わえよ、自分のいやらしい汁…っ！ 殴られて『ごめんなしゃい』なんて舌足らずな声出しながら…！" (맛 좀 봐, 네 음란한 물…! 맞으면서 '죄송해여’ 따위 혀 짧은 소리나 내면서…!)`,
+            `근데 이 팬티를 입혀 놓고도 내가 그 자식들보다 약하게 굴면, 민은 내일 아침에 일어났을 때 아픔이 금방 가셔서 또 ‘아하, 돗포 씨 귀엽네’ 하고 속으로 웃을 거 아냐!`,
+        ].join('\n')
+
+        const out = decorateSparkDisplay(msg, {
+            chaId: 'cha-doppo',
+            charName: '独歩',
+            userName: '시노자키',
+            foreignEditDisplayScripts: ipariScripts,
+        })
+
+        // Both the newline-after-colon cue AND single-line cue MUST render as Spark dialogue boxes!
+        expect((out.match(/spark-edit-cue-label/g) ?? []).length).toBe(2)
+        expect((out.match(/spark-bilingual-original/g) ?? []).length).toBe(2)
+        expect((out.match(/spark-bilingual-translation/g) ?? []).length).toBe(2)
+
+        // Nested quotes inside both Japanese and Korean translation have spark-quote-nested CSS!
+        expect(out).toContain('spark-quote-nested')
+        expect(out).toContain('&#12302;ごめんなしゃい&#12303;')
+        expect(out).toContain('&#39;죄송해여&#8217;')
+
+        // Narration single-quote `'아하, 돗포 씨 귀엽네'` MUST have Spark's inline quote CSS (`.spark-inline-quote-single`)!
+        expect(out).toContain('spark-inline-quote spark-inline-quote-single')
+        expect(out).toContain('아하, 돗포 씨 귀엽네')
+    })
 })
