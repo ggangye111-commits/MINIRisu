@@ -45,8 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- Spark part-off fallback & bilingual contrast fix: removed `SPARK_BUILTIN_OFF_GUARD_CSS` so turned-off theme parts fall back to the default `✦ 별` theme (matching original Spark), and made `.spark-bilingual-original`/`.spark-bilingual-translation` inherit the active dialogue box color (`currentColor`) so bilingual text never vanishes on Pokedex (`bg+ncolor OFF`) or Persona (`bg OFF`).
-- CI cleanup: gated `.github/workflows/nightly-deploy.yml` with `if: github.repository == 'kwaroran/Risuai'` so upstream Cloudflare Pages deploy never runs or sends failure notifications on MINIRisu pushes.
+- (none)
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
