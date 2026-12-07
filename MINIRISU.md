@@ -45,7 +45,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- Added `risu_usage_tracker` / `Waifu & Husbando Tracker` (`ggangye111-commits/husband_tracker:usage_tracker.js`) to `DEFAULT_KNOWN_PLUGIN_SOURCES` in `src/ts/plugins/pluginUpdater.ts` for one-click plugin updates.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.

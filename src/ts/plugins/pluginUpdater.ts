@@ -85,6 +85,8 @@ export const DEFAULT_KNOWN_PLUGIN_SOURCES: Readonly<Record<string, string>> = {
     'RisuS2D.TTS': 'https://github.com/ggangye111-commits/tts/blob/main/RisuS2D.TTS.js',
     snsgod_postman: 'https://github.com/ggangye111-commits/snsgod/blob/main/risu-bridge/SNSGodPostman.js',
     SNSGod: 'https://github.com/ggangye111-commits/snsgod/blob/main/risu-plugin/SNSGod.js',
+    risu_usage_tracker: 'https://github.com/ggangye111-commits/husband_tracker/blob/main/usage_tracker.js',
+    'Waifu & Husbando Tracker': 'https://github.com/ggangye111-commits/husband_tracker/blob/main/usage_tracker.js',
 }
 
 export type ResolvedPluginSource =
