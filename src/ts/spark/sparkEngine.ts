@@ -261,12 +261,16 @@ function renderNestedQuotes(text: string, outerPair: MatchedQuotePair | null, hu
     const before = text.slice(0, openIndex)
     const inside = text.slice(openIndex + pair.open.length, closeIndex)
     const after = text.slice(closeIndex + pair.close.length)
-    const nestedHue = (hue + (pair.kind === 'single' ? 42 : 318)) % 360
-    const nestedColor = `hsl(${nestedHue} 38% 84%)`
-    const nestedStyle = `--spark-nested-color:${nestedColor};--spark-nested-background:hsla(${nestedHue},30%,72%,0.1);--spark-quote-color:${nestedColor}`
+    // Preserve the original quote/bracket characters literally in text (never strip into ::before/::after CSS)
+    // so mixed pairs like `'좋아해’` or `『好き』` never break CSS or lose punctuation,
+    // while giving the inner span a subtle tinted ink color.
+    const nestedHue = (hue + (pair.kind === 'single' ? 38 : 322)) % 360
+    const nestedColor = `hsl(${nestedHue} 44% 85%)`
+    const openEsc = escapeText(pair.open)
+    const closeEsc = escapeText(pair.close)
     return (
         escapeText(before) +
-        renderQuoteShell(renderNestedQuotes(inside, pair, nestedHue), pair, nestedStyle, 'spark-quote-nested') +
+        `<span class="spark-quote-nested" style="--spark-nested-color:${nestedColor}">${openEsc}${renderNestedQuotes(inside, pair, nestedHue)}${closeEsc}</span>` +
         renderNestedQuotes(after, outerPair, hue)
     )
 }
@@ -960,29 +964,157 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
     return `${skinToken}${avatarToken}${outLines.join('\n')}`
 }
 
-// ------------------------------------------------------------------ S1: Source-Accurate Raw Block Resolution
+// ------------------------------------------------------------------ S1: Source-Accurate Raw Block Resolution (30k-char & HTML-Safe!)
 
 export interface RawTapEditBlock {
     start: number
     end: number
     rawText: string
+    kind?: 'line' | 'html-block' | 'substring'
+}
+
+const TAP_MATCH_STRIP_RE = /<!--[\s\S]*?-->|<[^>]+>|\*\*|__|~~|`|[*_“”"'「」『』《》〈〉‘’()（）]/g
+const HTML_BLOCK_TAG_SET = new Set([
+    'div', 'section', 'article', 'details', 'table', 'blockquote', 'aside', 'figure', 'p', 'li', 'tr', 'header', 'footer', 'main',
+])
+const HTML_VOID_TAG_SET = new Set([
+    'br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'wbr', 'area', 'base', 'col', 'embed', 'param', 'track',
+])
+
+function normalizeForTapMatch(text: string): string {
+    return String(text ?? '')
+        .replace(TAP_MATCH_STRIP_RE, '')
+        .replace(/\s+/g, '')
+        .trim()
+}
+
+function findUniqueAnchorRange(rawMsgData: string, clickedVisibleText: string): { start: number; end: number } | null {
+    const trimmed = clickedVisibleText.trim()
+    if (!trimmed) return null
+
+    // Try full text, then meaningful chunks (lines / first 28 chars / last 28 chars)
+    const candidates: string[] = [trimmed]
+    const subLines = trimmed.split('\n').map((s) => s.trim()).filter((s) => s.length >= 6)
+    for (const sl of subLines) {
+        if (!candidates.includes(sl)) candidates.push(sl)
+    }
+    if (trimmed.length > 24) {
+        candidates.push(trimmed.slice(0, 28).trim())
+        candidates.push(trimmed.slice(-28).trim())
+    }
+    // Also try stripping outer quotes/brackets
+    const stripped = stripWrappingQuotes(trimmed)
+    if (stripped && stripped.length >= 6 && !candidates.includes(stripped)) {
+        candidates.push(stripped)
+    }
+
+    for (const cand of candidates) {
+        if (cand.length < 4) continue
+        const first = rawMsgData.indexOf(cand)
+        if (first < 0) continue
+        const second = rawMsgData.indexOf(cand, first + 1)
+        if (second < 0) {
+            return { start: first, end: first + cand.length }
+        }
+    }
+    return null
+}
+
+/**
+ * Given a range `[anchorStart, anchorEnd]` inside `rawMsgData`, finds the tightest enclosing
+ * balanced HTML block element (e.g. `<div>...</div>`, `<details>...</details>`) so editing or
+ * deleting it never leaves half-open tags behind. Returns null if not inside an HTML block or
+ * if the enclosing block is too huge (> maxBlockChars, e.g. a full-message wrapper).
+ */
+export function expandToSafeHtmlBlock(
+    rawMsgData: string,
+    anchorStart: number,
+    anchorEnd: number,
+    maxBlockChars = 8000,
+): RawTapEditBlock | null {
+    const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^<>]*?)?\/?>/g
+    const stack: Array<{ tag: string; start: number }> = []
+    const enclosing: Array<{ tag: string; start: number; end: number }> = []
+
+    let m: RegExpExecArray | null
+    while ((m = tagRe.exec(rawMsgData)) !== null) {
+        const full = m[0]
+        const tag = m[1].toLowerCase()
+        if (HTML_VOID_TAG_SET.has(tag) || full.endsWith('/>')) continue
+        const isClosing = full.startsWith('</')
+        if (!isClosing) {
+            stack.push({ tag, start: m.index })
+        } else {
+            for (let s = stack.length - 1; s >= 0; s--) {
+                if (stack[s].tag === tag) {
+                    const opened = stack[s]
+                    stack.splice(s)
+                    const closeEnd = m.index + full.length
+                    if (
+                        HTML_BLOCK_TAG_SET.has(tag) &&
+                        opened.start <= anchorStart &&
+                        closeEnd >= anchorEnd
+                    ) {
+                        enclosing.push({ tag, start: opened.start, end: closeEnd })
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    if (enclosing.length === 0) return null
+    // Pick the tightest enclosing balanced HTML block within maxBlockChars
+    enclosing.sort((a, b) => (a.end - a.start) - (b.end - b.start))
+    const best = enclosing.find((b) => (b.end - b.start) <= maxBlockChars)
+    if (!best) return null
+    return {
+        start: best.start,
+        end: best.end,
+        rawText: rawMsgData.slice(best.start, best.end),
+        kind: 'html-block',
+    }
+}
+
+export function findTapFocusRange(rawMsgData: string, clickedVisibleText: string): { start: number; end: number } | null {
+    const unique = findUniqueAnchorRange(rawMsgData, clickedVisibleText)
+    if (unique) return unique
+    const trimmed = clickedVisibleText.trim()
+    if (!trimmed) return null
+    const snippet = trimmed.slice(0, 24).trim()
+    if (snippet.length >= 3) {
+        const idx = rawMsgData.indexOf(snippet)
+        if (idx >= 0) return { start: idx, end: idx + snippet.length }
+    }
+    return null
 }
 
 export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: string): RawTapEditBlock | null {
     const cleanTarget = clickedVisibleText.replace(/\s+/g, ' ').trim()
     if (!cleanTarget || cleanTarget.length < 2) return null
+    const normTarget = normalizeForTapMatch(cleanTarget)
 
     const lines = rawMsgData.split('\n')
-    const matches: RawTapEditBlock[] = []
+    const lineOffsets: Array<{ start: number; end: number; text: string }> = []
     let pos = 0
     for (const line of lines) {
         const start = pos
         const end = pos + line.length
+        lineOffsets.push({ start, end, text: line })
         pos = end + 1
+    }
+
+    const exactMatches: RawTapEditBlock[] = []
+    const normMatches: RawTapEditBlock[] = []
+
+    for (let i = 0; i < lineOffsets.length; i++) {
+        const { start, end, text: line } = lineOffsets[i]
         const normLine = line.replace(/\s+/g, ' ').trim()
         if (!normLine) continue
+
+        // 1a. Exact / quote-stripped match on single line
         if (normLine === cleanTarget || stripWrappingQuotes(normLine) === cleanTarget) {
-            matches.push({ start, end, rawText: line })
+            exactMatches.push({ start, end, rawText: line, kind: 'line' })
             continue
         }
         const cue = line.match(CUE_LINE_RE)
@@ -993,24 +1125,69 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
                 stripWrappingQuotes(bodyNorm) === cleanTarget ||
                 cue[3].trim() === cleanTarget
             ) {
-                matches.push({ start, end, rawText: line })
+                exactMatches.push({ start, end, rawText: line, kind: 'line' })
+                continue
+            }
+        }
+
+        // 1b. Normalized match (handles Spark bilingual dialogue, nested quotes, markdown *emphasis*, etc.)
+        if (normTarget.length >= 4) {
+            const lineNormClean = normalizeForTapMatch(line)
+            const cueBodyClean = cue ? normalizeForTapMatch(cue[4]) : ''
+            if (lineNormClean === normTarget || (cueBodyClean && cueBodyClean === normTarget)) {
+                normMatches.push({ start, end, rawText: line, kind: 'line' })
+                continue
+            }
+            // Also check 2-line bilingual block (line i = speaker/quote, line i+1 = `(한국어 번역)`)
+            if (i + 1 < lineOffsets.length && isStandaloneParentheticalLine(lineOffsets[i + 1].text)) {
+                const combinedRaw = rawMsgData.slice(start, lineOffsets[i + 1].end)
+                const combinedBody = cue ? `${cue[4]}\n${lineOffsets[i + 1].text}` : combinedRaw
+                if (
+                    normalizeForTapMatch(combinedRaw) === normTarget ||
+                    normalizeForTapMatch(combinedBody) === normTarget
+                ) {
+                    normMatches.push({ start, end: lineOffsets[i + 1].end, rawText: combinedRaw, kind: 'line' })
+                    continue
+                }
             }
         }
     }
 
-    if (matches.length === 1) {
-        const m = matches[0]
+    if (exactMatches.length === 1) {
+        const m = exactMatches[0]
+        if (rawMsgData.slice(m.start, m.end) === m.rawText) return m
+    }
+    if (normMatches.length === 1) {
+        const m = normMatches[0]
         if (rawMsgData.slice(m.start, m.end) === m.rawText) {
+            // If this matched line contains unbalanced HTML tags, expand to its enclosing balanced HTML block!
+            if (m.rawText.includes('<') && m.rawText.includes('>')) {
+                const htmlBlock = expandToSafeHtmlBlock(rawMsgData, m.start, m.end)
+                if (htmlBlock) return htmlBlock
+            }
             return m
         }
     }
 
-    const first = rawMsgData.indexOf(clickedVisibleText.trim())
-    if (first >= 0) {
-        const second = rawMsgData.indexOf(clickedVisibleText.trim(), first + 1)
-        if (second < 0) {
-            const rawText = clickedVisibleText.trim()
-            return { start: first, end: first + rawText.length, rawText }
+    // 2. Anchor search inside HTML/CSS or long multi-line blocks
+    const anchor = findUniqueAnchorRange(rawMsgData, clickedVisibleText)
+    if (anchor) {
+        const htmlBlock = expandToSafeHtmlBlock(rawMsgData, anchor.start, anchor.end)
+        if (htmlBlock) return htmlBlock
+
+        // Expand anchor to full line if it's plain text without unbalanced HTML tags
+        const lineStart = rawMsgData.lastIndexOf('\n', anchor.start - 1) + 1
+        const nextNl = rawMsgData.indexOf('\n', anchor.end)
+        const lineEnd = nextNl < 0 ? rawMsgData.length : nextNl
+        const lineText = rawMsgData.slice(lineStart, lineEnd)
+        if (lineText.length <= 4000 && !lineText.includes('<')) {
+            return { start: lineStart, end: lineEnd, rawText: lineText, kind: 'line' }
+        }
+        return {
+            start: anchor.start,
+            end: anchor.end,
+            rawText: rawMsgData.slice(anchor.start, anchor.end),
+            kind: 'substring',
         }
     }
 

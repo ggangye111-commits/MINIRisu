@@ -247,4 +247,45 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
         expect(DBState.db.enabledModules).toEqual(['m-photo'])
         expect((DBState.db.characters[0] as any).modules).toEqual([])
     })
+
+    it('renders nested quotes/brackets (『好き』, \'좋아해’) with literal symbols & tinted color without CSS shell breakage', () => {
+        const line = `👨 独歩: “俺の…その、吐いてるところとか、お腹壊して情けないところ見て『好き』って言ってくれたのは…嘘じゃなかったんだな…っ。俺だけ、特別に…その、フェチになってくれたってことで、いいんだよな…？” (내가… 그, 토하는 모습이라든가, 배탈 나서 한심한 꼴 보고 '좋아해’라고 해 줬던 건… 거짓말이 아니었던 거구나…. 나만, 특별히… 그, 페티시가 되어 줬다는 걸로, 생각해도 되는 거지…?)`
+        const out = decorateSparkDisplay(line, {
+            chaId: 'cha-doppo',
+            charName: '独歩',
+            userName: '시노자키',
+        })
+
+        expect(out).toContain('spark-quote-nested')
+        // Literal escaped symbols preserved directly inside .spark-quote-nested (no ::before/::after pair class!)
+        expect(out).toContain('&#12302;好き&#12303;')
+        expect(out).toContain('&#39;좋아해&#8217;')
+        expect(out).not.toContain('spark-quote-pair-u27-u2019')
+        expect(out).not.toContain('spark-quote-pair-u300e-u300f')
+    })
+
+    it('resolves bilingual dialogue and balanced HTML/CSS blocks inside 30,000+ char messages without falling back to full text', () => {
+        const padding = '평범한 서술 문단입니다. '.repeat(1500) // > 20,000 chars
+        const biLine = `👨 独歩: “俺の…『好き』って言ってくれたのは…？” (내가… '좋아해’라고 해 줬던 건…?)`
+        const htmlCard = `<div class="status-card">\n  <span class="title">현재 상태</span>\n  <p class="memo">신주쿠 본사 별관 3층 자료보관실</p>\n</div>`
+        const hugeMsg = `${padding}\n\n${biLine}\n\n${htmlCard}\n\n${padding}`
+        expect(hugeMsg.length).toBeGreaterThan(30000)
+
+        // 1) Tapping bilingual dialogue with stripped outer quotes/parens still resolves to exact raw line!
+        const biBlock = resolveRawTapEditBlock(hugeMsg, `俺の…『好き』って言ってくれたのは…？내가… '좋아해’라고 해 줬던 건…?`)
+        expect(biBlock).not.toBeNull()
+        expect(biBlock!.rawText).toBe(biLine)
+        expect(biBlock!.kind).toBe('line')
+
+        // 2) Tapping text inside an HTML/CSS card isolates ONLY that balanced <div>...</div> block!
+        const htmlBlock = resolveRawTapEditBlock(hugeMsg, '신주쿠 본사 별관 3층 자료보관실')
+        expect(htmlBlock).not.toBeNull()
+        expect(htmlBlock!.kind).toBe('html-block')
+        expect(htmlBlock!.rawText).toBe(htmlCard)
+
+        const patched = applyVerifiedRawPatch(hugeMsg, htmlBlock!, '<div class="status-card"><p>수정됨</p></div>')
+        expect(patched).not.toBeNull()
+        expect(patched!).toContain('<div class="status-card"><p>수정됨</p></div>')
+        expect(patched!).not.toContain('자료보관실')
+    })
 })

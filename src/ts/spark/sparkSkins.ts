@@ -151,8 +151,10 @@ const SPARK_WORLD_EXTRA_CSS = risuClassSelectors(`
 .spark-quote-nested{
     color:var(--spark-nested-color,currentColor)!important;
     -webkit-text-fill-color:var(--spark-nested-color,currentColor)!important;
-    background-color:var(--spark-nested-background,transparent)!important;
-    padding:.04em .18em;border-radius:.2em;font-style:normal;
+    background:transparent!important;
+    background-color:transparent!important;
+    padding:0!important;border:0!important;border-radius:0!important;
+    font-style:normal;
 }
 
 /* Mobile horizontal overflow guard (from original Spark r070) */

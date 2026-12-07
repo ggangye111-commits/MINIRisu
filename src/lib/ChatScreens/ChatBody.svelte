@@ -10,7 +10,7 @@
     import { getCurrentCharacter } from "src/ts/storage/database.svelte";
     import { getFileSrc } from "src/ts/globalApi.svelte";
     import { getBotIdentity, resolveSparkConfigForBot, sparkStore } from "src/ts/spark/sparkSettings.svelte";
-    import { applyVerifiedRawPatch, resolveRawTapEditBlock, type RawTapEditBlock } from "src/ts/spark/sparkEngine";
+    import { applyVerifiedRawPatch, findTapFocusRange, resolveRawTapEditBlock, type RawTapEditBlock } from "src/ts/spark/sparkEngine";
     import { markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
     import SparkTapEditModal from "../Others/SparkTapEditModal.svelte";
 
@@ -91,30 +91,79 @@
 
     let sparkEnabled = $derived(activeSparkCfg.enabled && idx >= 0)
 
-    let tapEditTarget = $state<{ block: RawTapEditBlock | null; fullMessage: string; isFullFallback: boolean } | null>(null)
+    let tapEditTarget = $state<{
+        block: RawTapEditBlock | null
+        fullMessage: string
+        isFullFallback: boolean
+        focusRange: { start: number; end: number } | null
+        clickedSnippet: string
+    } | null>(null)
+
+    function findClickableTextBlock(target: HTMLElement): HTMLElement | null {
+        const sparkBlock = target.closest<HTMLElement>(
+            '.x-risu-spark-edit-narration, .x-risu-spark-edit-cue-dialogue, .x-risu-spark-edit-thought, .x-risu-spark-edit-cue-label, .x-risu-spark-edit-orphan, .x-risu-spark-tip-box'
+        )
+        if (sparkBlock) return sparkBlock
+
+        // Also allow tapping inside custom HTML/CSS blocks (e.g., status cards, styled divs/paragraphs)
+        let cur: HTMLElement | null = target
+        while (cur && !cur.classList.contains('spark-body-host')) {
+            if (
+                cur.classList.contains('x-risu-ssp-message') ||
+                cur.classList.contains('x-risu-ssp-copy') ||
+                cur.classList.contains('x-risu-ssp-layout')
+            ) {
+                break
+            }
+            const tag = cur.tagName.toLowerCase()
+            if (['p', 'li', 'blockquote', 'div', 'section', 'article', 'td', 'th', 'span'].includes(tag)) {
+                const len = (cur.textContent ?? '').trim().length
+                if (len >= 4 && len <= 2500) {
+                    return cur
+                }
+            }
+            cur = cur.parentElement
+        }
+        return null
+    }
 
     function handleSparkBlockClick(e: MouseEvent) {
         if (!sparkEnabled) return
         if (window.getSelection && String(window.getSelection()).trim().length > 0) return
         const target = e.target as HTMLElement | null
         if (!target) return
-        // Touch priority: image zoom, buttons, links, TTS dot, GTN controls always win
-        if (target.closest('img, a, button, input, textarea, select, label, .x-risu-spark-tts, .x-risu-spark-gt-original')) return
-        const blockEl = target.closest<HTMLElement>(
-            '.x-risu-spark-edit-narration, .x-risu-spark-edit-cue-dialogue, .x-risu-spark-edit-thought, .x-risu-spark-edit-cue-label, .x-risu-spark-edit-orphan, .x-risu-spark-tip-box'
-        )
+        // Touch priority: image zoom, buttons, links, disclosures, TTS dot, GTN controls always win
+        if (target.closest('img, a, button, input, textarea, select, label, summary, .x-risu-spark-tts, .x-risu-spark-gt-original, .x-risu-ssp-view-toggle')) return
+        const blockEl = findClickableTextBlock(target)
         if (!blockEl) return
         const char = DBState.db.characters?.[$selectedCharID]
         const chat = char?.chats?.[char.chatPage ?? 0]
         const msg = chat?.message?.[idx]
         if (!msg || typeof msg.data !== 'string') return
         const clickedText = (blockEl.textContent ?? '').trim()
+        if (!clickedText) return
         const resolved = resolveRawTapEditBlock(msg.data, clickedText)
+        const focusRange = resolved
+            ? { start: resolved.start, end: resolved.end }
+            : findTapFocusRange(msg.data, clickedText)
+        const clickedSnippet = clickedText.replace(/\s+/g, ' ').slice(0, 20)
         if (resolved) {
-            tapEditTarget = { block: resolved, fullMessage: msg.data, isFullFallback: false }
+            tapEditTarget = {
+                block: resolved,
+                fullMessage: msg.data,
+                isFullFallback: false,
+                focusRange,
+                clickedSnippet,
+            }
         } else {
-            // S1 safety: never guess offsets when CBS/regex transformed text; open full message safely
-            tapEditTarget = { block: null, fullMessage: msg.data, isFullFallback: true }
+            // S1 safety: never guess offsets when CBS/regex generated text; open full message with auto-focus & quick-find bar
+            tapEditTarget = {
+                block: null,
+                fullMessage: msg.data,
+                isFullFallback: true,
+                focusRange,
+                clickedSnippet,
+            }
         }
     }
 
@@ -437,6 +486,9 @@
         <SparkTapEditModal
             initialText={tapEditTarget.isFullFallback ? tapEditTarget.fullMessage : (tapEditTarget.block?.rawText ?? '')}
             isFullMessageFallback={tapEditTarget.isFullFallback}
+            blockKind={tapEditTarget.block?.kind}
+            focusRange={tapEditTarget.focusRange}
+            initialSearch={tapEditTarget.clickedSnippet}
             onSave={applyTapEdit}
             onDelete={applyTapDelete}
             onOpenFullMessage={() => {

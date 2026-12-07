@@ -46,6 +46,8 @@ Maven Central sometimes answers 429; just retry.
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
 - Added `risu_usage_tracker` / `Waifu & Husbando Tracker` (`ggangye111-commits/husband_tracker:usage_tracker.js`) to `DEFAULT_KNOWN_PLUGIN_SOURCES` in `src/ts/plugins/pluginUpdater.ts` for one-click plugin updates.
+- **스파크 대사 안 중첩 따옴표·꺾쇠 CSS 깨짐 수정** (`sparkEngine.ts`, `sparkSkins.ts`): 대사 안 중첩 따옴표·꺾쇠(`『好き』`, `'좋아해’` 등)를 `::before`/`::after` CSS 껍질로 치환하지 않고 원래 기호를 텍스트 그대로 보존하면서 안쪽 글자색만 은은하게 구분하도록 변경.
+- **3만 자 메시지 대응 스마트 터치 수정·삭제** (`sparkEngine.ts`, `ChatBody.svelte`, `SparkTapEditModal.svelte`): 원문 병기 대사·중첩 따옴표·마크다운 문단은 정규화 매칭으로 해당 문단만 바로 열고, HTML·CSS로 감싸진 구간은 태그 짝이 깨지지 않는 가장 가까운 블록 단위만 잘라서 편집·삭제. `전체` 전환 또는 폴백 시에도 방금 탭한 위치로 자동 스크롤·선택 및 상단 빠른 찾기 바(`이전/다음`) 제공.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
