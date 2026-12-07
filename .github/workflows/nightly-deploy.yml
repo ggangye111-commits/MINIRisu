@@ -12,6 +12,8 @@ concurrency:
 jobs:
   deploy:
     name: Build & Deploy
+    # Only the upstream RisuAI repository has Cloudflare Pages deploy secrets
+    if: github.repository == 'kwaroran/Risuai'
     runs-on: ubuntu-latest
     permissions:
       contents: read

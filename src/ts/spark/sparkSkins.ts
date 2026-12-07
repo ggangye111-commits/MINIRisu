@@ -113,65 +113,20 @@ function buildQuotePairStyleRules(): string {
     return risuClassSelectors(rules.join('\n'))
 }
 
-const SPARK_BUILTIN_OFF_GUARD_CSS = risuClassSelectors(`
-/* Built-in Star & Flower part-off support so turning off bg/color/card/cue/divider works on ALL 38 themes! */
-.ssp-message.ssp-off-bg{
-    background:transparent!important;
-    backdrop-filter:none!important;
-    -webkit-backdrop-filter:none!important;
-    box-shadow:none!important;
+const SPARK_BILINGUAL_CONTRAST_CSS = risuClassSelectors(`
+/* Bilingual original & translation MUST inherit the active dialogue box color (--ssp-skin-cue-text / currentColor)
+   instead of narration-gated --ssp-skin-strong / --ssp-skin-translation, so bright dialogue boxes on dark backgrounds
+   (e.g. Pokedex with bg+ncolor OFF) and dark dialogue boxes (e.g. Persona with bg OFF) ALWAYS keep crisp contrast! */
+.spark-edit-cue-dialogue .spark-bilingual-original,
+.spark-edit-orphan .spark-bilingual-original{
+    color:inherit!important;
+    -webkit-text-fill-color:currentColor!important;
 }
-.ssp-message.ssp-off-bg::before,
-.ssp-message.ssp-off-bg::after,
-.ssp-message.ssp-off-bg .ssp-ambient{
-    display:none!important;
-}
-.ssp-message.ssp-off-ncolor,
-.ssp-message.ssp-off-ncolor .ssp-copy{
-    color:var(--FontColorStandard,#f2f4f8)!important;
-}
-.ssp-message.ssp-off-dcolor .spark-edit-cue-dialogue,
-.ssp-message.ssp-off-dcolor .spark-edit-orphan{
-    color:#f8fafc!important;
-    -webkit-text-fill-color:#f8fafc!important;
-}
-.ssp-message.ssp-off-card .ssp-image-shell::before,
-.ssp-message.ssp-off-card .ssp-image-shell::after,
-.ssp-message.ssp-off-card .ssp-orbit-star,
-.ssp-message.ssp-off-card .ssp-orbit-dot{
-    display:none!important;
-}
-.ssp-message.ssp-off-card .ssp-avatar,
-.ssp-message.ssp-off-card .ssp-avatar-frame{
-    clip-path:none!important;
-    -webkit-mask-image:none!important;
-    mask-image:none!important;
-    filter:none!important;
-    border:0!important;
-    outline:0!important;
-}
-.ssp-message.ssp-off-char .spark-speaker-char+.spark-edit-cue-dialogue,
-.ssp-message.ssp-off-user .spark-speaker-user+.spark-edit-cue-dialogue,
-.ssp-message.ssp-off-mob .spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)+.spark-edit-cue-dialogue,
-.ssp-message.ssp-off-mob .spark-edit-orphan{
-    background:transparent!important;
-    background-image:none!important;
-    box-shadow:none!important;
-    clip-path:none!important;
-    padding-left:0!important;
-    padding-right:0!important;
-}
-.ssp-message.ssp-off-text .ssp-copy em,
-.ssp-message.ssp-off-text .ssp-copy strong,
-.ssp-message.ssp-off-text .spark-inline-quote{
-    background:none!important;
-    padding:0!important;
-}
-.ssp-message.ssp-off-divider .ssp-story-heading::before,
-.ssp-message.ssp-off-divider .ssp-story-heading::after,
-.ssp-message.ssp-off-divider .spark-scene-break::before,
-.ssp-message.ssp-off-divider .spark-scene-break::after{
-    display:none!important;
+.spark-edit-cue-dialogue .spark-bilingual-translation,
+.spark-edit-orphan .spark-bilingual-translation{
+    color:color-mix(in srgb,currentColor 78%,transparent)!important;
+    -webkit-text-fill-color:color-mix(in srgb,currentColor 78%,transparent)!important;
+    border-top-color:color-mix(in srgb,currentColor 26%,transparent)!important;
 }
 `)
 
@@ -298,7 +253,7 @@ function ensureBaseStyleInstalled(): void {
         '\n' +
         buildQuotePairStyleRules() +
         '\n' +
-        SPARK_BUILTIN_OFF_GUARD_CSS +
+        SPARK_BILINGUAL_CONTRAST_CSS +
         '\n' +
         SPARK_WORLD_EXTRA_CSS
     baseStyleInstalled = true
