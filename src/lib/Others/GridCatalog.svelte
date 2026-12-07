@@ -5,6 +5,7 @@
     import { findCharacterIndexbyId } from "../../ts/util";
     import BarIcon from "../SideBars/BarIcon.svelte";
     import { ArrowLeft, User, Users, SquareMousePointer, TrashIcon, Undo2Icon } from "@lucide/svelte";
+    import { getCharActivityBadge, getCharActivityLabel } from "src/ts/process/charActivity.svelte";
     import { selectedCharID } from "../../ts/stores.svelte";
     import TextInput from "../UI/GUI/TextInput.svelte";
     import Button from "../UI/GUI/Button.svelte";
@@ -91,22 +92,35 @@
             <div class="w-full flex justify-center">
                 <div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-3 w-full">
                     {#each formatChars(search, DBState.db) as char}
+                        {@const badge = getCharActivityBadge(char.chaId)}
                         <button
                             type="button"
                             class="flex flex-col items-center gap-1.5 p-1.5 rounded-lg hover:bg-selected/60 active:scale-95 transition-all text-textcolor min-w-0"
                             onclick={() => { changeChar(char.index); endGrid(); }}
                         >
-                            {#if char.image}
-                                <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
-                            {:else}
-                                <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={char.index === $selectedCharID ? 'background:var(--risu-theme-selected)' : ''}>
-                                    {#if char.type === 'group'}
-                                        <Users />
-                                    {:else}
-                                        <User/>
-                                    {/if}
-                                </BarIcon>
-                            {/if}
+                            <span class="relative shrink-0">
+                                {#if char.image}
+                                    <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
+                                {:else}
+                                    <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={char.index === $selectedCharID ? 'background:var(--risu-theme-selected)' : ''}>
+                                        {#if char.type === 'group'}
+                                            <Users />
+                                        {:else}
+                                            <User/>
+                                        {/if}
+                                    </BarIcon>
+                                {/if}
+                                {#if badge}
+                                    <span
+                                        class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-bgcolor pointer-events-none"
+                                        class:bg-rose-400={badge === 'unread'}
+                                        class:bg-sky-400={badge === 'replying'}
+                                        class:animate-pulse={badge === 'replying'}
+                                        class:bg-amber-400={badge === 'queued'}
+                                        title={getCharActivityLabel(badge)}
+                                    ></span>
+                                {/if}
+                            </span>
                             <span class="text-xs text-textcolor w-full truncate text-center leading-tight">{char.name || "Unnamed"}</span>
                         </button>
                     {/each}
@@ -114,10 +128,23 @@
             </div>
         {:else if selected === 1}
             {#each formatChars(search, DBState.db) as char}
+                {@const badge = getCharActivityBadge(char.chaId)}
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="flex p-2 border border-darkborderc rounded-md mb-2 cursor-pointer hover:bg-selected/40 transition-colors" onclick={() => { changeChar(char.index); endGrid(); }}>
-                    <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
+                    <span class="relative shrink-0">
+                        <BarIcon onClick={(e: MouseEvent) => { e.stopPropagation(); changeChar(char.index); endGrid(); }} additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
+                        {#if badge}
+                            <span
+                                class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-bgcolor pointer-events-none"
+                                class:bg-rose-400={badge === 'unread'}
+                                class:bg-sky-400={badge === 'replying'}
+                                class:animate-pulse={badge === 'replying'}
+                                class:bg-amber-400={badge === 'queued'}
+                                title={getCharActivityLabel(badge)}
+                            ></span>
+                        {/if}
+                    </span>
                     <div class="flex-1 flex flex-col ml-2 min-w-0">
                         <h4 class="text-textcolor font-bold text-lg mb-1 truncate">{char.name || "Unnamed"}</h4>
                         <span class="text-textcolor2 line-clamp-2">{parseMultilangString(char.desc)['en'] || parseMultilangString(char.desc)['xx'] || 'No description'}</span>

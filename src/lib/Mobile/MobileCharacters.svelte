@@ -5,6 +5,7 @@
     import { addCharacter, changeChar, getCharImage } from "src/ts/characters";
     import { MobileSearch } from "src/ts/stores.svelte";
     import { MessageSquareIcon, PlusIcon } from "@lucide/svelte";
+    import { getCharActivityBadge, getCharActivityLabel } from "src/ts/process/charActivity.svelte";
 
     interface Props {
         endGrid?: () => void;
@@ -57,6 +58,7 @@
             return {
                 name: c.name || "Unnamed",
                 image: c.image,
+                chaId: c.chaId,
                 chats: c.chats.length,
                 i: i,
                 interaction: c.lastInteraction || 0,
@@ -73,11 +75,24 @@
 <div class="flex flex-col items-center w-full overflow-y-auto h-full">
     {#each sortChar(DBState.db.characters) as char, i}
         {#if normalizeSearch(char.name).includes(normalizedSearch)}
+            {@const badge = getCharActivityBadge(char.chaId)}
             <button class="flex p-2 border-t-darkborderc gap-2 w-full" class:border-t={i !== 0} onclick={() => {
                 changeChar(char.i)
                 endGrid()
             }}>
-                <BarIcon additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
+                <span class="relative shrink-0">
+                    <BarIcon additionalStyle={getCharImage(char.image, 'css')}></BarIcon>
+                    {#if badge}
+                        <span
+                            class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-bgcolor pointer-events-none"
+                            class:bg-rose-400={badge === 'unread'}
+                            class:bg-sky-400={badge === 'replying'}
+                            class:animate-pulse={badge === 'replying'}
+                            class:bg-amber-400={badge === 'queued'}
+                            title={getCharActivityLabel(badge)}
+                        ></span>
+                    {/if}
+                </span>
                 <div class="flex flex-1 w-full flex-col justify-start items-start text-start">
                     <span>{char.name}</span>
                     <div class="text-sm text-textcolor2 flex items-center w-full flex-wrap">

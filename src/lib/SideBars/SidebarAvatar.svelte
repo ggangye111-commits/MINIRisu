@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tooltipRight } from "src/ts/gui/tooltip";
+  import { getCharActivityBadge, getCharActivityLabel, type CharActivityState } from "src/ts/process/charActivity.svelte";
 
   interface Props {
     rounded: boolean;
@@ -15,6 +16,7 @@
         currentTarget: EventTarget & HTMLDivElement;
     }) => any
     chaId?: string;
+    activityState?: CharActivityState;
   }
 
   let {
@@ -28,12 +30,16 @@
     backgroundimg = '',
     children,
     oncontextmenu,
-    chaId
+    chaId,
+    activityState
   }: Props = $props();
+
+  let badge = $derived<CharActivityState>(activityState !== undefined ? activityState : getCharActivityBadge(chaId));
+  let badgeTitle = $derived(getCharActivityLabel(badge));
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
-<span class="flex shrink-0 items-center justify-center avatar"
+<span class="relative flex shrink-0 items-center justify-center avatar"
       class:border = {bordered}
       class:border-selected={bordered}
       class:rounded-md={bordered}
@@ -117,4 +123,45 @@
       class:rounded-md={!rounded} class:rounded-full={rounded} 
 ></div>
   {/if}
+  {#if badge}
+    <span
+      class="minirisu-char-dot"
+      class:is-unread={badge === 'unread'}
+      class:is-replying={badge === 'replying'}
+      class:is-queued={badge === 'queued'}
+      title={badgeTitle}
+      aria-label={badgeTitle}
+    ></span>
+  {/if}
 </span>
+
+<style>
+  .minirisu-char-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    border: 2px solid var(--risu-theme-bgcolor, #18181b);
+    pointer-events: none;
+    z-index: 15;
+  }
+  .minirisu-char-dot.is-unread {
+    background: #fb7185;
+    box-shadow: 0 0 6px rgba(251, 113, 133, 0.7);
+  }
+  .minirisu-char-dot.is-replying {
+    background: #38bdf8;
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.65);
+    animation: minirisuDotPulse 1.3s ease-in-out infinite;
+  }
+  .minirisu-char-dot.is-queued {
+    background: #fbbf24;
+    box-shadow: 0 0 5px rgba(251, 191, 36, 0.55);
+  }
+  @keyframes minirisuDotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.84); }
+  }
+</style>

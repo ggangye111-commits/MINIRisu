@@ -20,6 +20,7 @@
     import { DBState } from 'src/ts/stores.svelte';
     import BarIcon from "./BarIcon.svelte";
     import SidebarIndicator from "./SidebarIndicator.svelte";
+    import { getFolderActivityBadge } from "src/ts/process/charActivity.svelte";
     import {
     ShellIcon,
     Settings,
@@ -611,7 +612,15 @@
           {:else if char.type === "folder"}
             {#key char.color}
             {#key char.name}
-              <SidebarAvatar src="slot" size="56" rounded={IconRounded} bordered name={char.name} color={char.color} backgroundimg={char.img ? getCharImage(char.img, "plain") : ""}
+              <SidebarAvatar
+                src="slot"
+                size="56"
+                rounded={IconRounded}
+                bordered
+                name={char.name}
+                color={char.color}
+                backgroundimg={char.img ? getCharImage(char.img, "plain") : ""}
+                activityState={!openFolders.includes(char.id) ? getFolderActivityBadge(char.folder.map((c) => DBState.db.characters[c.index]?.chaId)) : null}
               oncontextmenu={async (e) => {
                 e.preventDefault()
                 const sel = parseInt(await alertSelect([language.renameFolder,language.changeFolderColor,language.changeFolderImage,language.cancel]))

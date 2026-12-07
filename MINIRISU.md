@@ -52,6 +52,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - **플러그인 업데이트 로그(변경 내역)** (`pluginUpdater.ts`, `PluginSettings.svelte`): 각 플러그인별 `로그` 버튼으로 GitHub 최근 커밋 내역(미적용 변경 배지 포함)과 업데이트 직후 적용된 변경 요약을 바로 확인.
 - **새 응답·에셋메이드 삽화 묶음 완료 시 자동 책갈피 & 첫머리 이동** (`replyAutoJump.ts`, `DefaultChatScreen.svelte`, `ReadingBookmarkFlower.svelte`, `Chats.svelte`, `apiV3/v3.svelte.ts`, `insertCharReply.ts`): 새 답장 완료 및 에셋메이드 전체 삽화 생성·커밋 완료 시 현재 읽던 위치를 꽃 책갈피에 자동 저장하고 새 응답의 맨 위(`offsetRatio = 0`)로 이동. 기억 노트 갱신·분석만 완료·삽화 1장 재생성에서는 이동하지 않음.
 - **미니리스 설정 허브 개편 & 전역 기능·탭 검색** (`settingSearchIndex.ts`, `MINIRisuSettings.svelte`, `Settings.svelte`): 설정 화면 최상단에 모든 미니리스 도구·리스 설정 탭·세부 항목을 색 배지와 함께 찾아 바로 이동하는 전역 검색바 추가, 미니리스 설정창을 5개 구역 탭(전체/스튜디오/백업/채팅/시스템)·색상 코딩 타일·라이브 도트 미리보기로 전면 개편.
+- **캐릭터 리스트 심플 활동 표식** (`charActivity.svelte.ts`, `SidebarAvatar.svelte`, `Sidebar.svelte`, `MobileCharacters.svelte`, `GridCatalog.svelte`): 다른 봇에서 인풋을 대기시켜 두거나 답장이 도착했는데 아직 확인하지 않은 봇(접힌 폴더 포함)의 프로필 우측 상단에 심플한 점 표식 표시 (노란 점: 대기 중 / 하늘색 깜빡임: 답장 중 / 분홍 점: 새 답장 미확인, 열면 즉시 해제).
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
