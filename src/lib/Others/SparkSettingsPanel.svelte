@@ -1,37 +1,34 @@
 <script lang="ts">
-    // MINIRisu Built-in Spark Theme Settings Panel (4-tab lossless port of 스파크 개인판.js r070)
-    // Tabs:
-    //  1) 테마 고르기 (38 skins + current bot vs global default + safe legacy conflict check)
-    //  2) 세부 파츠 (18 granular independent toggles: 3-way color + 8 skin parts + 7 MINIRisu world chrome parts)
-    //  3) 화자 팔레트 (original public_soft_spark_palette_settings_v1 entries + userAliases + TTS/inline split)
-    //  4) 사진 카드 (original public_soft_spark_avatar_cards_v1 char/persona/pair + 스파크 사진 카드 module assets)
+    // MINIRisu Built-in Spark Theme Settings Panel
+    // Visual style selected by Jeongmin:
+    //  - Option A (Original Spark pastel watercolor + angled gem-cut tiles & one-tap part chips)
+    //  - + Option C's live real-CSS Spark message preview bar on top!
     import { untrack } from "svelte";
     import {
         AlertTriangleIcon,
+        ChevronDownIcon,
+        ChevronUpIcon,
         ImageIcon,
-        PaletteIcon,
         PlusIcon,
         RefreshCwIcon,
         RotateCcwIcon,
         SearchIcon,
-        SlidersIcon,
-        SparklesIcon,
         Trash2Icon,
-        UsersIcon,
         XIcon,
     } from "@lucide/svelte";
-    import { DBState, selectedCharID, settingsOpen } from "src/ts/stores.svelte";
+    import { DBState, selectedCharID } from "src/ts/stores.svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { alertConfirm } from "src/ts/alert";
-    import { SPARK_SKINS } from "src/ts/spark/sparkSkins";
+    import { ensurePreviewSkinLoaded, SPARK_SKINS } from "src/ts/spark/sparkSkins";
+    import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
     import {
         clearAllBotSkins,
         detectLegacySparkConflicts,
         disableConfirmedLegacySpark,
         ensureSparkLoaded,
         getBotIdentity,
-        getBotPartMode,
-        getGlobalPartMode,
+        hasBotOwnPartSettings,
+        isGlobalPartEnabled,
         listBotsWithCustomSkins,
         reloadSparkFromPluginStorage,
         resetBotOverrides,
@@ -40,25 +37,19 @@
         saveSparkPalette,
         saveSparkRuntime,
         saveSparkSkins,
-        setBotPartMode,
+        setBotOwnPartSettings,
         setBotSkin,
-        setGlobalPartMode,
         SPARK_PARTS_CATALOG,
         sparkStore,
+        toggleSparkPartForScope,
         triggerSparkUiRefresh,
-        type BotPartMode,
-        type GlobalPartMode,
+        type SparkAvatarRoleConfig,
         type SparkPartId,
     } from "src/ts/spark/sparkSettings.svelte";
+    import { renderBilingualDialogueBody, renderInlineQuotes } from "src/ts/spark/sparkEngine";
     import { moduleUpdate } from "src/ts/process/modules";
+    import { loadPlugins } from "src/ts/plugins/plugins.svelte";
     import { getFileSrc } from "src/ts/globalApi.svelte";
-
-    let activeTab = $state<'skins' | 'parts' | 'palette' | 'avatar'>('skins')
-    // Auto-select scope: opened inside a chat room -> 'bot'; opened from Settings (or no bot selected) -> 'global'
-    let scope = $state<'bot' | 'global'>(!$settingsOpen && $selectedCharID >= 0 ? 'bot' : 'global')
-    let skinQuery = $state('')
-    let showCustomBotList = $state(false)
-    let toastText = $state('')
 
     let currentChar = $derived(
         $selectedCharID >= 0 && DBState.db.characters?.[$selectedCharID]?.type === 'character'
@@ -70,9 +61,72 @@
     let currentCharName = $derived(botIdentity.primaryName ?? '')
     let currentCharAltName = $derived(botIdentity.altName)
 
-    let resolvedCfg = $derived.by(() => {
+    // Always open on 'bot' tab whenever a character is selected (even when opened via Settings -> MINIRisu!)
+    let scope = $state<'bot' | 'global'>(
+        $selectedCharID >= 0 && DBState.db.characters?.[$selectedCharID]?.type === 'character' ? 'bot' : 'global'
+    )
+    let activeTab = $state<'skins' | 'parts' | 'palette' | 'avatar'>('skins')
+    let showPreview = $state(true)
+    let skinQuery = $state('')
+    let showCustomBotList = $state(false)
+    let toastText = $state('')
+
+    let resolvedBotCfg = $derived.by(() => {
         sparkStore.revision
         return resolveSparkConfigForBot(currentChaId || undefined, currentCharName || undefined, currentCharAltName)
+    })
+
+    let botUsesOwnParts = $derived.by(() => {
+        sparkStore.revision
+        return hasBotOwnPartSettings(currentChaId || undefined, currentCharName || undefined, currentCharAltName)
+    })
+
+    // Preview reflects whichever scope ('bot' vs 'global') Jeongmin is actively editing!
+    let previewSkinId = $derived.by(() => {
+        sparkStore.revision
+        if (scope === 'bot' && currentChar) return resolvedBotCfg.skinId
+        return sparkStore.runtime.defaultSkinId || 'star'
+    })
+
+    let previewParts = $derived.by((): Record<SparkPartId, boolean> => {
+        sparkStore.revision
+        if (scope === 'bot' && currentChar) return resolvedBotCfg.parts
+        const map = {} as Record<SparkPartId, boolean>
+        for (const def of SPARK_PARTS_CATALOG) {
+            map[def.id] = isGlobalPartEnabled(def.id)
+        }
+        return map
+    })
+
+    let previewOffClassString = $derived.by(() => {
+        const list: string[] = []
+        for (const def of SPARK_PARTS_CATALOG) {
+            if (!previewParts[def.id] && def.cssOffClass) {
+                list.push(`x-risu-${def.cssOffClass}`)
+            }
+        }
+        return list.join(' ')
+    })
+
+    $effect(() => {
+        void ensureSparkLoaded()
+    })
+
+    $effect(() => {
+        const id = previewSkinId
+        void ensurePreviewSkinLoaded(id)
+    })
+
+    let previewSampleNarrationHtml = $derived.by(() => {
+        const raw = '창밖 불빛이 스미는 방 안, 『기다렸어』라는 듯 시선이 조용히 머물렀다. <em>숨결이 조금 가까워진다.</em>'
+        return renderInlineQuotes(raw).replace(/\b(spark-[\w-]+)/g, 'x-risu-$1')
+    })
+
+    let previewSampleDialogueHtml = $derived.by(() => {
+        sparkStore.revision
+        const raw = '「そっか。ならちょうどよかった。」 (그렇구나. 그럼 마침 잘됐네.)'
+        return renderBilingualDialogueBody(raw, sparkStore.palette.bilingualMode, false, '#7EB6FF', 215)
+            .replace(/\b(spark-[\w-]+)/g, 'x-risu-$1')
     })
 
     let customBotSkins = $derived.by(() => {
@@ -80,9 +134,19 @@
         return listBotsWithCustomSkins()
     })
 
+    let legacyConflict = $derived.by(() => {
+        sparkStore.revision
+        return detectLegacySparkConflicts()
+    })
+
     function skinLabelOf(skinId: string | null | undefined): string {
         if (!skinId) return '없음'
         return SPARK_SKINS.find((s) => s.id === skinId)?.label ?? skinId
+    }
+
+    function skinDescOf(skinId: string | null | undefined): string {
+        if (!skinId) return ''
+        return SPARK_SKINS.find((s) => s.id === skinId)?.description ?? ''
     }
 
     let filteredSkins = $derived.by(() => {
@@ -95,18 +159,9 @@
         )
     })
 
-    let legacyConflict = $derived.by(() => {
-        sparkStore.revision
-        return detectLegacySparkConflicts()
-    })
-
     function showToast(msg: string) {
         toastText = msg
-        setTimeout(() => { if (toastText === msg) toastText = '' }, 2800)
-    }
-
-    function bumpChatRender() {
-        triggerSparkUiRefresh()
+        setTimeout(() => { if (toastText === msg) toastText = '' }, 2600)
     }
 
     function toggleBuiltIn(next: boolean) {
@@ -115,37 +170,43 @@
     }
 
     function handlePickSkin(skinId: string | null) {
-        if (scope === 'global' || !currentChaId) {
+        if (scope === 'global' || !currentChar) {
             if (!skinId) return
             sparkStore.runtime.defaultSkinId = skinId
             saveSparkRuntime()
             showToast(`전체 기본 테마: ${skinLabelOf(skinId)}`)
         } else {
-            setBotSkin(currentChaId, currentCharName, skinId, currentCharAltName)
-            showToast(skinId ? `${currentCharName} 전용 테마: ${skinLabelOf(skinId)}` : `${currentCharName}: 전체 기본 따르기로 변경`)
+            setBotSkin(currentChaId || undefined, currentCharName || undefined, skinId, currentCharAltName)
+            showToast(skinId ? `${currentCharName} 테마: ${skinLabelOf(skinId)}` : `${currentCharName}: 전체 기본 따르기`)
         }
     }
 
-    function handleGlobalPartMode(partId: SparkPartId, mode: GlobalPartMode) {
-        setGlobalPartMode(partId, mode)
+    function handleTapPart(partId: SparkPartId) {
+        toggleSparkPartForScope(
+            scope === 'bot' && currentChar ? 'bot' : 'global',
+            partId,
+            currentChaId || undefined,
+            currentCharName || undefined,
+            currentCharAltName,
+        )
     }
 
-    function handleBotPartMode(partId: SparkPartId, mode: BotPartMode) {
-        if (!currentChaId && !currentCharName) return
-        setBotPartMode(currentChaId || undefined, currentCharName || undefined, partId, mode, currentCharAltName)
+    function handleToggleBotOwnParts(checked: boolean) {
+        if (!currentChar) return
+        setBotOwnPartSettings(currentChaId || undefined, currentCharName || undefined, checked, currentCharAltName)
     }
 
     function handleResetBot() {
-        if (!currentChaId && !currentCharName) return
+        if (!currentChar) return
         resetBotOverrides(currentChaId || undefined, currentCharName || undefined, currentCharAltName)
-        showToast('이 봇의 개별 테마·파츠 설정을 전체 기본 따르기로 되돌렸어요')
+        showToast(`${currentCharName}의 개별 테마·파츠 설정을 초기화했어요`)
     }
 
     async function handleClearAllBotSkins() {
         const count = customBotSkins.length
         if (count === 0) return
         const ok = await alertConfirm(
-            `개별 테마가 지정된 봇 ${count}개를 모두「전체 기본 따르기」로 바꿀까요?\n\n(화자 색과 사진 카드 설정은 그대로 유지됩니다.)`
+            `개별 테마가 지정된 봇 ${count}개를 모두「전체 기본 따르기」로 바꿀까요?\n(화자 색과 사진 카드 설정은 그대로 유지됩니다.)`
         )
         if (!ok) return
         const cleared = clearAllBotSkins()
@@ -154,17 +215,13 @@
 
     function handleClearSingleBotSkin(entry: { chaId?: string; name?: string; displayName: string }) {
         setBotSkin(entry.chaId, entry.name, null)
-        showToast(`${entry.displayName}: 전체 기본 따르기로 변경했어요`)
+        showToast(`${entry.displayName}: 전체 기본 따르기`)
     }
-
-    $effect(() => {
-        void ensureSparkLoaded()
-    })
 
     async function handleReloadPluginStorage() {
         const stats = await reloadSparkFromPluginStorage()
-        bumpChatRender()
-        showToast(`기존 스파크 설정 불러옴 · 봇 테마 ${stats.botSkinsCount}개 · 화자 그룹 ${stats.paletteGroupsCount}개 · 사진 카드 ${stats.avatarCardsCount}개`)
+        triggerSparkUiRefresh()
+        showToast(`동기화 완료 · 봇 테마 ${stats.botSkinsCount}개 · 화자 ${stats.paletteGroupsCount}그룹 · 사진 ${stats.avatarCardsCount}개`)
     }
 
     async function handleDisableLegacy() {
@@ -174,36 +231,82 @@
         if (c.plugins.length > 0) lines.push(`플러그인: ${c.plugins.map((p) => p.displayName).join(', ')}`)
         if (c.modules.length > 0) lines.push(`레이아웃 모듈: ${c.modules.map((m) => m.name).join(', ')}`)
         if (c.preservedPhotoCardModules.length > 0) {
-            lines.push(`\n※ 사진 카드 에셋 모듈(${c.preservedPhotoCardModules.map((m) => m.name).join(', ')})은 그대로 켜 둡니다!`)
+            lines.push(`\n※ 사진 카드 모듈(${c.preservedPhotoCardModules.map((m) => m.name).join(', ')})은 안전하게 켜 둡니다.`)
         }
-        const ok = await alertConfirm(`아래 옛 스파크 플러그인·모듈만 안전하게 끌까요?\n\n${lines.join('\n')}`)
+        const ok = await alertConfirm(`옛 스파크 플러그인·레이아웃 모듈을 완전히 끌까요?\n\n${lines.join('\n')}`)
         if (!ok) return
         const res = disableConfirmedLegacySpark(c)
+        if (res.pluginsOff > 0) {
+            // Unload live legacy Spark plugin handlers immediately so they stop intercepting messages!
+            await loadPlugins()
+        }
         moduleUpdate()
         sparkStore.revision++
-        bumpChatRender()
-        showToast(`옛 스파크 끄기 완료 (플러그인 ${res.pluginsOff}개 · 모듈 ${res.modulesOff}개)`)
+        triggerSparkUiRefresh()
+        showToast(`옛 스파크 종료 완료 (플러그인 ${res.pluginsOff}개 · 모듈 ${res.modulesOff}개)`)
+    }
+
+    // ------------------------------------------------------------------ Bot Speaker Aliases (for char cue detection)
+    let newCharAlias = $state('')
+    let currentCharAliases = $derived.by(() => {
+        sparkStore.revision
+        if (!currentCharName) return []
+        return sparkStore.skins.charAliases[currentCharName] ?? []
+    })
+
+    function addCharAlias() {
+        const clean = newCharAlias.trim()
+        if (!clean || !currentCharName) return
+        const prev = sparkStore.skins.charAliases[currentCharName] ?? []
+        if (!prev.includes(clean)) {
+            sparkStore.skins.charAliases = {
+                ...sparkStore.skins.charAliases,
+                [currentCharName]: [...prev, clean],
+            }
+            saveSparkSkins()
+        }
+        newCharAlias = ''
+    }
+
+    function removeCharAlias(alias: string) {
+        if (!currentCharName) return
+        const next = (sparkStore.skins.charAliases[currentCharName] ?? []).filter((a) => a !== alias)
+        if (next.length > 0) {
+            sparkStore.skins.charAliases = { ...sparkStore.skins.charAliases, [currentCharName]: next }
+        } else {
+            const copy = { ...sparkStore.skins.charAliases }
+            delete copy[currentCharName]
+            sparkStore.skins.charAliases = copy
+        }
+        saveSparkSkins()
     }
 
     // ------------------------------------------------------------------ Tab 3: Speaker Palette & User Aliases
-
+    let paletteSearch = $state('')
     let newGroupNames = $state('')
     let newGroupColor = $state('#7EB6FF')
     let newUserAlias = $state('')
 
+    const NEUTRAL_SWATCHES = ['#383E4C', '#525B6E', '#6E788C', '#8C96AA', '#AEB7C8', '#CFD6E3', '#ECEFF5']
+
+    let filteredPaletteEntries = $derived.by(() => {
+        const q = paletteSearch.trim().toLowerCase()
+        return sparkStore.palette.entries
+            .map((entry, index) => ({ entry, index }))
+            .filter(({ entry }) => !q || entry.names.some((n) => n.toLowerCase().includes(q)))
+    })
+
     function addPaletteGroup() {
-        const names = newGroupNames.split(',').map((s) => s.trim()).filter(Boolean)
+        const names = newGroupNames.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
         if (names.length === 0) return
-        sparkStore.palette.entries = [...sparkStore.palette.entries, { names, color: newGroupColor.toUpperCase() }]
+        sparkStore.palette.entries = [{ names, color: newGroupColor.toUpperCase() }, ...sparkStore.palette.entries]
         saveSparkPalette()
         newGroupNames = ''
-        bumpChatRender()
     }
 
     function removePaletteGroup(idx: number) {
         sparkStore.palette.entries = sparkStore.palette.entries.filter((_, i) => i !== idx)
         saveSparkPalette()
-        bumpChatRender()
     }
 
     function addUserAlias() {
@@ -212,7 +315,6 @@
         if (!sparkStore.skins.userAliases.includes(clean)) {
             sparkStore.skins.userAliases = [...sparkStore.skins.userAliases, clean]
             saveSparkSkins()
-            bumpChatRender()
         }
         newUserAlias = ''
     }
@@ -220,17 +322,93 @@
     function removeUserAlias(alias: string) {
         sparkStore.skins.userAliases = sparkStore.skins.userAliases.filter((a) => a !== alias)
         saveSparkSkins()
-        bumpChatRender()
     }
 
-    // ------------------------------------------------------------------ Tab 4: Character x Persona Avatar Cards
-
+    // ------------------------------------------------------------------ Tab 4: Character x Persona Avatar Cards (Random Pool + Fixed + Pair)
     let avatarRoleTarget = $state<'char' | 'user'>('char')
     let selectedPersonaName = $state(DBState.db.personas?.[DBState.db.selectedPersona ?? 0]?.name ?? '')
+    let avatarScopeMode = $state<'general' | 'pair'>('general')
     let avatarQuery = $state('')
+    let avatarChosenOnly = $state(false)
     let avatarVisibleLimit = $state(48)
     let avatarPreviewUrls = $state<Record<string, string>>({})
     const loadingAvatarPaths = new Set<string>()
+
+    let pairKey = $derived(JSON.stringify([currentCharName, selectedPersonaName]))
+
+    let activeAvatarCfg = $derived.by((): SparkAvatarRoleConfig => {
+        sparkStore.revision
+        if (avatarScopeMode === 'pair' && currentCharName && selectedPersonaName) {
+            const p = sparkStore.avatarCards.pairs[pairKey]?.[avatarRoleTarget]
+            if (p) return p
+        }
+        if (avatarRoleTarget === 'char') {
+            return sparkStore.avatarCards.characters[currentCharName] ?? { mode: 'fixed', pool: ['main'], fixed: 'main' }
+        }
+        return sparkStore.avatarCards.personas[selectedPersonaName] ?? { mode: 'fixed', pool: ['main'], fixed: 'main' }
+    })
+
+    function updateAvatarCfg(mutator: (draft: SparkAvatarRoleConfig) => SparkAvatarRoleConfig | null) {
+        const base: SparkAvatarRoleConfig = {
+            mode: activeAvatarCfg.mode === 'random' ? 'random' : 'fixed',
+            pool: [...(activeAvatarCfg.pool?.length ? activeAvatarCfg.pool : ['main'])],
+            fixed: activeAvatarCfg.fixed || 'main',
+        }
+        const next = mutator(base)
+        if (avatarScopeMode === 'pair' && currentCharName && selectedPersonaName) {
+            const existingPair = { ...(sparkStore.avatarCards.pairs[pairKey] ?? {}) }
+            if (!next || (next.mode === 'fixed' && next.fixed === 'main')) {
+                delete existingPair[avatarRoleTarget]
+            } else {
+                existingPair[avatarRoleTarget] = next
+            }
+            if (existingPair.char || existingPair.user) {
+                sparkStore.avatarCards.pairs[pairKey] = existingPair
+            } else {
+                delete sparkStore.avatarCards.pairs[pairKey]
+            }
+        } else if (avatarRoleTarget === 'char') {
+            if (!currentCharName) return
+            if (!next || (next.mode === 'fixed' && next.fixed === 'main')) {
+                delete sparkStore.avatarCards.characters[currentCharName]
+            } else {
+                sparkStore.avatarCards.characters[currentCharName] = next
+            }
+        } else {
+            if (!selectedPersonaName) return
+            if (!next || (next.mode === 'fixed' && next.fixed === 'main')) {
+                delete sparkStore.avatarCards.personas[selectedPersonaName]
+            } else {
+                sparkStore.avatarCards.personas[selectedPersonaName] = next
+            }
+        }
+        saveSparkAvatarCards()
+    }
+
+    function setAvatarMode(mode: 'fixed' | 'random') {
+        updateAvatarCfg((d) => {
+            d.mode = mode
+            if (mode === 'random' && d.pool.length === 0) d.pool = [d.fixed || 'main']
+            return d
+        })
+    }
+
+    function tapAvatarTile(ref: string) {
+        updateAvatarCfg((d) => {
+            if (d.mode === 'fixed') {
+                d.fixed = ref
+                d.pool = [ref]
+                return d
+            }
+            if (d.pool.includes(ref)) {
+                const filtered = d.pool.filter((r) => r !== ref)
+                d.pool = filtered.length > 0 ? filtered : ['main']
+            } else {
+                d.pool = [...d.pool, ref]
+            }
+            return d
+        })
+    }
 
     function requestAvatarPreview(srcPath: string) {
         if (!srcPath) return
@@ -283,81 +461,65 @@
             const ns = m.namespace || 'hokhok'
             for (const a of m.assets) {
                 if (a?.[0]) {
-                    pushUnique(`modasset:${ns}:${a[0]}`, `${a[0]}`, `모듈 · ${m.name}`, String(a[1] ?? ''))
+                    pushUnique(`modasset:${ns}:${a[0]}`, `${a[0]}`, m.name || '모듈', String(a[1] ?? ''))
                 }
             }
         }
         return list
     })
 
+    let chosenRefSet = $derived(
+        activeAvatarCfg.mode === 'random'
+            ? new Set(activeAvatarCfg.pool)
+            : new Set([activeAvatarCfg.fixed || 'main'])
+    )
+
     let filteredAvatarAssets = $derived.by(() => {
         const q = avatarQuery.trim().toLowerCase()
-        if (!q) return availableAvatarAssets
-        return availableAvatarAssets.filter((item) =>
-            item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q)
-        )
+        return availableAvatarAssets.filter((item) => {
+            if (avatarChosenOnly && !chosenRefSet.has(item.ref)) return false
+            if (!q) return true
+            return item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q)
+        })
     })
 
     let displayedAvatarAssets = $derived(filteredAvatarAssets.slice(0, avatarVisibleLimit))
 
-    let currentAvatarItem = $derived(
-        availableAvatarAssets.find((item) => item.ref === currentAvatarRef) ?? availableAvatarAssets[0] ?? null
-    )
-
     $effect(() => {
         if (activeTab !== 'avatar') return
         const items = displayedAvatarAssets
-        const current = currentAvatarItem
         untrack(() => {
-            if (current?.srcPath) requestAvatarPreview(current.srcPath)
             for (const item of items) {
                 if (item.srcPath) requestAvatarPreview(item.srcPath)
             }
         })
     })
-
-    let currentAvatarRef = $derived.by(() => {
-        sparkStore.revision
-        if (avatarRoleTarget === 'char') {
-            return sparkStore.avatarCards.characters[currentCharName]?.fixed ?? 'main'
-        }
-        return sparkStore.avatarCards.personas[selectedPersonaName]?.fixed ?? 'main'
-    })
-
-    function setAvatarCardRef(ref: string) {
-        if (avatarRoleTarget === 'char') {
-            if (!currentCharName) return
-            if (ref === 'main') {
-                delete sparkStore.avatarCards.characters[currentCharName]
-            } else {
-                sparkStore.avatarCards.characters[currentCharName] = { mode: 'fixed', pool: [ref], fixed: ref }
-            }
-        } else {
-            if (!selectedPersonaName) return
-            if (ref === 'main') {
-                delete sparkStore.avatarCards.personas[selectedPersonaName]
-            } else {
-                sparkStore.avatarCards.personas[selectedPersonaName] = { mode: 'fixed', pool: [ref], fixed: ref }
-            }
-        }
-        saveSparkAvatarCards()
-        bumpChatRender()
-        showToast('사진 카드 설정을 저장했어요')
-    }
 </script>
 
-<div class="sp-root">
-    <header class="sp-header">
-        <div class="sp-title">
-            <PaletteIcon size={18} />
-            <span>스파크 테마 (내장 · 원본 호환)</span>
+<div class="sp-pastel-root">
+    <!-- Top Header -->
+    <header class="sp-top-bar">
+        <div class="sp-brand">
+            <span class="sp-gem-icon"></span>
+            <span class="sp-brand-title">스파크 테마</span>
+            <label class="sp-master-pill">
+                <input
+                    type="checkbox"
+                    checked={sparkStore.runtime.enabled}
+                    onchange={(e) => toggleBuiltIn(e.currentTarget.checked)}
+                />
+                <span>{sparkStore.runtime.enabled ? '켜짐' : '꺼짐'}</span>
+            </label>
         </div>
-        <div class="flex items-center gap-1.5">
-            <button type="button" class="sp-chip" title="pluginCustomStorage에서 다시 불러오기" onclick={handleReloadPluginStorage}>
-                <RefreshCwIcon size={13} /> 동기화
+        <div class="sp-top-actions">
+            <button type="button" class="sp-top-btn" onclick={() => { showPreview = !showPreview }}>
+                미리보기 {#if showPreview}<ChevronUpIcon size={13} />{:else}<ChevronDownIcon size={13} />{/if}
             </button>
-            <button type="button" class="sp-close" aria-label="닫기" onclick={() => { minirisuPanels.sparkTheme = false }}>
-                <XIcon size={20} />
+            <button type="button" class="sp-top-btn" title="저장소 동기화" onclick={handleReloadPluginStorage}>
+                <RefreshCwIcon size={13} />
+            </button>
+            <button type="button" class="sp-close-btn" aria-label="닫기" onclick={() => { minirisuPanels.sparkTheme = false }}>
+                <XIcon size={19} />
             </button>
         </div>
     </header>
@@ -366,151 +528,140 @@
         <div class="sp-toast">{toastText}</div>
     {/if}
 
-    <!-- Master Enable Switch -->
-    <div class="sp-card">
-        <label class="sp-toggle-row">
-            <div>
-                <div class="font-bold text-sm">내장 스파크 테마 켜기</div>
-                <div class="text-xs opacity-75">기존 스파크 설정(봇 테마·화자색·사진 카드)을 그대로 읽고 ParseMarkdown 정식 단계에서 그려요</div>
-            </div>
-            <input
-                type="checkbox"
-                checked={sparkStore.runtime.enabled}
-                onchange={(e) => toggleBuiltIn(e.currentTarget.checked)}
-            />
-        </label>
-    </div>
-
-    <!-- Safe Legacy Spark Conflict Banner (S7) -->
     {#if sparkStore.runtime.enabled && (legacyConflict.plugins.length > 0 || legacyConflict.modules.length > 0)}
-        <div class="sp-warn">
-            <div class="flex items-start gap-2">
-                <AlertTriangleIcon size={16} class="shrink-0 mt-0.5 text-amber-400" />
-                <div class="flex-1 text-xs leading-relaxed">
-                    <b>옛 스파크 플러그인·레이아웃 모듈이 함께 켜져 있어요</b> (중복 적용 방지)
-                    {#if legacyConflict.preservedPhotoCardModules.length > 0}
-                        <div class="opacity-80 mt-0.5">※ 사진 카드 모듈({legacyConflict.preservedPhotoCardModules.map((m) => m.name).join(', ')})은 에셋을 써야 하므로 자동으로 보호해요!</div>
-                    {/if}
-                </div>
+        <div class="sp-conflict-bar">
+            <div class="flex items-center gap-1.5 text-xs font-semibold text-[#7c4a15]">
+                <AlertTriangleIcon size={14} class="shrink-0" />
+                <span>옛 스파크가 함께 켜져 있어요</span>
             </div>
-            <button type="button" class="sp-warn-btn" onclick={handleDisableLegacy}>
-                옛 스파크만 확인 후 안전하게 끄기
+            <button type="button" class="sp-conflict-btn" onclick={handleDisableLegacy}>
+                옛 스파크 끄기
             </button>
         </div>
     {/if}
 
-    <!-- 4 Main Tabs -->
-    <div class="sp-tabs">
-        <button type="button" class:active={activeTab === 'skins'} onclick={() => { activeTab = 'skins' }}>
-            <SparklesIcon size={14} /> 테마 ({SPARK_SKINS.length})
-        </button>
-        <button type="button" class:active={activeTab === 'parts'} onclick={() => { activeTab = 'parts' }}>
-            <SlidersIcon size={14} /> 세부 파츠 (18)
-        </button>
-        <button type="button" class:active={activeTab === 'palette'} onclick={() => { activeTab = 'palette' }}>
-            <UsersIcon size={14} /> 화자 색 ({sparkStore.palette.entries.length})
-        </button>
-        <button type="button" class:active={activeTab === 'avatar'} onclick={() => { activeTab = 'avatar' }}>
-            <ImageIcon size={14} /> 사진 카드
-        </button>
-    </div>
-
-{#snippet partControlRow(part: typeof SPARK_PARTS_CATALOG[number])}
-    {@const gMode = getGlobalPartMode(part.id)}
-    {@const bMode = getBotPartMode(currentChaId || undefined, currentCharName || undefined, currentCharAltName, part.id)}
-    {@const effSrc = resolvedCfg.partSourceMap[part.id]}
-    {@const effSkin = resolvedCfg.partSkinMap[part.id]}
-    <div class="sp-part-row">
-        <div class="sp-part-info">
-            <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-sm font-medium">{part.label}</span>
-                {#if scope === 'bot' && currentChar}
-                    <span class="sp-src-badge" class:off={effSrc === 'off'} class:global={effSrc === 'global'}>
-                        {#if effSrc === 'off'}
-                            꺼짐
-                        {:else if effSrc === 'global'}
-                            전체 · {skinLabelOf(effSkin)}
-                        {:else}
-                            봇 · {skinLabelOf(effSkin)}
-                        {/if}
-                    </span>
-                {/if}
+    <!-- Live Real-CSS Spark Preview Stage (Option C on top of Option A!) -->
+    {#if showPreview}
+        <div class="sp-preview-wrap" class:sp-preview-dark-bg={!previewParts.bg}>
+            <div class="sp-preview-meta">
+                <span>
+                    {scope === 'bot' && currentChar ? `${currentCharName} 미리보기` : '전체 기본 미리보기'}
+                </span>
+                <span class="sp-preview-skin-tag">{skinLabelOf(previewSkinId)}</span>
             </div>
-            <div class="text-[11px] opacity-70">{part.hint}</div>
+            <div class="chattext sp-preview-stage">
+                <section class="x-risu-ssp-message x-risu-ssp-skin-{previewSkinId} x-risu-ssp-message-char x-risu-ssp-message-current {previewOffClassString}" style="margin:0;width:100%;padding:0.65rem 0.9rem 0.75rem;">
+                    <div class="x-risu-ssp-message-head">
+                        <span>{currentCharName || '캐릭터'}</span>
+                    </div>
+                    <div class="x-risu-ssp-layout">
+                        <div class="x-risu-ssp-copy">
+                            <p style="margin:0 0 0.45em;">{@html previewSampleNarrationHtml}</p>
+                            <div>
+                                <span
+                                    class="x-risu-spark-edit-cue-label x-risu-spark-speaker-char"
+                                    style="--spark-label-text:#BFD9FF;--spark-accent:#7EB6FF"
+                                >
+                                    <span class="x-risu-spark-cue-spark" x-risu-cue-spark="dialogue"></span>
+                                    <span x-risu-cue-name="1">{currentCharName || '캐릭터'}</span>
+                                </span>
+                                <span
+                                    class="x-risu-spark-edit-cue x-risu-spark-edit-cue-dialogue x-risu-spark-edit-spoken"
+                                    x-risu-cue-dialogue="1"
+                                    x-risu-cue-kind="dialogue"
+                                    style="--spark-accent:#7EB6FF;--spark-cue-background:rgba(126,182,255,0.16);--spark-cue-text:#F8FAFC"
+                                >{@html previewSampleDialogueHtml}</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
         </div>
-        {#if scope === 'global' || !currentChar}
-            <div class="sp-tri">
-                <button type="button" class:active={gMode === 'global'} onclick={() => handleGlobalPartMode(part.id, 'global')}>전체 테마</button>
-                <button type="button" class:active={gMode === 'bot'} onclick={() => handleGlobalPartMode(part.id, 'bot')}>봇 테마</button>
-                <button type="button" class:active={gMode === 'off'} class:off={gMode === 'off'} onclick={() => handleGlobalPartMode(part.id, 'off')}>끄기</button>
-            </div>
-        {:else}
-            <div class="sp-tri">
-                <button type="button" class:active={bMode === 'inherit'} onclick={() => handleBotPartMode(part.id, 'inherit')}>전체 따름</button>
-                <button type="button" class:active={bMode === 'bot'} onclick={() => handleBotPartMode(part.id, 'bot')}>이 봇 테마</button>
-                <button type="button" class:active={bMode === 'off'} class:off={bMode === 'off'} onclick={() => handleBotPartMode(part.id, 'off')}>끄기</button>
-            </div>
-        {/if}
-    </div>
-{/snippet}
+    {/if}
 
-    <div class="sp-scroll">
-        {#if activeTab === 'skins' || activeTab === 'parts'}
-            <div class="sp-seg">
-                <button type="button" class:active={scope === 'global'} onclick={() => { scope = 'global' }}>
-                    전체 기본
-                </button>
-                {#if currentChar}
-                    <button type="button" class:active={scope === 'bot'} onclick={() => { scope = 'bot' }}>
-                        이 봇 ({currentCharName})
-                    </button>
-                {/if}
-            </div>
-            {#if currentChar}
-                <div class="sp-status-bar">
-                    <span>
-                        <b>{currentCharName}</b> 현재 테마:
-                        {#if resolvedCfg.skinSource === 'bot'}
-                            <span class="sp-src-badge">이 봇 전용 · {skinLabelOf(resolvedCfg.botSkinId)}</span>
+    <!-- Clear Un-collapsible Scope Switch: [이 봇 · 이름] vs [전체 기본] -->
+    <div class="sp-scope-wrap">
+        {#if currentChar}
+            <button
+                type="button"
+                class="sp-scope-btn"
+                class:active={scope === 'bot'}
+                onclick={() => { scope = 'bot' }}
+            >
+                이 봇 · {currentCharName}
+            </button>
+        {/if}
+        <button
+            type="button"
+            class="sp-scope-btn"
+            class:active={scope === 'global' || !currentChar}
+            onclick={() => { scope = 'global' }}
+        >
+            전체 기본 (모든 봇)
+        </button>
+    </div>
+
+    <!-- Gem-Cut 4 Main Tabs -->
+    <nav class="sp-gem-tabs">
+        <button type="button" class="sp-gem-tab" class:active={activeTab === 'skins'} onclick={() => { activeTab = 'skins' }}>
+            테마
+        </button>
+        <button type="button" class="sp-gem-tab" class:active={activeTab === 'parts'} onclick={() => { activeTab = 'parts' }}>
+            부분 켜기
+        </button>
+        <button type="button" class="sp-gem-tab" class:active={activeTab === 'palette'} onclick={() => { activeTab = 'palette' }}>
+            화자 색
+        </button>
+        <button type="button" class="sp-gem-tab" class:active={activeTab === 'avatar'} onclick={() => { activeTab = 'avatar' }}>
+            사진 카드
+        </button>
+    </nav>
+
+    <!-- Single Clean Scroll Body (No nested scroll traps!) -->
+    <div class="sp-body">
+        {#if activeTab === 'skins'}
+            <!-- Current Selection Banner (1 concise block, just like original Spark) -->
+            <div class="sp-current-banner">
+                <div class="flex items-center justify-between gap-2">
+                    <strong class="text-xs text-[#33486e]">
+                        {#if scope === 'bot' && currentChar}
+                            {#if resolvedBotCfg.skinSource === 'bot'}
+                                {currentCharName} 전용 테마 · {skinLabelOf(resolvedBotCfg.botSkinId)}
+                            {:else}
+                                {currentCharName} · 전체 기본 따르는 중 ({skinLabelOf(resolvedBotCfg.globalSkinId)})
+                            {/if}
                         {:else}
-                            <span class="sp-src-badge global">전체 기본 · {skinLabelOf(resolvedCfg.globalSkinId)}</span>
+                            전체 기본 테마 · {skinLabelOf(sparkStore.runtime.defaultSkinId)}
                         {/if}
-                    </span>
-                    {#if resolvedCfg.usesMixedSkins}
-                        <span class="sp-src-badge mix">파츠 섞어 쓰기</span>
+                    </strong>
+                    {#if scope === 'bot' && currentChar && (resolvedBotCfg.skinSource === 'bot' || botUsesOwnParts)}
+                        <button type="button" class="sp-inline-reset" onclick={handleResetBot}>
+                            <RotateCcwIcon size={11} /> 초기화
+                        </button>
                     {/if}
                 </div>
-            {/if}
-            {#if scope === 'bot' && currentChar}
-                <button type="button" class="sp-reset-btn" onclick={handleResetBot}>
-                    <RotateCcwIcon size={13} /> 이 봇 개별 설정 초기화 (전체 기본 따르기)
-                </button>
-            {/if}
-        {/if}
+                <small class="text-[11px] text-[#6d788d] block mt-0.5">
+                    {skinDescOf(previewSkinId)}
+                </small>
+            </div>
 
-        {#if activeTab === 'skins'}
             {#if scope === 'global' && customBotSkins.length > 0}
-                <div class="sp-card">
+                <div class="sp-panel-box">
                     <div class="flex items-center justify-between gap-2">
-                        <button type="button" class="sp-section-title text-left flex-1" onclick={() => { showCustomBotList = !showCustomBotList }}>
-                            개별 테마가 지정된 봇 ({customBotSkins.length}개) {showCustomBotList ? '▴' : '▾'}
+                        <button type="button" class="text-xs font-bold text-[#46546d] text-left flex-1" onclick={() => { showCustomBotList = !showCustomBotList }}>
+                            개별 테마가 지정된 봇 {customBotSkins.length}개 {showCustomBotList ? '▴' : '▾'}
                         </button>
-                        <button type="button" class="sp-chip text-xs" onclick={handleClearAllBotSkins}>
-                            전부 전체 따르기로
+                        <button type="button" class="sp-mini-btn" onclick={handleClearAllBotSkins}>
+                            모두 기본 따르기로
                         </button>
-                    </div>
-                    <div class="text-[11px] opacity-70">
-                        개별 테마가 지정된 봇은 '봇 테마' 파츠에서 자기 테마를 써요. 전체 기본 테마로 통일하려면 여기서 풀 수 있어요.
                     </div>
                     {#if showCustomBotList}
-                        <div class="flex flex-col gap-1 max-h-40 overflow-y-auto">
+                        <div class="flex flex-col gap-1 mt-2">
                             {#each customBotSkins as entry, eIdx (entry.keyType + ':' + entry.key + ':' + eIdx)}
-                                <div class="sp-palette-row">
-                                    <span class="text-xs font-semibold truncate flex-1">{entry.displayName}</span>
-                                    <span class="text-[11px] opacity-75 truncate max-w-[42%]">{skinLabelOf(entry.skinId)}</span>
-                                    <button type="button" class="text-red-400 p-1" title="전체 기본 따르기로 변경" onclick={() => handleClearSingleBotSkin(entry)}>
-                                        <XIcon size={13} />
-                                    </button>
+                                <div class="sp-assigned-row">
+                                    <span class="font-semibold truncate">{entry.displayName}</span>
+                                    <span class="text-[#7c8699] text-[11px] truncate">{skinLabelOf(entry.skinId)}</span>
+                                    <button type="button" class="sp-del-x" onclick={() => handleClearSingleBotSkin(entry)}>×</button>
                                 </div>
                             {/each}
                         </div>
@@ -518,82 +669,156 @@
                 </div>
             {/if}
 
-            <div class="sp-search">
-                <SearchIcon size={14} />
-                <input type="text" placeholder="스킨 이름 검색 (예: 카즈키, 고죠, 포켓몬...)" bind:value={skinQuery} />
+            <!-- Search -->
+            <div class="sp-search-row">
+                <SearchIcon size={14} class="text-[#7e889b] shrink-0" />
+                <input type="search" placeholder="테마 찾기 (예: 카즈키, 고죠, 페르소나, 도감)" bind:value={skinQuery} />
+                {#if skinQuery}
+                    <button type="button" class="text-[#7e889b] px-1" onclick={() => { skinQuery = '' }}>×</button>
+                {/if}
             </div>
-            <div class="sp-skin-list">
+
+            <!-- 2-Column Gem-Cut Skin Grid -->
+            <div class="sp-skin-grid">
                 {#if scope === 'bot' && currentChar && !skinQuery.trim()}
                     <button
                         type="button"
-                        class="sp-skin-item"
-                        class:active={resolvedCfg.skinSource === 'global'}
+                        class="sp-skin-tile"
+                        class:chosen={resolvedBotCfg.skinSource === 'global'}
                         onclick={() => handlePickSkin(null)}
                     >
-                        <span class="sp-skin-label">✦ 전체 기본 따르기 (현재: {skinLabelOf(resolvedCfg.globalSkinId)})</span>
-                        <span class="sp-skin-desc">이 봇의 전용 테마를 풀고 전체 기본 테마를 따라가요</span>
+                        <div class="flex items-center justify-between">
+                            <span class="sp-swatch-dot" style="background:#9db2de;box-shadow:0 0 0 2px #eef3fc"></span>
+                            {#if resolvedBotCfg.skinSource === 'global'}<span class="sp-chosen-mark">✦</span>{/if}
+                        </div>
+                        <span class="sp-tile-name">전체 기본 따르기</span>
+                        <span class="sp-tile-sub">현재: {skinLabelOf(resolvedBotCfg.globalSkinId)}</span>
                     </button>
                 {/if}
                 {#each filteredSkins as skin (skin.id)}
-                    {@const isActive = scope === 'global'
+                    {@const pack = getSparkWorldPack(skin.id)}
+                    {@const isChosen = (scope === 'global' || !currentChar)
                         ? sparkStore.runtime.defaultSkinId === skin.id
-                        : resolvedCfg.skinSource === 'bot' && resolvedCfg.botSkinId === skin.id}
+                        : resolvedBotCfg.skinSource === 'bot' && resolvedBotCfg.botSkinId === skin.id}
                     <button
                         type="button"
-                        class="sp-skin-item"
-                        class:active={isActive}
+                        class="sp-skin-tile"
+                        class:chosen={isChosen}
                         onclick={() => handlePickSkin(skin.id)}
                     >
-                        <span class="sp-skin-label">{skin.label}</span>
-                        <span class="sp-skin-desc">{skin.description}</span>
+                        <div class="flex items-center justify-between">
+                            <span class="sp-swatch-dot" style="background:{pack.accent};box-shadow:0 0 0 2.5px {pack.surface}"></span>
+                            {#if isChosen}<span class="sp-chosen-mark">✦</span>{/if}
+                        </div>
+                        <span class="sp-tile-name">{skin.label}</span>
+                        <span class="sp-tile-sub">{skin.description}</span>
                     </button>
                 {/each}
             </div>
+
+            {#if scope === 'bot' && currentChar}
+                <div class="sp-panel-box mt-1">
+                    <div class="text-xs font-bold text-[#46546d]">이 캐릭터의 대사창 이름표 별명</div>
+                    <div class="flex gap-1.5 mt-1">
+                        <input
+                            class="sp-text-input"
+                            type="text"
+                            placeholder="이름표가 다를 때 추가 (예: 寿騎, 쿠로사와)"
+                            bind:value={newCharAlias}
+                            onkeydown={(e) => { if (e.key === 'Enter') addCharAlias() }}
+                        />
+                        <button type="button" class="sp-action-btn" onclick={addCharAlias}><PlusIcon size={14} /></button>
+                    </div>
+                    {#if currentCharAliases.length > 0}
+                        <div class="flex flex-wrap gap-1.5 mt-1.5">
+                            {#each currentCharAliases as alias (alias)}
+                                <span class="sp-alias-chip">
+                                    {alias}
+                                    <button type="button" onclick={() => removeCharAlias(alias)}>×</button>
+                                </span>
+                            {/each}
+                        </div>
+                    {/if}
+                </div>
+            {/if}
+
         {:else if activeTab === 'parts'}
-            <!-- 3-Way Color Controls -->
-            <div class="sp-card">
-                <div class="sp-section-title">1. 색상 3분리 (어두운 배경 + 밝은 대사창 겹침 방지!)</div>
-                {#each SPARK_PARTS_CATALOG.filter((p) => p.group === 'color') as part (part.id)}
-                    {@render partControlRow(part)}
-                {/each}
+            {#if scope === 'bot' && currentChar}
+                <label class="sp-own-parts-bar">
+                    <div>
+                        <div class="text-xs font-bold text-[#38465e]">{currentCharName}만 부분 설정 따로 정하기</div>
+                        <div class="text-[11px] text-[#778298]">
+                            {botUsesOwnParts ? '이 봇 전용 부분 설정을 쓰고 있어요' : '전체 기본 부분 설정을 그대로 따르고 있어요'}
+                        </div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        checked={botUsesOwnParts}
+                        onchange={(e) => handleToggleBotOwnParts(e.currentTarget.checked)}
+                    />
+                </label>
+            {/if}
+
+            <div class="text-[11px] text-[#6d788d] px-0.5">
+                칩을 누르면 바로 켜지고 꺼져요. (취소선 = 꺼짐)
             </div>
 
-            <!-- MINIRisu World Chrome Granular Controls -->
-            <div class="sp-card">
-                <div class="sp-section-title">2. 미니리스 화면 · 연출 세부 꾸미기</div>
-                {#each SPARK_PARTS_CATALOG.filter((p) => p.group === 'world') as part (part.id)}
-                    {@render partControlRow(part)}
-                {/each}
-            </div>
-
-            <!-- Original 8 Spark Skin Parts -->
-            <div class="sp-card">
-                <div class="sp-section-title">3. 메시지 세부 파츠 (스파크 원본 8종)</div>
-                {#each SPARK_PARTS_CATALOG.filter((p) => p.group === 'skin') as part (part.id)}
-                    {@render partControlRow(part)}
-                {/each}
-            </div>
-        {:else if activeTab === 'palette'}
-            <!-- Reading & TTS Options -->
-            <div class="sp-card">
-                <div class="sp-section-title">읽기 · 원문 병기 · 음성 연동</div>
-                <div class="sp-part-row">
-                    <span class="text-sm font-medium">원문 병기 ("외국어" (한국어))</span>
-                    <div class="sp-tri">
-                        <button type="button" class:active={sparkStore.palette.bilingualMode !== 'original' && sparkStore.palette.bilingualMode !== 'translation'} onclick={() => { sparkStore.palette.bilingualMode = 'parallel'; saveSparkPalette() }}>함께</button>
-                        <button type="button" class:active={sparkStore.palette.bilingualMode === 'original'} onclick={() => { sparkStore.palette.bilingualMode = 'original'; saveSparkPalette() }}>원문만</button>
-                        <button type="button" class:active={sparkStore.palette.bilingualMode === 'translation'} onclick={() => { sparkStore.palette.bilingualMode = 'translation'; saveSparkPalette() }}>번역만</button>
+            {#each [
+                { key: 'color', title: '색상 분리 (배경 · 나레이션 · 대사창)' },
+                { key: 'skin', title: '메시지 모양 (스파크 기본 8종)' },
+                { key: 'world', title: '미니리스 화면 · 연출' },
+            ] as grp (grp.key)}
+                <div class="sp-panel-box">
+                    <div class="text-xs font-bold text-[#46546d] mb-1.5">{grp.title}</div>
+                    <div class="flex flex-wrap gap-1.5">
+                        {#each SPARK_PARTS_CATALOG.filter((p) => p.group === grp.key) as part (part.id)}
+                            {@const isOn = previewParts[part.id]}
+                            <button
+                                type="button"
+                                class="sp-part-chip"
+                                class:off={!isOn}
+                                title={part.hint}
+                                onclick={() => handleTapPart(part.id)}
+                            >
+                                {part.label}
+                            </button>
+                        {/each}
                     </div>
                 </div>
-                <label class="sp-toggle-row">
-                    <span>나레이션 속 대사 떼어 보기 (r069)</span>
+            {/each}
+
+        {:else if activeTab === 'palette'}
+            <!-- Bilingual & Dialogue Options -->
+            <div class="sp-panel-box space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-[#414e66]">원문 병행 표시</span>
+                    <div class="sp-mini-seg">
+                        <button
+                            type="button"
+                            class:active={sparkStore.palette.bilingualMode !== 'original' && sparkStore.palette.bilingualMode !== 'translation'}
+                            onclick={() => { sparkStore.palette.bilingualMode = 'parallel'; saveSparkPalette() }}
+                        >원문+번역</button>
+                        <button
+                            type="button"
+                            class:active={sparkStore.palette.bilingualMode === 'original'}
+                            onclick={() => { sparkStore.palette.bilingualMode = 'original'; saveSparkPalette() }}
+                        >원문만</button>
+                        <button
+                            type="button"
+                            class:active={sparkStore.palette.bilingualMode === 'translation'}
+                            onclick={() => { sparkStore.palette.bilingualMode = 'translation'; saveSparkPalette() }}
+                        >번역만</button>
+                    </div>
+                </div>
+                <label class="sp-check-line">
+                    <span>나레이션 속 대사 줄 떼어 보기</span>
                     <input type="checkbox" checked={sparkStore.palette.splitInlineDialogue} onchange={(e) => {
                         sparkStore.palette.splitInlineDialogue = e.currentTarget.checked
                         saveSparkPalette()
                     }} />
                 </label>
-                <label class="sp-toggle-row">
-                    <span>S2D.TTS 음성 점 표시</span>
+                <label class="sp-check-line">
+                    <span>S2D.TTS 대사 음성 점 표시</span>
                     <input type="checkbox" checked={sparkStore.palette.ttsDots} onchange={(e) => {
                         sparkStore.palette.ttsDots = e.currentTarget.checked
                         saveSparkPalette()
@@ -601,111 +826,161 @@
                 </label>
             </div>
 
-            <!-- User Aliases (Exact match, zero hardcoded substring!) -->
-            <div class="sp-card">
-                <div class="sp-section-title">내 이름 별명 (정확 일치만 분홍 적용)</div>
+            <!-- User Aliases -->
+            <div class="sp-panel-box">
+                <div class="text-xs font-bold text-[#414e66] mb-1">내 이름들 (분홍 대사창 적용)</div>
                 <div class="flex gap-1.5">
-                    <input class="sp-input" type="text" placeholder="예: 정민, 시노자키..." bind:value={newUserAlias} onkeydown={(e) => { if (e.key === 'Enter') addUserAlias() }} />
-                    <button type="button" class="sp-btn-primary" onclick={addUserAlias}><PlusIcon size={15} /></button>
+                    <input class="sp-text-input" type="text" placeholder="예: 정민, 시노자키..." bind:value={newUserAlias} onkeydown={(e) => { if (e.key === 'Enter') addUserAlias() }} />
+                    <button type="button" class="sp-action-btn" onclick={addUserAlias}><PlusIcon size={14} /></button>
                 </div>
-                <div class="flex flex-wrap gap-1.5 mt-1">
-                    {#each sparkStore.skins.userAliases as alias, uIdx (alias + ':' + uIdx)}
-                        <span class="sp-tag">
-                            {alias}
-                            <button type="button" onclick={() => removeUserAlias(alias)}><XIcon size={11} /></button>
-                        </span>
-                    {/each}
-                </div>
+                {#if sparkStore.skins.userAliases.length > 0}
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        {#each sparkStore.skins.userAliases as alias, uIdx (alias + ':' + uIdx)}
+                            <span class="sp-alias-chip pink">
+                                {alias}
+                                <button type="button" onclick={() => removeUserAlias(alias)}>×</button>
+                            </span>
+                        {/each}
+                    </div>
+                {/if}
             </div>
 
             <!-- Speaker Color Groups -->
-            <div class="sp-card">
-                <div class="sp-section-title">화자 고정 색상 그룹 ({sparkStore.palette.entries.length}개)</div>
+            <div class="sp-panel-box space-y-2">
+                <div class="text-xs font-bold text-[#414e66]">화자 색상 그룹 ({sparkStore.palette.entries.length}개)</div>
                 <div class="flex gap-1.5 items-center">
-                    <input type="color" class="w-9 h-9 rounded border border-darkborderc bg-transparent" bind:value={newGroupColor} />
-                    <input class="sp-input" type="text" placeholder="이름·별명 (쉼표로 구분: 고죠, 사토루)" bind:value={newGroupNames} onkeydown={(e) => { if (e.key === 'Enter') addPaletteGroup() }} />
-                    <button type="button" class="sp-btn-primary" onclick={addPaletteGroup}><PlusIcon size={15} /></button>
+                    <input type="color" class="sp-color-well" bind:value={newGroupColor} />
+                    <input class="sp-text-input" type="text" placeholder="이름, 별칭 (쉼표 구분)" bind:value={newGroupNames} onkeydown={(e) => { if (e.key === 'Enter') addPaletteGroup() }} />
+                    <button type="button" class="sp-action-btn" onclick={addPaletteGroup}><PlusIcon size={14} /></button>
                 </div>
-                <div class="flex flex-col gap-1.5 mt-1">
-                    {#each sparkStore.palette.entries as entry, idx (idx)}
-                        <div class="sp-palette-row">
+                <div class="flex items-center gap-1">
+                    <span class="text-[11px] text-[#7a8499] mr-1">무채색:</span>
+                    {#each NEUTRAL_SWATCHES as gray (gray)}
+                        <button
+                            type="button"
+                            class="w-5 h-5 border border-white shadow-sm"
+                            style="background:{gray}"
+                            aria-label={gray}
+                            onclick={() => { newGroupColor = gray }}
+                        ></button>
+                    {/each}
+                </div>
+
+                {#if sparkStore.palette.entries.length > 5}
+                    <div class="sp-search-row">
+                        <SearchIcon size={13} class="text-[#7e889b]" />
+                        <input type="search" placeholder="화자 이름 검색" bind:value={paletteSearch} />
+                    </div>
+                {/if}
+
+                <div class="flex flex-col gap-1.5">
+                    {#each filteredPaletteEntries as { entry, index } (index)}
+                        <div class="sp-speaker-row">
                             <input
                                 type="color"
-                                class="w-7 h-7 rounded border-0 bg-transparent shrink-0"
+                                class="sp-color-well small"
                                 value={entry.color}
                                 onchange={(e) => {
                                     entry.color = e.currentTarget.value.toUpperCase()
                                     saveSparkPalette()
-                                    bumpChatRender()
                                 }}
                             />
-                            <span class="flex-1 text-xs truncate">{entry.names.join(', ')}</span>
-                            <button type="button" class="text-red-400 p-1" onclick={() => removePaletteGroup(idx)}>
-                                <Trash2Icon size={14} />
+                            <input
+                                class="sp-speaker-names"
+                                type="text"
+                                value={entry.names.join(', ')}
+                                onchange={(e) => {
+                                    const parsed = e.currentTarget.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+                                    if (parsed.length > 0) {
+                                        entry.names = parsed
+                                        saveSparkPalette()
+                                    }
+                                }}
+                            />
+                            <button type="button" class="sp-del-x" onclick={() => removePaletteGroup(index)}>
+                                <Trash2Icon size={13} />
                             </button>
                         </div>
                     {/each}
                 </div>
             </div>
+
         {:else if activeTab === 'avatar'}
-            <!-- Character / Persona Photo Card Picker (supports 스파크 사진 카드 module assets!) -->
-            <div class="sp-card">
-                <div class="sp-section-title">사진 카드 설정 (봇 에셋 · 감정 · 스파크 사진 카드 모듈 지원)</div>
-                <div class="sp-seg">
-                    <button type="button" class:active={avatarRoleTarget === 'char'} onclick={() => { avatarRoleTarget = 'char' }}>
+            <div class="sp-panel-box space-y-2">
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" class="sp-mode-btn" class:active={avatarRoleTarget === 'char'} onclick={() => { avatarRoleTarget = 'char' }}>
                         캐릭터 ({currentCharName || '없음'})
                     </button>
-                    <button type="button" class:active={avatarRoleTarget === 'user'} onclick={() => { avatarRoleTarget = 'user' }}>
-                        페르소나
+                    <button type="button" class="sp-mode-btn" class:active={avatarRoleTarget === 'user'} onclick={() => { avatarRoleTarget = 'user' }}>
+                        내 페르소나
                     </button>
                 </div>
-                {#if avatarRoleTarget === 'user'}
-                    <select class="sp-input" bind:value={selectedPersonaName}>
-                        {#each DBState.db.personas ?? [] as p, pIdx ((p.id || p.name || 'p') + ':' + pIdx)}
-                            <option value={p.name}>{p.name}</option>
-                        {/each}
-                    </select>
-                {/if}
-                <div class="sp-avatar-current">
-                    <div class="sp-avatar-current-thumb">
-                        {#if currentAvatarItem?.srcPath && avatarPreviewUrls[currentAvatarItem.srcPath]}
-                            <img src={avatarPreviewUrls[currentAvatarItem.srcPath]} alt={currentAvatarItem.label} />
-                        {:else}
-                            <ImageIcon size={22} class="opacity-45" />
+
+                {#if (DBState.db.personas?.length ?? 0) > 0}
+                    <div class="flex items-center gap-2">
+                        <select class="sp-select flex-1" bind:value={selectedPersonaName}>
+                            {#each DBState.db.personas ?? [] as p, pIdx ((p.id || p.name || 'p') + ':' + pIdx)}
+                                <option value={p.name}>{p.name}</option>
+                            {/each}
+                        </select>
+                        {#if currentCharName && selectedPersonaName}
+                            <div class="sp-mini-seg">
+                                <button type="button" class:active={avatarScopeMode === 'general'} onclick={() => { avatarScopeMode = 'general' }}>공통</button>
+                                <button type="button" class:active={avatarScopeMode === 'pair'} onclick={() => { avatarScopeMode = 'pair' }}>이 조합만</button>
+                            </div>
                         {/if}
                     </div>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-xs opacity-70">현재 적용된 사진 카드</div>
-                        <div class="text-sm font-bold truncate">{currentAvatarItem?.label ?? currentAvatarRef}</div>
-                        <div class="text-[11px] opacity-65 truncate">{currentAvatarItem?.group ?? currentAvatarRef}</div>
+                {/if}
+
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" class="sp-mode-btn" class:active={activeAvatarCfg.mode === 'random'} onclick={() => setAvatarMode('random')}>
+                        새 메시지마다 랜덤 ({activeAvatarCfg.pool?.length ?? 1}장)
+                    </button>
+                    <button type="button" class="sp-mode-btn" class:active={activeAvatarCfg.mode !== 'random'} onclick={() => setAvatarMode('fixed')}>
+                        한 장 고정
+                    </button>
+                </div>
+
+                <div class="flex gap-1.5 items-center">
+                    <div class="sp-search-row flex-1">
+                        <SearchIcon size={13} class="text-[#7e889b]" />
+                        <input type="search" placeholder="사진·모듈 이름 검색" bind:value={avatarQuery} oninput={() => { avatarVisibleLimit = 48 }} />
                     </div>
+                    <button
+                        type="button"
+                        class="sp-mini-btn"
+                        class:active={avatarChosenOnly}
+                        onclick={() => { avatarChosenOnly = !avatarChosenOnly }}
+                    >고른 것만</button>
                 </div>
-                <div class="sp-search">
-                    <SearchIcon size={15} class="opacity-60" />
-                    <input type="text" placeholder="사진 이름 · 모듈 이름 검색..." bind:value={avatarQuery} oninput={() => { avatarVisibleLimit = 48 }} />
-                </div>
+
                 <div class="sp-avatar-grid">
                     {#each displayedAvatarAssets as item, aIdx (item.ref + ':' + aIdx)}
+                        {@const isPicked = chosenRefSet.has(item.ref)}
                         <button
                             type="button"
-                            class="sp-avatar-card"
-                            class:active={currentAvatarRef === item.ref}
-                            onclick={() => setAvatarCardRef(item.ref)}
+                            class="sp-avatar-tile"
+                            class:chosen={isPicked}
+                            onclick={() => tapAvatarTile(item.ref)}
                         >
-                            <div class="sp-avatar-thumb">
+                            <div class="sp-avatar-img-box">
                                 {#if item.srcPath && avatarPreviewUrls[item.srcPath]}
                                     <img src={avatarPreviewUrls[item.srcPath]} alt={item.label} loading="lazy" />
                                 {:else}
-                                    <ImageIcon size={20} class="opacity-40" />
+                                    <ImageIcon size={20} class="text-[#9aa4b8]" />
+                                {/if}
+                                {#if isPicked}
+                                    <span class="sp-avatar-mark">✦</span>
                                 {/if}
                             </div>
-                            <span class="sp-avatar-label">{item.label}</span>
-                            <span class="sp-avatar-group">{item.group}</span>
+                            <span class="sp-avatar-name">{item.label}</span>
+                            <span class="sp-avatar-kind">{item.group}</span>
                         </button>
                     {/each}
                 </div>
+
                 {#if filteredAvatarAssets.length > avatarVisibleLimit}
-                    <button type="button" class="sp-reset-btn" onclick={() => { avatarVisibleLimit += 48 }}>
+                    <button type="button" class="sp-more-btn" onclick={() => { avatarVisibleLimit += 48 }}>
                         더 보기 ({displayedAvatarAssets.length} / {filteredAvatarAssets.length})
                     </button>
                 {/if}
@@ -715,57 +990,585 @@
 </div>
 
 <style>
-    .sp-root { position: fixed; inset: 0; z-index: 65; background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); display: flex; flex-direction: column; padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
-    .sp-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--risu-theme-darkborderc); }
-    .sp-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
-    .sp-close { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--risu-theme-textcolor2); }
-    .sp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 8px; font-size: 12px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
-    .sp-toast { padding: 8px 12px; border-radius: 8px; font-size: 12px; background: rgba(96, 165, 250, 0.16); }
-    .sp-warn { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); display: flex; flex-direction: column; gap: 8px; }
-    .sp-warn-btn { padding: 7px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; background: rgba(251, 191, 36, 0.25); border: 1px solid rgba(251, 191, 36, 0.5); }
-    .sp-tabs { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; }
-    .sp-tabs button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 8px; font-size: 12px; white-space: nowrap; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
-    .sp-tabs button.active { background: var(--risu-theme-selected); border-color: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
-    .sp-scroll { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-    .sp-card { padding: 11px 12px; border-radius: 10px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); display: flex; flex-direction: column; gap: 9px; }
-    .sp-section-title { font-size: 12px; font-weight: 700; color: var(--risu-theme-textcolor2); }
-    .sp-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; cursor: pointer; }
-    .sp-toggle-row input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; }
-    .sp-seg { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--risu-theme-darkborderc); }
-    .sp-seg button { flex: 1; padding: 8px; font-size: 13px; background: var(--risu-theme-darkbg); color: var(--risu-theme-textcolor2); }
-    .sp-seg button.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); font-weight: 600; }
-    .sp-reset-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px; border-radius: 8px; font-size: 12px; border: 1px solid var(--risu-theme-darkborderc); color: var(--risu-theme-textcolor2); }
-    .sp-search { display: flex; align-items: center; gap: 7px; padding: 0 10px; height: 38px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
-    .sp-search input { flex: 1; background: transparent; border: 0; outline: none; color: var(--risu-theme-textcolor); font-size: 13px; }
-    .sp-skin-list { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
-    .sp-avatar-current { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); }
-    .sp-avatar-current-thumb { width: 52px; height: 52px; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: var(--risu-theme-darkbg); display: flex; align-items: center; justify-content: center; border: 1px solid var(--risu-theme-darkborderc); }
-    .sp-avatar-current-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
-    .sp-avatar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; padding-right: 2px; }
-    .sp-avatar-card { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 9px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); text-align: left; min-width: 0; }
-    .sp-avatar-card.active { border-color: #60a5fa; background: rgba(96, 165, 250, 0.16); box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.45); }
-    .sp-avatar-thumb { width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: var(--risu-theme-darkbg); display: flex; align-items: center; justify-content: center; }
-    .sp-avatar-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
-    .sp-avatar-label { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sp-avatar-group { font-size: 10px; color: var(--risu-theme-textcolor2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sp-skin-item { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); text-align: left; }
-    .sp-skin-item.active { border-color: #60a5fa; background: rgba(96, 165, 250, 0.14); }
-    .sp-skin-label { font-size: 13px; font-weight: 700; }
-    .sp-skin-desc { font-size: 11px; color: var(--risu-theme-textcolor2); }
-    .sp-input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); font-size: 13px; }
-    .sp-btn-primary { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); flex-shrink: 0; }
-    .sp-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: rgba(243, 169, 196, 0.18); border: 1px solid rgba(243, 169, 196, 0.45); color: #f8c6d8; }
-    .sp-palette-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: var(--risu-theme-bgcolor); border: 1px solid var(--risu-theme-darkborderc); }
-    .sp-status-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 7px 10px; border-radius: 8px; font-size: 12px; background: var(--risu-theme-darkbg); border: 1px solid var(--risu-theme-darkborderc); }
-    .sp-part-row { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
-    .sp-part-row:last-child { border-bottom: 0; padding-bottom: 0; }
-    .sp-part-info { display: flex; flex-direction: column; gap: 2px; }
-    .sp-tri { display: flex; border-radius: 7px; overflow: hidden; border: 1px solid var(--risu-theme-darkborderc); }
-    .sp-tri button { flex: 1; padding: 6px 4px; font-size: 11px; font-weight: 600; background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor2); transition: background 0.12s, color 0.12s; }
-    .sp-tri button.active { background: var(--risu-theme-selected); color: var(--risu-theme-textcolor); }
-    .sp-tri button.active.off { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
-    .sp-src-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: rgba(96, 165, 250, 0.18); color: #93c5fd; }
-    .sp-src-badge.global { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; }
-    .sp-src-badge.mix { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
-    .sp-src-badge.off { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+    .sp-pastel-root {
+        position: fixed;
+        inset: 0;
+        z-index: 65;
+        display: flex;
+        flex-direction: column;
+        background: linear-gradient(148deg, #fff9f3 0%, #f6f2ff 46%, #eef9f5 100%);
+        color: #3d485c;
+        font-family: "Pretendard", ui-rounded, system-ui, -apple-system, sans-serif;
+        padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+        gap: 8px;
+        overflow: hidden;
+    }
+    .sp-pastel-root::before,
+    .sp-pastel-root::after {
+        content: "";
+        position: fixed;
+        border-radius: 50%;
+        pointer-events: none;
+        opacity: 0.55;
+        z-index: 0;
+    }
+    .sp-pastel-root::before {
+        width: 210px;
+        height: 210px;
+        right: -65px;
+        top: -70px;
+        background: #ffdce8;
+    }
+    .sp-pastel-root::after {
+        width: 180px;
+        height: 180px;
+        left: -60px;
+        bottom: -65px;
+        background: #d7f1e3;
+    }
+
+    .sp-top-bar {
+        position: relative;
+        z-index: 1;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .sp-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+    .sp-gem-icon {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        background: linear-gradient(135deg, #edabc2, #9db2de);
+        clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+    }
+    .sp-brand-title {
+        font-size: 16px;
+        font-weight: 800;
+        color: #354156;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+    }
+    .sp-master-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        background: rgba(255, 255, 255, 0.8);
+        border: 1px solid #e2dceb;
+        font-size: 11px;
+        font-weight: 700;
+        color: #4f5d75;
+        cursor: pointer;
+    }
+    .sp-master-pill input {
+        accent-color: #7f9cd4;
+        width: 14px;
+        height: 14px;
+    }
+    .sp-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+    }
+    .sp-top-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        height: 30px;
+        padding: 0 9px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #55627a;
+        background: rgba(255, 255, 255, 0.82);
+        border: 1px solid #e2dceb;
+    }
+    .sp-close-btn {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        color: #59657b;
+    }
+
+    .sp-toast {
+        position: relative;
+        z-index: 2;
+        flex-shrink: 0;
+        padding: 6px 11px;
+        font-size: 12px;
+        font-weight: 650;
+        background: #eaf1fd;
+        border-left: 3px solid #7f9cd4;
+        color: #364b73;
+    }
+
+    .sp-conflict-bar {
+        position: relative;
+        z-index: 2;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        background: #fff6e5;
+        border: 1px solid #f2d49b;
+    }
+    .sp-conflict-btn {
+        padding: 5px 10px;
+        font-size: 11px;
+        font-weight: 750;
+        background: #e9a93b;
+        color: #ffffff;
+        flex-shrink: 0;
+    }
+
+    /* Live Preview Stage */
+    .sp-preview-wrap {
+        position: relative;
+        z-index: 1;
+        flex-shrink: 0;
+        border: 1px solid #dfd8ea;
+        background: #171c28;
+        overflow: hidden;
+        clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    }
+    .sp-preview-dark-bg {
+        background: #141720;
+    }
+    .sp-preview-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        background: rgba(255, 255, 255, 0.9);
+        color: #4a5770;
+        border-bottom: 1px solid #e6e0ee;
+    }
+    .sp-preview-skin-tag {
+        color: #446299;
+    }
+    .sp-preview-stage {
+        max-height: 150px;
+        overflow-y: auto;
+        font-size: 13px;
+    }
+
+    /* Scope Switch — flex-shrink: 0 guarantees it NEVER collapses! */
+    .sp-scope-wrap {
+        position: relative;
+        z-index: 1;
+        flex-shrink: 0;
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid #e2dceb;
+    }
+    .sp-scope-btn {
+        flex: 1;
+        min-height: 34px;
+        padding: 6px 10px;
+        font-size: 12.5px;
+        font-weight: 750;
+        color: #737e93;
+        background: transparent;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: background 0.14s ease, color 0.14s ease;
+    }
+    .sp-scope-btn.active {
+        background: #3f5378;
+        color: #ffffff;
+        clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+    }
+
+    /* Gem-Cut Tabs */
+    .sp-gem-tabs {
+        position: relative;
+        z-index: 1;
+        flex-shrink: 0;
+        display: flex;
+        gap: 5px;
+        border-bottom: 1px solid #e5dfee;
+        padding-bottom: 6px;
+    }
+    .sp-gem-tab {
+        flex: 1;
+        min-height: 33px;
+        padding: 7px 6px;
+        font-size: 12px;
+        font-weight: 750;
+        background: #eae5f1;
+        color: #667186;
+        clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%, 0 7px);
+        white-space: nowrap;
+    }
+    .sp-gem-tab.active {
+        background: #9db2de;
+        color: #ffffff;
+    }
+
+    /* Scrollable Main Area */
+    .sp-body {
+        position: relative;
+        z-index: 1;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding-bottom: 12px;
+    }
+
+    .sp-current-banner {
+        padding: 9px 11px;
+        background: #edf3fc;
+        border: 1px solid #cddbf2;
+        box-shadow: inset 3px 0 0 #89a4d8;
+    }
+    .sp-inline-reset {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 3px 7px;
+        font-size: 11px;
+        font-weight: 700;
+        background: #ffffff;
+        border: 1px solid #cddbf2;
+        color: #4c628a;
+        flex-shrink: 0;
+    }
+
+    .sp-panel-box {
+        padding: 10px 11px;
+        background: rgba(255, 255, 255, 0.86);
+        border: 1px solid #e6e0ef;
+        clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+    }
+
+    .sp-search-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 36px;
+        padding: 0 10px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid #dfd9eb;
+    }
+    .sp-search-row input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        font-size: 12.5px;
+        color: #3d485c;
+    }
+
+    .sp-skin-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .sp-skin-tile {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 9px 10px;
+        background: rgba(255, 255, 255, 0.9);
+        border: 1px solid #e7e2f0;
+        text-align: left;
+        min-width: 0;
+    }
+    .sp-skin-tile.chosen {
+        background: #edf3fd;
+        border-color: #90aad9;
+        box-shadow: inset 3px 0 0 #7f9cd4;
+    }
+    .sp-swatch-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+    }
+    .sp-chosen-mark {
+        font-size: 11px;
+        font-weight: 800;
+        color: #4f6fae;
+        line-height: 1;
+    }
+    .sp-tile-name {
+        font-size: 12.5px;
+        font-weight: 750;
+        color: #364154;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin-top: 2px;
+    }
+    .sp-tile-sub {
+        font-size: 10.5px;
+        color: #7d879b;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .sp-own-parts-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 11px;
+        background: rgba(255, 255, 255, 0.88);
+        border: 1px solid #dfd9eb;
+        cursor: pointer;
+    }
+    .sp-own-parts-bar input {
+        width: 17px;
+        height: 17px;
+        accent-color: #7f9cd4;
+        flex-shrink: 0;
+    }
+
+    .sp-part-chip {
+        padding: 7px 10px;
+        font-size: 12px;
+        font-weight: 650;
+        background: #edf3fc;
+        border: 1px solid #cbdaf2;
+        color: #39517c;
+    }
+    .sp-part-chip.off {
+        background: rgba(255, 255, 255, 0.65);
+        border-color: #e4dfec;
+        color: #a1a9b8;
+        text-decoration: line-through;
+    }
+
+    .sp-text-input {
+        flex: 1;
+        min-width: 0;
+        height: 34px;
+        padding: 0 10px;
+        font-size: 12.5px;
+        background: #ffffff;
+        border: 1px solid #dfd9eb;
+        color: #3d485c;
+        outline: none;
+    }
+    .sp-select {
+        height: 34px;
+        padding: 0 8px;
+        font-size: 12.5px;
+        background: #ffffff;
+        border: 1px solid #dfd9eb;
+        color: #3d485c;
+    }
+    .sp-action-btn {
+        width: 34px;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        background: #9db2de;
+        color: #ffffff;
+        flex-shrink: 0;
+    }
+    .sp-mini-btn {
+        height: 32px;
+        padding: 0 9px;
+        font-size: 11px;
+        font-weight: 700;
+        background: #ebe7f1;
+        color: #5c677d;
+        white-space: nowrap;
+    }
+    .sp-mini-btn.active {
+        background: #9db2de;
+        color: #ffffff;
+    }
+    .sp-mini-seg {
+        display: inline-flex;
+        border: 1px solid #dfd9eb;
+        background: #f5f2f9;
+    }
+    .sp-mini-seg button {
+        padding: 5px 9px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #6c768b;
+    }
+    .sp-mini-seg button.active {
+        background: #9db2de;
+        color: #ffffff;
+    }
+    .sp-check-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12.5px;
+        color: #46536b;
+        cursor: pointer;
+    }
+    .sp-check-line input {
+        width: 16px;
+        height: 16px;
+        accent-color: #7f9cd4;
+    }
+    .sp-alias-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        font-size: 11.5px;
+        font-weight: 650;
+        background: #edf3fc;
+        border: 1px solid #cbdaf2;
+        color: #3d5582;
+    }
+    .sp-alias-chip.pink {
+        background: #fdf0f5;
+        border-color: #f2cade;
+        color: #9e4b6c;
+    }
+    .sp-color-well {
+        width: 34px;
+        height: 34px;
+        padding: 2px;
+        background: #ffffff;
+        border: 1px solid #dfd9eb;
+        flex-shrink: 0;
+    }
+    .sp-color-well.small {
+        width: 28px;
+        height: 28px;
+    }
+    .sp-speaker-row,
+    .sp-assigned-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 7px;
+        background: #ffffff;
+        border: 1px solid #eae5f2;
+        font-size: 12px;
+    }
+    .sp-speaker-names {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        font-size: 12px;
+        color: #3d485c;
+    }
+    .sp-del-x {
+        width: 26px;
+        height: 26px;
+        display: grid;
+        place-items: center;
+        background: #f5eff3;
+        color: #a16879;
+        flex-shrink: 0;
+    }
+
+    /* Avatar Tab */
+    .sp-mode-btn {
+        padding: 8px 6px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #f7f5fb;
+        border: 1px solid #dfd9eb;
+        color: #677287;
+    }
+    .sp-mode-btn.active {
+        background: #eaf1fd;
+        border-color: #93acd9;
+        color: #3a527f;
+        box-shadow: inset 3px 0 0 #89a4d8;
+    }
+    .sp-avatar-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .sp-avatar-tile {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 4px;
+        background: #ffffff;
+        border: 1.5px solid #eae5f2;
+        text-align: left;
+        min-width: 0;
+    }
+    .sp-avatar-tile.chosen {
+        border-color: #8faad9;
+        background: #eef3fc;
+    }
+    .sp-avatar-img-box {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 3 / 4;
+        background: linear-gradient(135deg, #f2eef7, #eaf4ef);
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+    }
+    .sp-avatar-img-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 20%;
+    }
+    .sp-avatar-mark {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 20px;
+        height: 20px;
+        display: grid;
+        place-items: center;
+        background: #9db2de;
+        color: #ffffff;
+        font-size: 11px;
+        clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+    }
+    .sp-avatar-name {
+        font-size: 11px;
+        font-weight: 700;
+        color: #3d485c;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sp-avatar-kind {
+        font-size: 10px;
+        color: #8a94a7;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sp-more-btn {
+        width: 100%;
+        padding: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #ebe7f1;
+        color: #556178;
+    }
 </style>

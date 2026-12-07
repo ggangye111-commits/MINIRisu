@@ -6,6 +6,7 @@
 //   `inlayFrame`, `tipBox`, and `botSettings`.
 
 import { SPARK_MODULE_BASE_CSS } from './sparkModuleAssets'
+import { quotePairClass, SPARK_QUOTE_PAIRS } from './sparkEngine'
 import type { SparkPartId } from './sparkSettings.svelte'
 import { getSparkWorldPack } from './sparkWorldPacks'
 
@@ -88,6 +89,91 @@ export async function loadSparkSkinCss(skinId: string): Promise<string> {
         return ''
     }
 }
+
+function stripRawCbsBlocks(css: string): string {
+    // SPARK_MODULE_BASE_CSS contains raw Risu CBS `{{#if ...}}...{{/if}}` blocks meant for backgroundEmbedding.
+    // Leaving raw `{{#if` inside a DOM <style> tag breaks adjacent CSS rules in the browser CSS parser!
+    return css.replace(/\{\{#if[\s\S]*?\{\{\/if\}\}/gu, '')
+}
+
+function buildQuotePairStyleRules(): string {
+    const rules: string[] = []
+    const seen = new Set<string>()
+    const cssEscape = (val: string) =>
+        Array.from(val, (ch) => `\\${ch.codePointAt(0)!.toString(16)} `).join('')
+    for (const reg of SPARK_QUOTE_PAIRS) {
+        for (const close of [reg.close, ...reg.alternates]) {
+            const cls = quotePairClass({ open: reg.open, close })
+            if (seen.has(cls)) continue
+            seen.add(cls)
+            rules.push(`.spark-inline-quote.${cls}::before{content:"${cssEscape(reg.open)}"}`)
+            rules.push(`.spark-inline-quote.${cls}::after{content:"${cssEscape(close)}"}`)
+        }
+    }
+    return risuClassSelectors(rules.join('\n'))
+}
+
+const SPARK_BUILTIN_OFF_GUARD_CSS = risuClassSelectors(`
+/* Built-in Star & Flower part-off support so turning off bg/color/card/cue/divider works on ALL 38 themes! */
+.ssp-message.ssp-off-bg{
+    background:transparent!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+    box-shadow:none!important;
+}
+.ssp-message.ssp-off-bg::before,
+.ssp-message.ssp-off-bg::after,
+.ssp-message.ssp-off-bg .ssp-ambient{
+    display:none!important;
+}
+.ssp-message.ssp-off-ncolor,
+.ssp-message.ssp-off-ncolor .ssp-copy{
+    color:var(--FontColorStandard,#f2f4f8)!important;
+}
+.ssp-message.ssp-off-dcolor .spark-edit-cue-dialogue,
+.ssp-message.ssp-off-dcolor .spark-edit-orphan{
+    color:#f8fafc!important;
+    -webkit-text-fill-color:#f8fafc!important;
+}
+.ssp-message.ssp-off-card .ssp-image-shell::before,
+.ssp-message.ssp-off-card .ssp-image-shell::after,
+.ssp-message.ssp-off-card .ssp-orbit-star,
+.ssp-message.ssp-off-card .ssp-orbit-dot{
+    display:none!important;
+}
+.ssp-message.ssp-off-card .ssp-avatar,
+.ssp-message.ssp-off-card .ssp-avatar-frame{
+    clip-path:none!important;
+    -webkit-mask-image:none!important;
+    mask-image:none!important;
+    filter:none!important;
+    border:0!important;
+    outline:0!important;
+}
+.ssp-message.ssp-off-char .spark-speaker-char+.spark-edit-cue-dialogue,
+.ssp-message.ssp-off-user .spark-speaker-user+.spark-edit-cue-dialogue,
+.ssp-message.ssp-off-mob .spark-edit-cue-label:not(.spark-speaker-char):not(.spark-speaker-user)+.spark-edit-cue-dialogue,
+.ssp-message.ssp-off-mob .spark-edit-orphan{
+    background:transparent!important;
+    background-image:none!important;
+    box-shadow:none!important;
+    clip-path:none!important;
+    padding-left:0!important;
+    padding-right:0!important;
+}
+.ssp-message.ssp-off-text .ssp-copy em,
+.ssp-message.ssp-off-text .ssp-copy strong,
+.ssp-message.ssp-off-text .spark-inline-quote{
+    background:none!important;
+    padding:0!important;
+}
+.ssp-message.ssp-off-divider .ssp-story-heading::before,
+.ssp-message.ssp-off-divider .ssp-story-heading::after,
+.ssp-message.ssp-off-divider .spark-scene-break::before,
+.ssp-message.ssp-off-divider .spark-scene-break::after{
+    display:none!important;
+}
+`)
 
 const SPARK_WORLD_EXTRA_CSS = risuClassSelectors(`
 /* Original Spark BASE_STYLE_RULES: prevent RisuAI's <mark risu-mark="quote1/2"> from overriding dialogue box text color! */
@@ -201,8 +287,29 @@ html[data-spark-botsettings="1"] .risu-panel{
 
 const BASE_STYLE_EL_ID = 'minirisu-spark-base-style'
 const SKIN_STYLE_EL_ID = 'minirisu-spark-skin-style'
+const PREVIEW_STYLE_EL_ID = 'minirisu-spark-preview-style'
 
 let baseStyleInstalled = false
+
+function ensureBaseStyleInstalled(): void {
+    if (baseStyleInstalled || typeof document === 'undefined') return
+    ensureStyleEl(BASE_STYLE_EL_ID).textContent =
+        risuClassSelectors(stripRawCbsBlocks(SPARK_MODULE_BASE_CSS)) +
+        '\n' +
+        buildQuotePairStyleRules() +
+        '\n' +
+        SPARK_BUILTIN_OFF_GUARD_CSS +
+        '\n' +
+        SPARK_WORLD_EXTRA_CSS
+    baseStyleInstalled = true
+}
+
+export async function ensurePreviewSkinLoaded(skinId: string): Promise<void> {
+    if (typeof document === 'undefined') return
+    ensureBaseStyleInstalled()
+    const css = await loadSparkSkinCss(skinId)
+    ensureStyleEl(PREVIEW_STYLE_EL_ID).textContent = css
+}
 
 function ensureStyleEl(id: string): HTMLStyleElement {
     let el = document.getElementById(id) as HTMLStyleElement | null
@@ -302,11 +409,7 @@ export async function syncSparkStylesToDom(options: {
     root.style.setProperty('--spark-ui-radius', primaryPack.radius)
     root.style.setProperty('--spark-tip-label', JSON.stringify(tipPack.tipLabel))
 
-    if (!baseStyleInstalled) {
-        ensureStyleEl(BASE_STYLE_EL_ID).textContent =
-            risuClassSelectors(SPARK_MODULE_BASE_CSS) + '\n' + SPARK_WORLD_EXTRA_CSS
-        baseStyleInstalled = true
-    }
+    ensureBaseStyleInstalled()
 
     if (options.usesMixedSkins && options.globalSkinId && options.botSkinId && options.partSkinMap) {
         const globalParts = new Set<SparkPartId>()

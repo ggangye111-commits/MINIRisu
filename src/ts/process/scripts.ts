@@ -72,8 +72,23 @@ export async function importRegex(o?:customscript[]):Promise<customscript[]>{
 let bestMatchCache = new Map<string, string>()
 let processScriptCache = new Map<string, string>()
 
+function isDuplicateLegacySparkLayoutScript(s: customscript): boolean {
+    if (!s || s.type !== 'editdisplay') return false
+    const out = String(s.out ?? '')
+    const comment = String(s.comment ?? '')
+    return (
+        out.includes('ssp-message') ||
+        out.includes('ssp-story-heading') ||
+        comment === '스파크 제목 줄 분리' ||
+        comment.includes('소프트 스파크 메시지 레이아웃')
+    )
+}
+
 function generateScriptCacheKey(scripts: customscript[], data: string, mode: ScriptMode, chatID = -1, cbsConditions: CbsConditions = {}) {
     let hash = data + '|||' + mode + '|||';
+    if (mode === 'editdisplay' && sparkStore.runtime.enabled) {
+        hash += `spark:${sparkStore.revision}|||`;
+    }
     for (const script of scripts) {
         if(script.type !== mode){
             continue
@@ -173,6 +188,7 @@ export async function processScriptFull(
             const activePersona =
                 (chat?.bindedPersona && db.personas?.find((p: any) => p?.id === chat.bindedPersona)) ||
                 db.personas?.[db.selectedPersona ?? 0]
+            const nonSparkScripts = scripts.filter((s) => !isDuplicateLegacySparkLayoutScript(s))
             data = decorateSparkDisplay(data, {
                 chaId: curChar?.chaId,
                 charName: String(curChar?.nickname || curChar?.name || ''),
@@ -180,11 +196,11 @@ export async function processScriptFull(
                 userName: String(activePersona?.name || db.username || ''),
                 roomKey,
                 chatID,
-                foreignEditDisplayScripts: scripts,
+                foreignEditDisplayScripts: nonSparkScripts,
             })
             // Run other module editdisplay scripts (e.g. Ipari status card) FIRST so Spark's
             // outer <section class="ssp-message"> layout wraps them cleanly inside the response box.
-            effectiveScripts = scripts.concat(SPARK_MODULE_REGEXES)
+            effectiveScripts = nonSparkScripts.concat(SPARK_MODULE_REGEXES)
         }
     }
 

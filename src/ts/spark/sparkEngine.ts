@@ -1,17 +1,16 @@
 // MINIRisu Built-in Spark Display Engine (r070 + Module r057 lossless port)
 // Runs INSIDE `ParseMarkdown` -> `processScriptFull(..., 'editdisplay')` so:
-// - Other modules' editdisplay regexes (Ipari_Status, 간단 메시지, Homicipher, GigaTrans) & Markdown work 100% (fixes S2)
-// - Original Spark module layout HTML (.ssp-message, .ssp-message-head, .ssp-image-shell, .ssp-avatar,
-//   .ssp-story-heading, .ssp-orbit-*, .ssp-ambient, .ssp-copy) is generated identically (fixes S4)
-// - Character x Persona photo cards from `public_soft_spark_avatar_cards_v1` (including `스파크 사진 카드`
-//   module assets `modasset:<ns>:<name>`) resolve through RisuAI's real CBS + asset pipeline!
-// - Source-accurate tap-to-edit verifies raw `msg.data` slices before patching and falls back safely (fixes S1).
+// - Other modules' editdisplay regexes (Ipari_Status, 간단 메시지, Homicipher, GigaTrans) & Markdown work 100%
+// - Original Spark r070 quote registry (22 quote pairs), multiline cues, bilingual splitting
+//   (`"foreign" (한국어)` / `'thought' (한국어)` / `"foreign"\n(한국어)` / inline split bilingual),
+//   inline quote highlights (`.spark-inline-quote`), and S2D.TTS FNV-1a fingerprints work identically!
+// - Source-accurate tap-to-edit verifies raw `msg.data` slices before patching and falls back safely.
 
 import type { customscript } from '../storage/database.svelte'
 import {
     isCharSpeakerName,
     isUserSpeakerName,
-    normalizeRuleName,
+    normalizeName,
     resolveSparkConfigForBot,
     resolveSpeakerColor,
     sparkStore,
@@ -31,6 +30,260 @@ export interface SparkDisplayContext {
     roomKey?: string
     chatID?: number
     foreignEditDisplayScripts?: readonly customscript[]
+}
+
+// ------------------------------------------------------------------ Quote Pair Registry (Exact r070!)
+
+export interface QuotePairDef {
+    open: string
+    close: string
+    alternates: readonly string[]
+    kind: 'double' | 'single'
+}
+
+export interface MatchedQuotePair {
+    open: string
+    close: string
+    kind: 'double' | 'single'
+}
+
+export const SPARK_QUOTE_PAIRS: readonly QuotePairDef[] = [
+    { open: '“', close: '”', alternates: ['"', '＂', '❞', '“'], kind: 'double' },
+    { open: '”', close: '”', alternates: ['“', '"', '＂'], kind: 'double' },
+    { open: '„', close: '“', alternates: ['”', '"', '＂'], kind: 'double' },
+    { open: '«', close: '»', alternates: ['"', '＂'], kind: 'double' },
+    { open: '»', close: '«', alternates: ['"', '＂'], kind: 'double' },
+    { open: '〝', close: '〞', alternates: ['〟', '"', '＂'], kind: 'double' },
+    { open: '❝', close: '❞', alternates: ['”', '"', '＂'], kind: 'double' },
+    { open: '＂', close: '＂', alternates: ['”', '"'], kind: 'double' },
+    { open: '「', close: '」', alternates: ['｣'], kind: 'double' },
+    { open: '｢', close: '｣', alternates: ['」'], kind: 'double' },
+    { open: '《', close: '》', alternates: [], kind: 'double' },
+    { open: '‘', close: '’', alternates: ["'", '＇', '❜', '‘'], kind: 'single' },
+    { open: '’', close: '’', alternates: ['‘', "'", '＇'], kind: 'single' },
+    { open: '‚', close: '‘', alternates: ['’', "'", '＇'], kind: 'single' },
+    { open: '‹', close: '›', alternates: ["'", '＇'], kind: 'single' },
+    { open: '›', close: '‹', alternates: ["'", '＇'], kind: 'single' },
+    { open: '❛', close: '❜', alternates: ['’', "'", '＇'], kind: 'single' },
+    { open: '＇', close: '＇', alternates: ['’', "'"], kind: 'single' },
+    { open: '『', close: '』', alternates: [], kind: 'single' },
+    { open: '〈', close: '〉', alternates: [], kind: 'single' },
+    { open: '"', close: '"', alternates: ['”', '＂', '❞'], kind: 'double' },
+    { open: "'", close: "'", alternates: ['’', '＇', '❜'], kind: 'single' },
+]
+
+const QUOTE_ENTITIES = new Map<string, string>([
+    ['"', '&quot;'], ["'", '&#39;'], ['“', '&#8220;'], ['”', '&#8221;'],
+    ['‘', '&#8216;'], ['’', '&#8217;'], ['「', '&#12300;'], ['」', '&#12301;'],
+    ['『', '&#12302;'], ['』', '&#12303;'],
+])
+
+const QUOTE_CLOSING_CHARS = new Set(SPARK_QUOTE_PAIRS.flatMap((p) => [p.close, ...p.alternates]))
+const QUOTE_OPENING_CHARS = new Set(SPARK_QUOTE_PAIRS.map((p) => p.open))
+const QUOTE_OPEN_BOUNDARY = /[\s\p{Ps}\p{Pi}\p{Pd}]/u
+const LATIN_OR_DIGIT = /[\p{Script=Latin}\p{N}]/u
+const SPOKEN_QUOTE_END = /[.!?,…~\-—、。♥♡★☆♫♪\u2049\u203C]$/u
+
+export function quotePairClass(pair: { open: string; close: string }): string {
+    const encode = (val: string) => Array.from(val, (ch) => ch.codePointAt(0)!.toString(16)).join('-')
+    return `spark-quote-pair-u${encode(pair.open)}-u${encode(pair.close)}`
+}
+
+function escapeText(value: string): string {
+    let out = ''
+    for (const ch of String(value)) {
+        if (ch === '&') out += '&amp;'
+        else if (ch === '<') out += '&lt;'
+        else if (ch === '>') out += '&gt;'
+        else out += QUOTE_ENTITIES.get(ch) ?? ch
+    }
+    return out
+}
+
+function isWordCharacter(ch?: string): boolean {
+    return Boolean(ch && /[\p{Script=Latin}\p{N}_]/u.test(ch))
+}
+
+function isApostropheInsideWord(text: string, idx: number, quote: string): boolean {
+    if (quote !== "'" && quote !== '’') return false
+    return isWordCharacter(text[idx - 1]) && isWordCharacter(text[idx + 1])
+}
+
+function canOpenQuoteAt(text: string, idx: number, open: string): boolean {
+    if (text[idx - 1] === '\\' || isApostropheInsideWord(text, idx, open)) return false
+    if (!QUOTE_CLOSING_CHARS.has(open)) return true
+    const before = text[idx - 1]
+    const after = text[idx + open.length]
+    return (!before || QUOTE_OPEN_BOUNDARY.test(before)) && Boolean(after) && !/\s/u.test(after)
+}
+
+function canCloseQuoteAt(text: string, idx: number, close: string): boolean {
+    if (text[idx - 1] === '\\' || isApostropheInsideWord(text, idx, close)) return false
+    if (!QUOTE_OPENING_CHARS.has(close)) return true
+    const before = text[idx - 1]
+    const after = text[idx + close.length]
+    return Boolean(before) && !/\s/u.test(before) && !(after && LATIN_OR_DIGIT.test(after))
+}
+
+function closingQuoteCandidates(text: string, openLen: number, startIdx: number, close: string): number[] {
+    const out: number[] = []
+    for (let i = startIdx + openLen; i < text.length; i++) {
+        if (!text.startsWith(close, i)) continue
+        if (isApostropheInsideWord(text, i, close)) continue
+        if (text[i - 1] === '\\') continue
+        out.push(i)
+    }
+    return out
+}
+
+function findClosingQuote(
+    text: string,
+    pair: QuotePairDef,
+    startIdx: number,
+    preferLast = false,
+): { index: number; close: string } | null {
+    const preferred = closingQuoteCandidates(text, pair.open.length, startIdx, pair.close)
+    if (preferred.length > 0) {
+        return { index: preferLast ? preferred[preferred.length - 1] : preferred[0], close: pair.close }
+    }
+    for (const alt of pair.alternates) {
+        const fb = closingQuoteCandidates(text, pair.open.length, startIdx, alt)
+        if (fb.length > 0) {
+            return { index: preferLast ? fb[fb.length - 1] : fb[0], close: alt }
+        }
+    }
+    return null
+}
+
+export function findOuterQuote(body: string): { pair: MatchedQuotePair; openIndex: number; closeIndex: number } | null {
+    const leadingLen = body.length - body.trimStart().length
+    for (const pair of SPARK_QUOTE_PAIRS) {
+        if (!body.startsWith(pair.open, leadingLen)) continue
+        // First check if there is a trailing parenthetical translation after an earlier closing quote!
+        // Example: `"Hello" (안녕)` where `preferLast` still finds the quote before `(안녕)`,
+        // OR `"Hello (안녕)"` where the closing quote is at the end.
+        // However, if the translation itself contains quotes like `"Hello" ("안녕")`, prefer the first valid outer quote whose tail is a parenthetical!
+        const allCandidates: Array<{ index: number; close: string }> = []
+        for (const c of [pair.close, ...pair.alternates]) {
+            for (const idx of closingQuoteCandidates(body, pair.open.length, leadingLen, c)) {
+                allCandidates.push({ index: idx, close: c })
+            }
+        }
+        if (allCandidates.length === 0) continue
+        allCandidates.sort((a, b) => a.index - b.index)
+
+        // Check if any closing quote leaves ONLY a parenthetical tail (e.g. `"foreign" (번역)`)
+        for (const cand of allCandidates) {
+            if (cand.index <= leadingLen) continue
+            const tail = body.slice(cand.index + cand.close.length).trim()
+            if (tail && (tail.startsWith('(') || tail.startsWith('（')) && splitTrailingParenthetical(`x ${tail}`)?.main === 'x') {
+                return {
+                    pair: { open: pair.open, close: cand.close, kind: pair.kind },
+                    openIndex: leadingLen,
+                    closeIndex: cand.index,
+                }
+            }
+        }
+
+        const closing = findClosingQuote(body, pair, leadingLen, true)
+        if (closing && closing.index > leadingLen) {
+            return {
+                pair: { open: pair.open, close: closing.close, kind: pair.kind },
+                openIndex: leadingLen,
+                closeIndex: closing.index,
+            }
+        }
+    }
+    return null
+}
+
+function findInlineQuote(
+    text: string,
+    from: number,
+): { pair: MatchedQuotePair; openIndex: number; closeIndex: number } | null {
+    for (let i = from; i < text.length; i++) {
+        for (const pair of SPARK_QUOTE_PAIRS) {
+            if (!text.startsWith(pair.open, i) || !canOpenQuoteAt(text, i, pair.open)) continue
+            const lineEnd = text.indexOf('\n', i)
+            const limit = lineEnd < 0 ? text.length : lineEnd
+            let best: { close: string; closeIndex: number } | null = null
+            for (const close of [pair.close, ...pair.alternates]) {
+                for (let probe = i + pair.open.length; probe < limit && (!best || probe < best.closeIndex); probe++) {
+                    if (!text.startsWith(close, probe) || !canCloseQuoteAt(text, probe, close)) continue
+                    best = { close, closeIndex: probe }
+                    break
+                }
+            }
+            if (!best || !text.slice(i + pair.open.length, best.closeIndex).trim()) continue
+            return {
+                pair: { open: pair.open, close: best.close, kind: pair.kind },
+                openIndex: i,
+                closeIndex: best.closeIndex,
+            }
+        }
+    }
+    return null
+}
+
+function renderQuoteShell(content: string, pair: MatchedQuotePair, style = '', extraClass = ''): string {
+    const cls = ['spark-quote-shell', `spark-quote-${pair.kind}`, quotePairClass(pair), extraClass]
+        .filter(Boolean)
+        .join(' ')
+    const styleAttr = style ? ` style="${style}"` : ''
+    return `<span class="${cls}"${styleAttr}>${content}</span>`
+}
+
+function findNextNestedPair(
+    text: string,
+    excludedPair: MatchedQuotePair | null,
+): { pair: MatchedQuotePair; openIndex: number; closeIndex: number } | null {
+    let winner: { pair: MatchedQuotePair; openIndex: number; closeIndex: number } | null = null
+    for (const pair of SPARK_QUOTE_PAIRS) {
+        if (excludedPair && pair.open === excludedPair.open && pair.close === excludedPair.close) continue
+        for (let i = 0; i < text.length; i++) {
+            if (!text.startsWith(pair.open, i) || !canOpenQuoteAt(text, i, pair.open)) continue
+            const closing = findClosingQuote(text, pair, i, false)
+            if (!closing) continue
+            const matched: MatchedQuotePair = { open: pair.open, close: closing.close, kind: pair.kind }
+            if (!winner || i < winner.openIndex) {
+                winner = { pair: matched, openIndex: i, closeIndex: closing.index }
+            }
+            break
+        }
+    }
+    return winner
+}
+
+function renderNestedQuotes(text: string, outerPair: MatchedQuotePair | null, hue = 215): string {
+    const match = findNextNestedPair(text, outerPair)
+    if (!match) return escapeText(text)
+    const { pair, openIndex, closeIndex } = match
+    const before = text.slice(0, openIndex)
+    const inside = text.slice(openIndex + pair.open.length, closeIndex)
+    const after = text.slice(closeIndex + pair.close.length)
+    const nestedHue = (hue + (pair.kind === 'single' ? 42 : 318)) % 360
+    const nestedColor = `hsl(${nestedHue} 38% 84%)`
+    const nestedStyle = `--spark-nested-color:${nestedColor};--spark-nested-background:hsla(${nestedHue},30%,72%,0.1);--spark-quote-color:${nestedColor}`
+    return (
+        escapeText(before) +
+        renderQuoteShell(renderNestedQuotes(inside, pair, nestedHue), pair, nestedStyle, 'spark-quote-nested') +
+        renderNestedQuotes(after, outerPair, hue)
+    )
+}
+
+export function renderInlineQuotes(text: string): string {
+    let out = ''
+    let cursor = 0
+    for (let match = findInlineQuote(text, cursor); match; match = findInlineQuote(text, cursor)) {
+        const { pair, openIndex, closeIndex } = match
+        out += text.slice(cursor, openIndex)
+        out +=
+            `<span class="spark-inline-quote spark-inline-quote-${pair.kind} ${quotePairClass(pair)}">` +
+            renderInlineQuotes(text.slice(openIndex + pair.open.length, closeIndex)) +
+            '</span>'
+        cursor = closeIndex + pair.close.length
+    }
+    return out + text.slice(cursor)
 }
 
 // ------------------------------------------------------------------ Avatar Card Token Builder (r070 exact!)
@@ -72,7 +325,6 @@ function avatarMarkup(roleId: 'char' | 'user', ref: string): string {
     if (parsed.kind === 'emotion') {
         return `<span class="${className} ssp-avatar-frame">{{emotion::${parsed.name}}}</span>`
     }
-    // `asset` or `modasset` (e.g. from `스파크 사진 카드` module) resolves via RisuAI `{{raw::name}}`
     return `<img class="${className}" src="{{raw::${parsed.name}}}" alt="" loading="lazy" decoding="async" fetchpriority="low">`
 }
 
@@ -94,10 +346,6 @@ function pickConfigMarkup(roleId: 'char' | 'user', config?: SparkAvatarRoleConfi
     return refs.map((ref, i) => `{{#if {{equal::${pick}::${i}}} }}${guardedAvatarMarkup(roleId, ref)}{{/if}}`).join('')
 }
 
-/**
- * Builds the `<!--ssp-avatar...-->` token for the current character & persona using
- * `public_soft_spark_avatar_cards_v1` (pair override -> character/persona general -> main default).
- */
 export function buildAvatarTokenForRoom(charName?: string, userName?: string): string {
     const cards = sparkStore.avatarCards
     const pairKey = JSON.stringify([String(charName ?? ''), String(userName ?? '')])
@@ -121,8 +369,7 @@ export function computeForeignDisplayClaims(text: string, scripts?: readonly cus
     const claims: SpanRange[] = []
     for (const s of scripts) {
         if (!s || s.type !== 'editdisplay' || !s.in) continue
-        // Ignore Spark's own layout scripts
-        if (String(s.out ?? '').includes('ssp-message')) continue
+        if (String(s.out ?? '').includes('ssp-message') || /spark-|ssp-|\uE000|\\uE000/u.test(s.in)) continue
         try {
             const rawFlag = s.ableFlag && s.flag ? s.flag : 'g'
             let safeFlag = rawFlag.replace(/<[^>]*>/g, '').replace(/[^dgimsuvy]/g, '')
@@ -146,26 +393,48 @@ function overlapsRange(start: number, end: number, ranges: readonly SpanRange[])
     return false
 }
 
-// Multi-line HTML block detector (fixes S2 where inner lines of <div>...</div> were turned into narration!)
-const HTML_BLOCK_OPEN_RE = /^<(div|section|article|aside|details|summary|table|thead|tbody|tr|style|script|blockquote|figure|ul|ol|pre|svg|iframe|form|header|footer|nav|main|lb-[\w-]+|ip-[\w-]+|status[\w-]*)\b[^>]*>/i
+const HTML_BLOCK_OPEN_RE = /^<(div|section|article|aside|details|summary|table|thead|tbody|tr|style|script|blockquote|figure|ul|ol|pre|svg|iframe|form|header|footer|nav|main|lb-[\w-]+|ip-[\w-]+|status[\w-]*|GigaTrans)\b[^>]*>/i
 const HTML_SELF_CLOSE_RE = /\/>\s*$/
-const CUE_LINE_RE = /^([ \t]*)((?:[^\s\w<>"'「」『』()\[\]{}:：\-–—*•·]\uFE0F?|\p{Emoji_Presentation})\s+)?([^:\n\r<>{}"'「」『』]{1,32}?)\s*[:：]\s*(.+)$/u
-const SCENE_BREAK_RE = /^\s*(?:[-*_]{3,}|[✦✧❖◆◇✿❀★☆·•]{1,5}|═{3,})\s*$/u
-const POV_LINE_RE = /^\s*(?:《|\[POV\s*[:|]\s*|POV\s*[:|]\s*)([^》\]\n]+?)(?:》|\])?\s*$/iu
+const EMOJI_LEAD_SRC = String.raw`(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u2600-\u27BF\u2B00-\u2BFF])(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})(?:\uFE0F|\p{Emoji_Modifier})?)*`
+const CUE_LINE_RE = new RegExp(
+    String.raw`^([ \t]*)(?:(${EMOJI_LEAD_SRC})[ \t]*)?([^:\n\r<>{}"'「」『』]{1,48}?)[ \t]*[:：][ \t]*(.+)$`,
+    'u',
+)
+const SCENE_BREAK_RE = /^[ \t]*(?:\*[ \t]*|(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|[✦✧❖◆◇✿❀★☆·•]{1,5}|═{3,})\r?$/u
+const POV_LINE_RE = /^\s*(?:《\s*([^《》<>\n]{1,60}?)\s*(?:['’]s\s+[A-Za-z0-9][A-Za-z0-9 \t.\-–/]*)?\s*》|\[POV\s*[:|]\s*([^\]\n]{1,60}?)\])\s*$/iu
 const TIP_LINE_RE = /^\s*(?:>\s*\[!TIP\]\s*|\[TIP\]\s*|💡\s*TIP\s*[:：]?\s*)(.+)$/i
 const HEADING_LINE_RE = /^\s*#{1,6}\s+/
-const LIST_OR_TABLE_RE = /^\s*(?:[-*+]\s+|\d+\.\s+|\|.*\|)/
+const STORY_HEADING_RE = /^(?:\s|\\?#)*(?:볼륨|Volume|Vol\.?|챕터|Chapter)(?:\s+[^:：\r\n]+)?\s*[:：]/iu
+const LIST_OR_TABLE_RE = /^\s*(?:[-*+]\s+|\d+[.)]\s+|\|.*\|)/
 
-function hexToRgba(hex: string, alpha: number): string {
+function hexToRgbTuple(hex: string): { r: number; g: number; b: number; hue: number } {
     const clean = hex.replace('#', '')
     const r = parseInt(clean.slice(0, 2), 16) || 184
     const g = parseInt(clean.slice(2, 4), 16) || 207
     const b = parseInt(clean.slice(4, 6), 16) || 242
-    return `rgba(${r},${g},${b},${alpha})`
+    const rn = r / 255, gn = g / 255, bn = b / 255
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn)
+    const d = max - min
+    let hue = 0
+    if (d > 0) {
+        if (max === rn) hue = 60 * (((gn - bn) / d) % 6)
+        else if (max === gn) hue = 60 * ((bn - rn) / d + 2)
+        else hue = 60 * ((rn - gn) / d + 4)
+    }
+    if (hue < 0) hue += 360
+    return { r, g, b, hue }
 }
 
-function splitTrailingParenthetical(raw: string): { main: string; parenthetical: string } | null {
-    const text = raw.trimEnd()
+function mixWithWhite(hex: string, whiteWeight = 0.5): string {
+    const { r, g, b } = hexToRgbTuple(hex)
+    const ch = (v: number) => Math.round(v * (1 - whiteWeight) + 255 * whiteWeight).toString(16).padStart(2, '0')
+    return `#${ch(r)}${ch(g)}${ch(b)}`.toUpperCase()
+}
+
+// ------------------------------------------------------------------ Bilingual Dialogue Parser & Renderer (Exact r070!)
+
+export function splitTrailingParenthetical(raw: string): { main: string; parenthetical: string } | null {
+    const text = String(raw ?? '').trim()
     if (!text) return null
     const close = text[text.length - 1]
     const open = close === ')' ? '(' : close === '）' ? '（' : ''
@@ -188,16 +457,17 @@ function splitTrailingParenthetical(raw: string): { main: string; parenthetical:
 }
 
 function scriptCounts(value: string): { hangul: number; foreign: number } {
+    const s = String(value)
     return {
-        hangul: (value.match(/[\p{Script=Hangul}]/gu) ?? []).length,
-        foreign: (value.match(/[\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu) ?? []).length,
+        hangul: (s.match(/[\p{Script=Hangul}]/gu) ?? []).length,
+        foreign: (s.match(/[\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu) ?? []).length,
     }
 }
 
-function orderBilingual(main: string, parenthetical: string): { original: string; translation: string } | null {
+export function orderBilingual(main: string, parenthetical: string): { original: string; translation: string } | null {
     const mc = scriptCounts(main)
     const pc = scriptCounts(parenthetical)
-    const firstLetter = main.match(/[\p{L}\p{N}]/u)?.[0] ?? ''
+    const firstLetter = String(main).match(/[\p{L}\p{N}]/u)?.[0] ?? ''
     const mainStartsForeign = /[\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(firstLetter)
     const mainIsKorean = mc.hangul > 0 && mc.hangul >= mc.foreign
     const parIsKorean = pc.hangul > 0 && pc.hangul >= pc.foreign
@@ -209,134 +479,218 @@ function orderBilingual(main: string, parenthetical: string): { original: string
     return null
 }
 
-/**
- * Original Spark r070 bilingual dialogue splitter:
- * Splits `"Japanese/English" (한국어 번역)` (or `(한국어 번역)` inside quotes) into
- * `<span class="spark-bilingual">` with original text on top and smaller translation below.
- */
-export function renderBilingualDialogueBody(body: string, bilingualMode: string, isThought: boolean): string {
-    const t = body.trim()
-    const pairs: Array<[string, string]> = isThought
-        ? [["'", "'"], ['‘', '’'], ['『', '』']]
-        : [['"', '"'], ['“', '”'], ['「', '」']]
+export interface ParsedBilingual {
+    original: string
+    translation: string
+    pair: MatchedQuotePair | null
+    leading: string
+}
 
-    const trySplit = (): { original: string; translation: string } | null => {
-        for (const [open, close] of pairs) {
-            if (!t.startsWith(open)) continue
-            const closeIdx = t.indexOf(close, open.length)
-            if (closeIdx <= open.length) continue
-            const spoken = t.slice(open.length, closeIdx).trim()
-            const tail = t.slice(closeIdx + close.length).trim()
-            if (tail) {
-                const out = splitTrailingParenthetical(`x ${tail}`)
-                if (out?.main === 'x') {
-                    const ord = orderBilingual(spoken, out.parenthetical)
-                    if (ord) return ord
-                }
-            } else {
-                const inside = splitTrailingParenthetical(spoken)
-                if (inside) {
-                    const ord = orderBilingual(inside.main, inside.parenthetical)
-                    if (ord) return ord
-                }
-            }
+export function parseBilingualBody(body: string): ParsedBilingual | null {
+    const outer = findOuterQuote(body)
+    if (outer) {
+        const { pair, openIndex, closeIndex } = outer
+        const spoken = body.slice(openIndex + pair.open.length, closeIndex).trim()
+        const tail = body.slice(closeIndex + pair.close.length)
+        const outsideSplit = splitTrailingParenthetical(`x${tail}`)
+        if (outsideSplit?.main === 'x') {
+            const unquotedPar = stripWrappingQuotes(outsideSplit.parenthetical)
+            const ordered = orderBilingual(spoken, unquotedPar)
+            if (ordered) return { ...ordered, pair, leading: body.slice(0, openIndex) }
         }
-        const plain = splitTrailingParenthetical(t)
-        if (plain) {
-            const ord = orderBilingual(stripOuterSpokenQuotes(plain.main), plain.parenthetical)
-            if (ord) return ord
+        if (!tail.trim()) {
+            const insideSplit = splitTrailingParenthetical(spoken)
+            if (insideSplit) {
+                const ordered = orderBilingual(insideSplit.main, stripWrappingQuotes(insideSplit.parenthetical))
+                if (ordered) return { ...ordered, pair, leading: body.slice(0, openIndex) }
+            }
         }
         return null
     }
-
-    const bi = trySplit()
-    if (bi) {
-        const mode = bilingualMode === 'original' || bilingualMode === 'translation' ? bilingualMode : 'parallel'
-        const origHtml = `<span class="spark-bilingual-original" x-risu-original="1">${bi.original}</span>`
-        const transHtml = `<span class="spark-bilingual-translation" x-risu-translation="1">${bi.translation}</span>`
-        const visible = mode === 'original' ? origHtml : mode === 'translation' ? transHtml : origHtml + transHtml
-        return `<span class="spark-bilingual spark-bilingual-mode-${mode}" x-risu-bilingual="1" x-risu-bilingual-mode="${mode}">${visible}</span>`
-    }
-
-    return isThought ? t : stripOuterSpokenQuotes(t)
+    const split = splitTrailingParenthetical(body)
+    if (!split) return null
+    const ordered = orderBilingual(stripWrappingQuotes(split.main), stripWrappingQuotes(split.parenthetical))
+    return ordered ? { ...ordered, pair: null, leading: '' } : null
 }
 
-function stripOuterSpokenQuotes(text: string): string {
+function stripWrappingQuotes(text: string): string {
     const t = text.trim()
-    const pairs: Array<[string, string]> = [
-        ['"', '"'],
-        ['“', '”'],
-        ['「', '」'],
-    ]
-    for (const [open, close] of pairs) {
-        if (t.startsWith(open) && t.endsWith(close) && t.length >= 3) {
-            return t.slice(open.length, -close.length).trim()
+    for (const p of SPARK_QUOTE_PAIRS) {
+        for (const c of [p.close, ...p.alternates]) {
+            if (t.startsWith(p.open) && t.endsWith(c) && t.length > p.open.length + c.length) {
+                return t.slice(p.open.length, -c.length).trim()
+            }
         }
     }
     return t
 }
 
-function isThoughtText(text: string): boolean {
-    const t = text.trim()
-    return (
-        (t.startsWith("'") && t.endsWith("'") && t.length >= 3) ||
-        (t.startsWith('‘') && t.endsWith('’') && t.length >= 3) ||
-        (t.startsWith('(') && t.endsWith(')') && t.length >= 3) ||
-        (t.startsWith('『') && t.endsWith('』') && t.length >= 3)
-    )
+function renderQuotedContent(text: string, pair: MatchedQuotePair | null, accentColor: string, hue: number): string {
+    if (!pair) return renderNestedQuotes(text, null, hue)
+    return renderQuoteShell(renderNestedQuotes(text, pair, hue), pair, `--spark-quote-color:${accentColor}`)
 }
 
-function isOrphanDialogueLine(text: string): boolean {
-    const t = text.trim()
-    if (
-        (t.startsWith('"') && t.endsWith('"') && t.length >= 3) ||
-        (t.startsWith('“') && t.endsWith('”') && t.length >= 3) ||
-        (t.startsWith('「') && t.endsWith('」') && t.length >= 3) ||
-        isThoughtText(t)
-    ) {
-        return true
+export function renderBilingualDialogueBody(
+    body: string,
+    bilingualMode: string,
+    _isThoughtFallback = false,
+    accentColor = '#B8CFF2',
+    hue = 215,
+): string {
+    const bilingual = parseBilingualBody(body)
+    if (bilingual) {
+        const mode = bilingualMode === 'original' || bilingualMode === 'translation' ? bilingualMode : 'parallel'
+        const origHtml = `<span class="spark-bilingual-original" x-risu-original="1">${renderQuotedContent(bilingual.original, bilingual.pair, accentColor, hue)}</span>`
+        const transHtml = `<span class="spark-bilingual-translation" x-risu-translation="1">${renderNestedQuotes(bilingual.translation, null, hue)}</span>`
+        const visible = mode === 'original' ? origHtml : mode === 'translation' ? transHtml : origHtml + transHtml
+        return escapeText(bilingual.leading) + `<span class="spark-bilingual spark-bilingual-mode-${mode}" x-risu-bilingual="1" x-risu-bilingual-mode="${mode}">${visible}</span>`
     }
-    // Also match bilingual orphan dialogue/thought: `"foreign..." (한국어 번역)`
-    if ((t.endsWith(')') || t.endsWith('）')) && /^["“「'‘『]/.test(t)) {
-        const split = splitTrailingParenthetical(t)
-        if (split && isOrphanDialogueLine(split.main)) return true
-    }
-    return false
+
+    const outer = findOuterQuote(body)
+    if (!outer) return escapeText(body)
+    const { pair, openIndex, closeIndex } = outer
+    const leading = body.slice(0, openIndex)
+    const inside = body.slice(openIndex + pair.open.length, closeIndex)
+    const tail = body.slice(closeIndex + pair.close.length)
+    const quoteHtml = renderQuotedContent(inside, pair, accentColor, hue)
+    const tailHtml = tail.trim() ? `<span class="spark-cue-tail" x-risu-cue-tail="1">${escapeText(tail)}</span>` : escapeText(tail)
+    return escapeText(leading) + quoteHtml + tailHtml
 }
 
-/**
- * r069: Splits quoted dialogue sentences inside narration paragraphs into standalone dialogue lines
- * while leaving titles (`『...』`), contractions (`don't`), HTML tags, and GTN markers intact.
- */
-function splitInlineDialogueInLine(line: string): string[] {
-    if (!line.includes('"') && !line.includes('“') && !line.includes('「')) return [line]
-    if (line.includes('<') || line.includes('<!--GTN:')) return [line]
-    const parts: string[] = []
-    const re = /("[^"\n]{2,}[.!?…~—]"|“[^”\n]{2,}[.!?…~—]”|「[^」\n]{2,}[.!?…~—。」]」)/g
-    let last = 0
-    let matchCount = 0
-    for (const m of line.matchAll(re)) {
-        const idx = m.index ?? 0
-        const before = line.slice(last, idx).trim()
-        if (before) parts.push(before)
-        parts.push(m[0].trim())
-        last = idx + m[0].length
-        matchCount++
-    }
-    if (matchCount === 0) return [line]
-    const tail = line.slice(last).trim()
-    if (tail) parts.push(tail)
-    return parts
+function orphanQuoteOf(line: string): { pair: MatchedQuotePair; openIndex: number; closeIndex: number } | null {
+    if (!line || line.includes('x-risu-cue=')) return null
+    if (POV_LINE_RE.test(line)) return null
+    const outer = findOuterQuote(line)
+    if (!outer) return null
+    const { pair, openIndex, closeIndex } = outer
+    const tail = line.slice(closeIndex + pair.close.length)
+    if (tail.trim() && !parseBilingualBody(line)) return null
+    if (!line.slice(openIndex + pair.open.length, closeIndex).trim()) return null
+    return outer
 }
 
-function makeTtsDotHtml(speakerName: string, lineText: string, enabled: boolean): string {
+function isStandaloneParentheticalLine(line: string): string | null {
+    const t = line.trim()
+    if (!t) return null
+    if ((t.startsWith('(') && t.endsWith(')')) || (t.startsWith('（') && t.endsWith('）'))) {
+        const sp = splitTrailingParenthetical(`x ${t}`)
+        if (sp?.main === 'x') return sp.parenthetical
+    }
+    return null
+}
+
+function isRealSpeakerCueMatch(cueMatch: RegExpMatchArray): boolean {
+    const hasEmoji = Boolean(cueMatch[2] && cueMatch[2].trim())
+    const speaker = cueMatch[3]?.trim() ?? ''
+    const body = cueMatch[4]?.trim() ?? ''
+    if (!speaker || !body) return false
+    if (STORY_HEADING_RE.test(cueMatch[0])) return false
+    if (hasEmoji) return true
+    // Without a leading speaker emoji, require the body to start with a quote or parenthetical
+    // so metadata lines like `장소: 도쿄` or `체력: 100` are never misclassified as dialogue!
+    return SPARK_QUOTE_PAIRS.some((p) => body.startsWith(p.open)) || body.startsWith('(') || body.startsWith('（')
+}
+
+// ------------------------------------------------------------------ S2D.TTS Exact FNV-1a Fingerprint Contract (r047+ / S2D.TTS 4.3.0+)
+
+export function ttsLineFingerprint(line: string): string {
+    const value = String(line ?? '').replace(/\s+/gu, '')
+    let hash = 2166136261
+    for (let i = 0; i < value.length; i++) {
+        hash ^= value.charCodeAt(i)
+        hash = Math.imul(hash, 16777619)
+    }
+    return (hash >>> 0).toString(36)
+}
+
+const TTS_NAME_EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu
+
+export function ttsSpeakerKey(name: string): string {
+    return String(name ?? '')
+        .replace(TTS_NAME_EMOJI, '')
+        .replace(/[*_`~"'「」『』【】〔〕()（）[\]]/g, '')
+        .trim()
+        .replace(/\s{2,}/g, ' ')
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/[\s._\-·・]+/g, '')
+}
+
+function makeTtsDotHtml(speakerName: string, sourceText: string, enabled: boolean): string {
     if (!enabled) return ''
-    const whoKey = normalizeRuleName(speakerName) || 'unknown'
-    // Lightweight deterministic fingerprint for S2D.TTS matching
-    let h = 0
-    for (let i = 0; i < lineText.length; i++) h = ((h << 5) - h + lineText.charCodeAt(i)) | 0
-    const fp = (h >>> 0).toString(36)
-    return ` <span class="spark-tts spark-tts-who-${whoKey}" data-spark-tts-who="${whoKey}" data-spark-tts-fp="${fp}"></span>`
+    const speaker = ttsSpeakerKey(speakerName)
+    if (!speaker) return ''
+    const lines = String(sourceText ?? '').split('\n')
+    const first = lines.find((l) => l.trim())
+    if (!first) return ''
+    return `<span class="spark-tts spark-tts-line-${ttsLineFingerprint(first)} spark-tts-rows-${lines.length} spark-tts-who-${ttsLineFingerprint(speaker)}" aria-hidden="true"></span>`
+}
+
+// ------------------------------------------------------------------ r069 Inline Dialogue Splitter (Bilingual-Safe!)
+
+interface SplitSegment {
+    kind: 'text' | 'quote'
+    text: string
+    pair?: MatchedQuotePair
+}
+
+function splitInlineDialogueInLine(raw: string): SplitSegment[] | null {
+    if (raw.includes('<') || raw.includes('<!--GTN:')) return null
+    const parts: SplitSegment[] = []
+    let cursor = 0
+    for (let match = findInlineQuote(raw, cursor); match; match = findInlineQuote(raw, cursor)) {
+        const { pair, openIndex, closeIndex } = match
+        let end = closeIndex + pair.close.length
+        const labelled = /[:：]$/u.test(raw.slice(0, openIndex).trimEnd())
+        const spokenInner = raw.slice(openIndex + pair.open.length, closeIndex).trim()
+
+        if (!labelled && SPOKEN_QUOTE_END.test(spokenInner)) {
+            // Check if a bilingual translation parenthetical immediately follows this inline quote!
+            // e.g. `그가 낮게 중얼거렸다. "気をつけろ。" (조심해.) 그러고는 돌아섰다.`
+            const restAfterQuote = raw.slice(end)
+            const leadingParenMatch = restAfterQuote.match(/^[ \t]*([（(])/u)
+            if (leadingParenMatch) {
+                const openParen = leadingParenMatch[1]
+                const closeParen = openParen === '(' ? ')' : '）'
+                const parenStartInRest = restAfterQuote.indexOf(openParen)
+                let depth = 0
+                let parenEndInRest = -1
+                for (let k = parenStartInRest; k < restAfterQuote.length; k++) {
+                    if (restAfterQuote[k] === openParen) depth++
+                    else if (restAfterQuote[k] === closeParen) {
+                        depth--
+                        if (depth === 0) {
+                            parenEndInRest = k
+                            break
+                        }
+                    }
+                }
+                if (parenEndInRest > parenStartInRest) {
+                    const parContent = restAfterQuote.slice(parenStartInRest + 1, parenEndInRest).trim()
+                    if (orderBilingual(spokenInner, stripWrappingQuotes(parContent))) {
+                        end += parenEndInRest + 1
+                    }
+                }
+            }
+
+            parts.push({ kind: 'text', text: raw.slice(cursor, openIndex) })
+            parts.push({ kind: 'quote', text: raw.slice(openIndex, end), pair })
+            cursor = end
+        } else {
+            parts.push({ kind: 'text', text: raw.slice(cursor, end) })
+            cursor = end
+        }
+    }
+    if (!parts.some((p) => p.kind === 'quote')) return null
+    parts.push({ kind: 'text', text: raw.slice(cursor) })
+
+    const merged: SplitSegment[] = []
+    for (const part of parts) {
+        const last = merged[merged.length - 1]
+        if (part.kind === 'text' && last?.kind === 'text') last.text += part.text
+        else merged.push({ ...part })
+    }
+    return merged
 }
 
 /**
@@ -348,14 +702,36 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
     const cfg = resolveSparkConfigForBot(ctx.chaId, ctx.charName, ctx.charAltName)
     if (!cfg.enabled) return text
 
-    // Avoid double-decorating if text already has Spark layout tokens
-    if (text.includes(SKIN_TOKEN_OPEN) || text.includes('ssp-message')) return text
+    const skinValue = [cfg.skinId, ...cfg.offClasses].join(' ')
+    const skinToken = `${SKIN_TOKEN_OPEN}${skinValue}${SKIN_TOKEN_CLOSE}\n`
+
+    // If a still-loaded legacy Spark plugin already decorated the body, DO NOT bail out with stale skin!
+    // Replace its leading `<!--ssp-skin...-->` token with the fresh built-in Spark skin & part classes!
+    if (text.includes(SKIN_TOKEN_OPEN)) {
+        const start = text.indexOf(SKIN_TOKEN_OPEN)
+        const end = text.indexOf(SKIN_TOKEN_CLOSE, start + SKIN_TOKEN_OPEN.length)
+        if (end >= 0) {
+            const afterClose = text[end + SKIN_TOKEN_CLOSE.length] === '\n'
+                ? end + SKIN_TOKEN_CLOSE.length + 1
+                : end + SKIN_TOKEN_CLOSE.length
+            return text.slice(0, start) + skinToken + text.slice(afterClose)
+        }
+        return text
+    }
+    if (text.includes('ssp-message')) return text
 
     const foreignClaims = computeForeignDisplayClaims(text, ctx.foreignEditDisplayScripts)
     const lines = text.split('\n')
-    const outLines: string[] = []
+    const lineStarts: number[] = []
+    {
+        let pos = 0
+        for (const l of lines) {
+            lineStarts.push(pos)
+            pos += l.length + 1
+        }
+    }
 
-    let offset = 0
+    const outLines: string[] = []
     let htmlBlockDepth = 0
     let htmlBlockTag = ''
     let inCodeFence = false
@@ -363,14 +739,12 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
 
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i]
-        const lineStart = offset
-        const lineEnd = offset + line.length
-        offset = lineEnd + 1
-
+        const lineStart = lineStarts[i]
+        const lineEnd = lineStart + line.length
         const trimmed = line.trim()
 
-        // 1. Code fences (```)
-        if (trimmed.startsWith('```')) {
+        // 1. Code fences (``` or ~~~)
+        if (/^[ \t]{0,3}(`{3,}|~{3,})/.test(line)) {
             inCodeFence = !inCodeFence
             outLines.push(line)
             continue
@@ -411,6 +785,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
         if (
             !trimmed ||
             HEADING_LINE_RE.test(line) ||
+            STORY_HEADING_RE.test(trimmed) ||
             LIST_OR_TABLE_RE.test(line) ||
             trimmed.startsWith('<!--') ||
             trimmed.startsWith('[Scene|') ||
@@ -424,84 +799,164 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
 
         // 4. Scene break
         if (SCENE_BREAK_RE.test(trimmed)) {
-            outLines.push(`<div class="spark-scene-break"><span class="spark-scene-break-mark">✦</span></div>`)
+            outLines.push(`\n<div class="spark-scene-break" x-risu-cue="scene-break" aria-hidden="true"><span class="spark-scene-break-mark">✦</span></div>\n`)
             continue
         }
 
-        // 5. POV marker
+        // 5. POV marker (`《시노자키's 3rd-Person ...》` or `[POV: ...]`)
         const povMatch = trimmed.match(POV_LINE_RE)
-        if (povMatch && povMatch[1].length <= 48) {
-            const povName = povMatch[1].trim()
-            outLines.push(
-                `<div class="spark-pov-marker"><span class="spark-pov-marker-mark"></span><span class="spark-pov-marker-stem"></span><span class="spark-pov-marker-name">${povName}</span></div>`
-            )
-            continue
+        if (povMatch) {
+            const povName = (povMatch[1] || povMatch[2] || '').trim()
+            if (povName && povName.length <= 60) {
+                outLines.push(
+                    `\n<div class="spark-pov-marker" x-risu-cue="pov-marker">` +
+                    `<span class="spark-pov-marker-mark" aria-hidden="true"></span>` +
+                    `<span class="spark-pov-marker-name">${escapeText(povName)}</span>` +
+                    `<span class="spark-pov-marker-stem" aria-hidden="true"></span>` +
+                    `</div>\n`
+                )
+                continue
+            }
         }
 
         // 6. Theme-styled TIP box
         const tipMatch = trimmed.match(TIP_LINE_RE)
         if (tipMatch && cfg.parts.tipBox) {
-            outLines.push(`<div class="spark-tip-box" data-spark-block="${blockIndex++}">${tipMatch[1].trim()}</div>`)
+            outLines.push(`<div class="spark-tip-box" data-spark-block="${blockIndex++}">${escapeText(tipMatch[1].trim())}</div>`)
             continue
         }
 
-        // 7. Named speaker cue line (`이름: "대사"` or `이름: '속마음'`)
+        // 7. Named speaker cue (`💬 이름: "대사"` or `이름: '속마음'`, including multiline quotes & next-line `(번역)`)
         const cueMatch = line.match(CUE_LINE_RE)
-        if (cueMatch && !trimmed.startsWith('http') && !trimmed.includes('://')) {
+        if (cueMatch && !trimmed.startsWith('http') && !trimmed.includes('://') && isRealSpeakerCueMatch(cueMatch)) {
+            const indent = cueMatch[1] ?? ''
             const speaker = cueMatch[3].trim()
-            const body = cueMatch[4].trim()
+            let body = cueMatch[4]
+            let endIdx = i
+
+            const bodyTrimStart = body.trimStart()
+            const beginsWithQuote = SPARK_QUOTE_PAIRS.some((p) => bodyTrimStart.startsWith(p.open))
+            if (beginsWithQuote && !findOuterQuote(body)) {
+                for (let probe = i + 1; probe < lines.length && probe <= i + 12; probe++) {
+                    if (!lines[probe].trim() || CUE_LINE_RE.test(lines[probe])) break
+                    const candidate = `${body}\n${lines[probe]}`
+                    body = candidate
+                    endIdx = probe
+                    if (findOuterQuote(body)) break
+                }
+            }
+            // Also merge an immediately following standalone `(한국어 번역)` line into the bilingual cue!
+            if (endIdx + 1 < lines.length && !parseBilingualBody(body)) {
+                const nextPar = isStandaloneParentheticalLine(lines[endIdx + 1])
+                if (nextPar) {
+                    const mergedTry = `${body} (${nextPar})`
+                    if (parseBilingualBody(mergedTry)) {
+                        body = mergedTry
+                        endIdx += 1
+                    }
+                }
+            }
+
+            const fullRawBlock = lines.slice(i, endIdx + 1).join('\n')
+            i = endIdx
+
             const color = resolveSpeakerColor(speaker, ctx.roomKey, ctx.userName)
-            const cueBg = hexToRgba(color, 0.22)
-            const isChar = isCharSpeakerName(speaker, ctx.charName)
+            const { r, g, b, hue } = hexToRgbTuple(color)
+            const labelText = mixWithWhite(color, 0.5)
+            const outerQuote = findOuterQuote(body)
+            const isThought = outerQuote ? outerQuote.pair.kind === 'single' : (bodyTrimStart.startsWith('(') || bodyTrimStart.startsWith('（'))
+            const cueKind = isThought ? 'thought' : 'dialogue'
+            const cueBg = `rgba(${r},${g},${b},${isThought ? 0.065 : 0.15})`
+            const isChar = isCharSpeakerName(speaker, ctx.charName) || (ctx.charAltName ? isCharSpeakerName(speaker, ctx.charAltName) : false)
             const isUser = !isChar && isUserSpeakerName(speaker, ctx.userName)
             const roleClass = isChar ? ' spark-speaker-char' : (isUser ? ' spark-speaker-user' : '')
-            const thought = isThoughtText(body)
-            const cueKind = thought ? 'thought' : 'spoken'
-            const bodyClass = thought
+            const bodyClass = isThought
                 ? 'spark-edit-cue spark-edit-cue-dialogue spark-edit-thought'
                 : 'spark-edit-cue spark-edit-cue-dialogue spark-edit-spoken'
-            const displayBody = renderBilingualDialogueBody(body, cfg.bilingualMode, thought)
-            const tts = !thought ? makeTtsDotHtml(speaker, body, cfg.ttsDots) : ''
+            const displayBody = renderBilingualDialogueBody(body, cfg.bilingualMode, isThought, color, hue)
+            const tts = !isThought ? makeTtsDotHtml(speaker, fullRawBlock, cfg.ttsDots) : ''
             const bIdx = blockIndex++
+
             outLines.push(
-                `<span class="spark-edit-cue-label${roleClass}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg}"><span class="spark-cue-spark" x-risu-cue-spark="${cueKind}"></span><span x-risu-cue-name="1">${speaker}</span>${tts}</span>` +
-                `<span class="${bodyClass}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg}">${displayBody}</span>`
+                `${indent}<span class="spark-edit-cue-label${roleClass}" data-spark-block="${bIdx}" style="--spark-label-text:${labelText};--spark-accent:${color}"><span class="spark-cue-spark" x-risu-cue-spark="${cueKind}"></span><span x-risu-cue-name="1">${escapeText(speaker)}</span>${tts}</span>` +
+                `<span class="${bodyClass}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg};--spark-cue-text:#F8FAFC">${displayBody}</span>`
             )
             continue
         }
 
-        // 8. Orphan dialogue / thought line
-        if (isOrphanDialogueLine(trimmed)) {
-            const thought = isThoughtText(trimmed)
-            const cueKind = thought ? 'thought' : 'spoken'
-            const displayBody = renderBilingualDialogueBody(trimmed, cfg.bilingualMode, thought)
-            const bIdx = blockIndex++
-            outLines.push(
-                `<span class="spark-edit-cue spark-edit-cue-dialogue spark-edit-orphan ${thought ? 'spark-edit-thought' : 'spark-edit-spoken'}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}">${displayBody}</span>`
-            )
-            continue
-        }
-
-        // 9. Narration line (with optional r069 splitInlineDialogue)
-        const segments = cfg.splitInlineDialogue ? splitInlineDialogueInLine(line) : [line]
-        const bIdx = blockIndex++
-        if (segments.length === 1) {
-            outLines.push(`<span class="spark-edit-narration" data-spark-block="${bIdx}">${line}</span>`)
-        } else {
-            const wrapped = segments.map((seg) => {
-                if (isOrphanDialogueLine(seg)) {
-                    return `<span class="spark-edit-orphan spark-edit-cue-dialogue" data-spark-block="${bIdx}">${seg}</span>`
+        // 8. Orphan dialogue / thought (single-line, multiline quote, or quote + next-line `(한국어 번역)`)
+        const startsWithQuote = SPARK_QUOTE_PAIRS.some((p) => trimmed.startsWith(p.open))
+        if (startsWithQuote) {
+            let rawOrphan = line
+            let endIdx = i
+            let outer = orphanQuoteOf(rawOrphan)
+            if (!outer && !findOuterQuote(rawOrphan)) {
+                for (let probe = i + 1; probe < lines.length && probe <= i + 12; probe++) {
+                    if (!lines[probe].trim() || CUE_LINE_RE.test(lines[probe])) break
+                    const candidate = `${rawOrphan}\n${lines[probe]}`
+                    if (findOuterQuote(candidate)) {
+                        rawOrphan = candidate
+                        outer = orphanQuoteOf(rawOrphan)
+                        if (outer) endIdx = probe
+                        break
+                    }
+                    rawOrphan = candidate
                 }
-                return `<span class="spark-edit-narration" data-spark-block="${bIdx}">${seg}</span>`
-            })
-            outLines.push(wrapped.join('\n'))
+            }
+            if (outer && endIdx + 1 < lines.length && !parseBilingualBody(rawOrphan)) {
+                const nextPar = isStandaloneParentheticalLine(lines[endIdx + 1])
+                if (nextPar) {
+                    const mergedTry = `${rawOrphan} (${nextPar})`
+                    const mergedOuter = orphanQuoteOf(mergedTry)
+                    if (mergedOuter && parseBilingualBody(mergedTry)) {
+                        rawOrphan = mergedTry
+                        outer = mergedOuter
+                        endIdx += 1
+                    }
+                }
+            }
+            if (outer) {
+                i = endIdx
+                const isThought = outer.pair.kind === 'single'
+                const cueKind = isThought ? 'thought' : 'dialogue'
+                const indent = rawOrphan.slice(0, outer.openIndex)
+                const displayBody = renderBilingualDialogueBody(rawOrphan.slice(outer.openIndex), cfg.bilingualMode, isThought, '#B8CFF2', 215)
+                const bIdx = blockIndex++
+                outLines.push(
+                    `${escapeText(indent)}<span class="spark-edit-cue spark-edit-cue-dialogue spark-edit-orphan ${isThought ? 'spark-edit-thought' : 'spark-edit-spoken'}" x-risu-cue-orphan="${cueKind}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}">${displayBody}</span>`
+                )
+                continue
+            }
+        }
+
+        // 9. Narration line (with r069 splitInlineDialogue + bilingual support + inline quote styling)
+        const splitParts = cfg.splitInlineDialogue ? splitInlineDialogueInLine(line) : null
+        const bIdx = blockIndex++
+        if (!splitParts) {
+            const decoratedNarration = line.includes('<') ? line : renderInlineQuotes(line)
+            outLines.push(`<span class="spark-edit-narration" data-spark-block="${bIdx}">${decoratedNarration}</span>`)
+        } else {
+            const pieces: string[] = []
+            for (const part of splitParts) {
+                if (part.kind === 'text') {
+                    const t = part.text.trim()
+                    if (t) {
+                        pieces.push(`<span class="spark-edit-narration spark-split-part" data-spark-block="${bIdx}">${renderInlineQuotes(t)}</span>`)
+                    }
+                } else {
+                    const isThought = part.pair?.kind === 'single'
+                    const cueKind = isThought ? 'thought' : 'dialogue'
+                    const displayBody = renderBilingualDialogueBody(part.text, cfg.bilingualMode, isThought, '#B8CFF2', 215)
+                    pieces.push(
+                        `<span class="spark-edit-cue spark-edit-cue-dialogue spark-edit-orphan ${isThought ? 'spark-edit-thought' : 'spark-edit-spoken'} spark-split-quote" x-risu-cue-orphan="${cueKind}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}">${displayBody}</span>`
+                    )
+                }
+            }
+            outLines.push(pieces.join('\n\n'))
         }
     }
 
-    const skinValue = [cfg.skinId, ...cfg.offClasses].join(' ')
-    const skinToken = `${SKIN_TOKEN_OPEN}${skinValue}${SKIN_TOKEN_CLOSE}\n`
     const avatarToken = buildAvatarTokenForRoom(ctx.charName, ctx.userName)
-
     return `${skinToken}${avatarToken}${outLines.join('\n')}`
 }
 
@@ -513,18 +968,10 @@ export interface RawTapEditBlock {
     rawText: string
 }
 
-/**
- * Resolves a clicked DOM text block strictly against the TRUE RAW `msg.data` string.
- * - Counts offsets ONLY on `rawMsgData` (never on post-CBS `msgDisplay`!).
- * - Verifies exact match; if CBS (`{{user}}`, `{{getvar}}`) or duplicate occurrences make the target
- *   ambiguous, returns `null` so the caller safely opens the full-message editor (`bigEditor`)
- *   instead of ever corrupting `msg.data` (fixes S1!).
- */
 export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: string): RawTapEditBlock | null {
     const cleanTarget = clickedVisibleText.replace(/\s+/g, ' ').trim()
     if (!cleanTarget || cleanTarget.length < 2) return null
 
-    // 1. Exact single-occurrence line match in rawMsgData
     const lines = rawMsgData.split('\n')
     const matches: RawTapEditBlock[] = []
     let pos = 0
@@ -534,15 +981,18 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
         pos = end + 1
         const normLine = line.replace(/\s+/g, ' ').trim()
         if (!normLine) continue
-        if (normLine === cleanTarget) {
+        if (normLine === cleanTarget || stripWrappingQuotes(normLine) === cleanTarget) {
             matches.push({ start, end, rawText: line })
             continue
         }
-        // Check named speaker cue line (`이름: 대사` where user tapped either label or dialogue body)
         const cue = line.match(CUE_LINE_RE)
         if (cue) {
             const bodyNorm = cue[4].replace(/\s+/g, ' ').trim()
-            if (bodyNorm === cleanTarget || cue[3].trim() === cleanTarget) {
+            if (
+                bodyNorm === cleanTarget ||
+                stripWrappingQuotes(bodyNorm) === cleanTarget ||
+                cue[3].trim() === cleanTarget
+            ) {
                 matches.push({ start, end, rawText: line })
             }
         }
@@ -555,7 +1005,6 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
         }
     }
 
-    // 2. Fallback: exact unique substring match in rawMsgData (never guess if ambiguous!)
     const first = rawMsgData.indexOf(clickedVisibleText.trim())
     if (first >= 0) {
         const second = rawMsgData.indexOf(clickedVisibleText.trim(), first + 1)
@@ -565,23 +1014,20 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
         }
     }
 
-    // Ambiguous or CBS-transformed -> return null so caller opens full-message editor safely
     return null
 }
 
 export function applyVerifiedRawPatch(
     rawMsgData: string,
     block: RawTapEditBlock,
-    replacement: string | null
+    replacement: string | null,
 ): string | null {
-    // Safety verification right before mutation (S1)
     if (rawMsgData.slice(block.start, block.end) !== block.rawText) {
         return null
     }
     const before = rawMsgData.slice(0, block.start)
     const after = rawMsgData.slice(block.end)
     if (replacement === null) {
-        // Delete the block cleanly without leaving triple blank lines
         return (before.replace(/\n$/, '') + (after.startsWith('\n') ? after : '\n' + after)).replace(/^\n+/, '')
     }
     return before + replacement + after

@@ -1,0 +1,637 @@
+// MINIRisu One-Click GitHub / URL Plugin Updater
+// - Safely updates a single plugin in-place (preserving `enabled` and existing `realArg` values)
+//   after strict `//@name` and `//@api` header validation — NEVER touches whole-DB replace APIs.
+// - Uses Tauri native HTTP fetch on Android/Desktop to avoid WebView CORS blocks.
+// - Resolves GitHub URLs (blob, raw, or `owner/repo:path` shorthand) via GitHub Contents API with
+//   `Accept: application/vnd.github.raw+json` + `Cache-Control: no-cache` so freshly pushed commits
+//   arrive immediately without 5-minute raw CDN cache lag, falling back to cache-busted raw URL on
+//   unauthenticated rate-limit.
+// - Optional read-only GitHub PAT is stored strictly in device-local `localStorage` (never in DB,
+//   backups, commits, or logs).
+
+import { fetch as TauriHTTPFetch } from '@tauri-apps/plugin-http'
+import { isTauri } from '../platform'
+import { DBState } from '../stores.svelte'
+import { pluginCodeTranspiler } from './apiV3/transpiler'
+import { loadPlugins, type RisuPlugin } from './plugins.svelte'
+
+const LOCAL_PAT_KEY = 'minirisu_github_pat_v1'
+const LOCAL_URLS_KEY = 'minirisu_plugin_update_urls_v1'
+
+export interface RisuPluginWithSource extends RisuPlugin {
+    minirisuUpdateURL?: string
+}
+
+/**
+ * Default GitHub sources for Jeongmin's known personal plugins (`ggangye111-commits`),
+ * used ONLY when the user has not set a custom source URL for that plugin yet.
+ * Users can override or clear any plugin's source URL at any time.
+ */
+export const DEFAULT_KNOWN_PLUGIN_SOURCES: Readonly<Record<string, string>> = {
+    AssetMaid: 'https://github.com/ggangye111-commits/asset-maid-mini/blob/main/AssetMaid.js',
+    memory_note: 'https://github.com/ggangye111-commits/memory_notes/blob/main/memory_note.js',
+    'provider-manager': 'https://github.com/ggangye111-commits/provider-manager-mini/blob/main/provider-manager.js',
+    'AssetGod v3': 'https://github.com/ggangye111-commits/assetgod/blob/main/AssetGod.js',
+    godoforganization_v3: 'https://github.com/ggangye111-commits/organize-god/blob/main/OrganizeGod.js',
+    risu_public_dialogue_palette_soft_spark: 'https://github.com/ggangye111-commits/spark-theme/blob/main/personal/%EC%8A%A4%ED%8C%8C%ED%81%AC%20%EA%B0%9C%EC%9D%B8%ED%8C%90.js',
+}
+
+export type ResolvedPluginSource =
+    | {
+        kind: 'github'
+        owner: string
+        repo: string
+        ref: string
+        path: string
+        canonicalUrl: string
+    }
+    | {
+        kind: 'https'
+        url: string
+        canonicalUrl: string
+    }
+
+export interface ParsedPluginHeaders {
+    name: string
+    displayName?: string
+    apiVersion: '2.0' | '2.1' | '3.0' | ''
+    versionOfPlugin: string
+    updateURL: string
+    arguments: RisuPlugin['arguments']
+    realArgDefaults: RisuPlugin['realArg']
+    argMeta: RisuPlugin['argMeta']
+    customLink: RisuPlugin['customLink']
+    allowedIPC: string[]
+}
+
+// ------------------------------------------------------------------ Local Token & URL Map Storage
+
+export function getSavedGitHubToken(): string {
+    try {
+        return (localStorage.getItem(LOCAL_PAT_KEY) ?? '').trim()
+    } catch {
+        return ''
+    }
+}
+
+export function setSavedGitHubToken(token: string): void {
+    try {
+        const clean = token.trim()
+        if (clean) localStorage.setItem(LOCAL_PAT_KEY, clean)
+        else localStorage.removeItem(LOCAL_PAT_KEY)
+    } catch {
+        // Ignore storage errors in restricted test environments
+    }
+}
+
+export function hasSavedGitHubToken(): boolean {
+    return getSavedGitHubToken().length > 0
+}
+
+function readUrlMap(): Record<string, string> {
+    try {
+        const raw = localStorage.getItem(LOCAL_URLS_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw)
+        return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+    } catch {
+        return {}
+    }
+}
+
+function writeUrlMap(map: Record<string, string>): void {
+    try {
+        localStorage.setItem(LOCAL_URLS_KEY, JSON.stringify(map))
+    } catch {
+        // Ignore storage errors
+    }
+}
+
+export function getEffectivePluginSourceUrl(plugin: RisuPlugin): string {
+    const withSrc = plugin as RisuPluginWithSource
+    if (typeof withSrc.minirisuUpdateURL === 'string' && withSrc.minirisuUpdateURL.trim()) {
+        return withSrc.minirisuUpdateURL.trim()
+    }
+    const map = readUrlMap()
+    if (Object.prototype.hasOwnProperty.call(map, plugin.name)) {
+        return map[plugin.name] ?? ''
+    }
+    if (DEFAULT_KNOWN_PLUGIN_SOURCES[plugin.name]) {
+        return DEFAULT_KNOWN_PLUGIN_SOURCES[plugin.name]
+    }
+    if (typeof plugin.updateURL === 'string' && plugin.updateURL.startsWith('https://')) {
+        return plugin.updateURL.trim()
+    }
+    return ''
+}
+
+export function setPluginSourceUrl(pluginIndex: number, rawUrl: string): void {
+    const plugin = DBState.db?.plugins?.[pluginIndex] as RisuPluginWithSource | undefined
+    if (!plugin) return
+    const clean = rawUrl.trim()
+    plugin.minirisuUpdateURL = clean || undefined
+    const map = readUrlMap()
+    map[plugin.name] = clean
+    writeUrlMap(map)
+}
+
+// ------------------------------------------------------------------ URL Parsing & Normalization
+
+function decodePathSegments(rawPath: string): string {
+    return rawPath
+        .split('/')
+        .filter(Boolean)
+        .map((seg) => {
+            try {
+                return decodeURIComponent(seg)
+            } catch {
+                return seg
+            }
+        })
+        .join('/')
+}
+
+function encodeGitHubContentsPath(path: string): string {
+    return path
+        .split('/')
+        .filter(Boolean)
+        .map((seg) => encodeURIComponent(seg))
+        .join('/')
+}
+
+/**
+ * Accepts:
+ * 1) `https://github.com/<owner>/<repo>/blob/<branch>/<path>` (or `/raw/<branch>/<path>`)
+ * 2) `https://raw.githubusercontent.com/<owner>/<repo>/refs/heads/<branch>/<path>`
+ * 3) `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`
+ * 4) Shorthand `owner/repo:path/to/file.js` or `owner/repo@branch:path/to/file.js`
+ * 5) Any generic `https://...` script URL
+ */
+export function resolvePluginSource(input: string): ResolvedPluginSource | null {
+    const raw = String(input ?? '').trim()
+    if (!raw) return null
+
+    // Shorthand: `owner/repo:AssetMaid.js` or `owner/repo@dev:dir/file.js`
+    const shorthand = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:@([^\s:]+))?:(.+\.(?:js|ts))$/i.exec(raw)
+    if (shorthand) {
+        const [, owner, repo, branchRaw, filePath] = shorthand
+        const ref = (branchRaw || 'main').trim()
+        const path = filePath.replace(/^\/+/, '').trim()
+        if (!path) return null
+        return {
+            kind: 'github',
+            owner,
+            repo,
+            ref,
+            path,
+            canonicalUrl: `https://github.com/${owner}/${repo}/blob/${ref}/${encodeGitHubContentsPath(path)}`,
+        }
+    }
+
+    let parsed: URL
+    try {
+        parsed = new URL(raw)
+    } catch {
+        return null
+    }
+    if (parsed.protocol !== 'https:') return null
+
+    const host = parsed.hostname.toLowerCase()
+    const segs = parsed.pathname.split('/').filter(Boolean)
+
+    if (host === 'github.com' && segs.length >= 5 && (segs[2] === 'blob' || segs[2] === 'raw')) {
+        const owner = segs[0]
+        const repo = segs[1].replace(/\.git$/i, '')
+        const ref = decodeURIComponent(segs[3])
+        const path = decodePathSegments(segs.slice(4).join('/'))
+        if (!owner || !repo || !ref || !path) return null
+        return {
+            kind: 'github',
+            owner,
+            repo,
+            ref,
+            path,
+            canonicalUrl: `https://github.com/${owner}/${repo}/blob/${encodeURIComponent(ref)}/${encodeGitHubContentsPath(path)}`,
+        }
+    }
+
+    if (host === 'raw.githubusercontent.com' && segs.length >= 4) {
+        const owner = segs[0]
+        const repo = segs[1]
+        let ref: string
+        let path: string
+        if (segs[2] === 'refs' && (segs[3] === 'heads' || segs[3] === 'tags') && segs.length >= 6) {
+            ref = decodeURIComponent(segs[4])
+            path = decodePathSegments(segs.slice(5).join('/'))
+        } else {
+            ref = decodeURIComponent(segs[2])
+            path = decodePathSegments(segs.slice(3).join('/'))
+        }
+        if (!owner || !repo || !ref || !path) return null
+        return {
+            kind: 'github',
+            owner,
+            repo,
+            ref,
+            path,
+            canonicalUrl: `https://github.com/${owner}/${repo}/blob/${encodeURIComponent(ref)}/${encodeGitHubContentsPath(path)}`,
+        }
+    }
+
+    return {
+        kind: 'https',
+        url: parsed.toString(),
+        canonicalUrl: parsed.toString(),
+    }
+}
+
+// ------------------------------------------------------------------ Strict Plugin Header Parser & Validator
+
+export function parseAndValidatePluginHeaders(rawCode: string): { ok: true; code: string; headers: ParsedPluginHeaders } | { ok: false; error: string } {
+    const cleanCode = String(rawCode ?? '').replace(/^\uFEFF/gm, '')
+    const trimmed = cleanCode.trim()
+    if (!trimmed) {
+        return { ok: false, error: '내려받은 파일 내용이 비어 있어요.' }
+    }
+    if (/^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
+        return { ok: false, error: 'JS 코드 대신 웹페이지(HTML)가 내려받아졌어요. 주소를 확인해 주세요.' }
+    }
+
+    const lines = cleanCode.split('\n')
+    let name = ''
+    let displayName: string | undefined
+    let apiVersion: ParsedPluginHeaders['apiVersion'] = ''
+    let versionOfPlugin = ''
+    let updateURL = ''
+    const argumentsMap: RisuPlugin['arguments'] = {}
+    const realArgDefaults: RisuPlugin['realArg'] = {}
+    const argMeta: RisuPlugin['argMeta'] = {}
+    const customLink: RisuPlugin['customLink'] = []
+    const allowedIPC: string[] = []
+
+    // Only scan header block lines (up to first 120 lines so huge single-line bundles stay instant)
+    const headerScanLimit = Math.min(lines.length, 120)
+    for (let idx = 0; idx < headerScanLimit; idx++) {
+        const line = lines[idx]
+        if (!line.startsWith('//@') && idx > 30) break
+
+        if (line.startsWith('//@name')) {
+            name = line.slice(7).trim()
+        } else if (line.startsWith('//@display-name')) {
+            displayName = line.slice('//@display-name'.length + 1).trim() || undefined
+        } else if (line.startsWith('//@api')) {
+            const versions = line.slice(6).trim().split(/\s+/)
+            for (const v of versions) {
+                if (v === '3.0' || v === '2.1' || v === '2.0') {
+                    apiVersion = v
+                    break
+                }
+            }
+        } else if (line.startsWith('//@version')) {
+            versionOfPlugin = line.split(' ').slice(1).join(' ').trim()
+        } else if (line.startsWith('//@update-url')) {
+            const candidate = (line.split(' ')[1] ?? '').trim()
+            if (candidate.startsWith('https://')) updateURL = candidate
+        } else if (line.startsWith('//@allowed-ipc')) {
+            const parts = line.trim().split(/\s+/).slice(1)
+            allowedIPC.push(...parts.filter(Boolean))
+        } else if (line.startsWith('//@link')) {
+            const parts = line.split(' ')
+            const link = parts[1]
+            if (link && (link.startsWith('https://') || link.startsWith('http://'))) {
+                const hoverText = parts.slice(2).join(' ').trim()
+                customLink.push({ link, hoverText: hoverText || undefined })
+            }
+        } else if (line.startsWith('//@arg')) {
+            const provied = line.trim().split(' ')
+            if (provied.length >= 3) {
+                const provKey = provied[1]
+                const typeSpec = provied[2]
+                if (typeSpec === 'int') {
+                    argumentsMap[provKey] = 'int'
+                    realArgDefaults[provKey] = 0
+                } else if (typeSpec === 'string') {
+                    argumentsMap[provKey] = 'string'
+                    realArgDefaults[provKey] = ''
+                } else if (typeSpec.startsWith('select:')) {
+                    const opts = typeSpec.slice(7).split(',')
+                    argumentsMap[provKey] = opts
+                    realArgDefaults[provKey] = opts[0] ?? ''
+                }
+                if (provied.length > 3) {
+                    const meta: Record<string, string> = {}
+                    const metaStr = provied
+                        .slice(3)
+                        .join(' ')
+                        .replace(/\{\{(.+?)(::?(.+?))?\}\}/g, (_a, g1: string, _g2, g3: string) => {
+                            meta[g1] = g3 || '1'
+                            return ''
+                        })
+                        .trim()
+                    if (metaStr) meta.description = metaStr
+                    argMeta[provKey] = meta
+                }
+            }
+        }
+    }
+
+    if (!name) {
+        return { ok: false, error: '플러그인 코드에서 //@name 헤더를 찾지 못했어요.' }
+    }
+    if (apiVersion !== '3.0') {
+        return {
+            ok: false,
+            error: apiVersion
+                ? `지원하지 않는 구형 플러그인 API(${apiVersion})예요. //@api 3.0 플러그인만 설치·업데이트할 수 있어요.`
+                : '플러그인 코드에서 //@api 3.0 헤더를 찾지 못했어요.',
+        }
+    }
+
+    return {
+        ok: true,
+        code: cleanCode,
+        headers: {
+            name,
+            displayName,
+            apiVersion,
+            versionOfPlugin,
+            updateURL,
+            arguments: argumentsMap,
+            realArgDefaults,
+            argMeta,
+            customLink,
+            allowedIPC,
+        },
+    }
+}
+
+// ------------------------------------------------------------------ Network Fetcher (CORS-Free & Cache-Busted)
+
+export type HttpFetchFn = typeof fetch
+
+function defaultHttpFetch(): HttpFetchFn {
+    return (isTauri ? (TauriHTTPFetch as unknown as typeof fetch) : fetch)
+}
+
+export async function downloadPluginCode(
+    sourceInput: string,
+    options?: { token?: string; fetchImpl?: HttpFetchFn },
+): Promise<{ code: string; resolved: ResolvedPluginSource; isTypeScript: boolean }> {
+    const resolved = resolvePluginSource(sourceInput)
+    if (!resolved) {
+        throw new Error('올바른 GitHub 주소나 https:// 주소를 입력해 주세요.')
+    }
+
+    const doFetch = options?.fetchImpl ?? defaultHttpFetch()
+    const token = (options?.token ?? getSavedGitHubToken()).trim()
+
+    if (resolved.kind === 'github') {
+        const encodedPath = encodeGitHubContentsPath(resolved.path)
+        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(resolved.owner)}/${encodeURIComponent(resolved.repo)}/contents/${encodedPath}?ref=${encodeURIComponent(resolved.ref)}`
+        const apiHeaders: Record<string, string> = {
+            Accept: 'application/vnd.github.raw+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'Cache-Control': 'no-cache',
+        }
+        if (token) {
+            apiHeaders.Authorization = `Bearer ${token}`
+        }
+
+        const apiRes = await doFetch(apiUrl, {
+            method: 'GET',
+            headers: apiHeaders,
+            cache: 'no-store',
+        })
+
+        if (apiRes.ok) {
+            const code = await apiRes.text()
+            return {
+                code,
+                resolved,
+                isTypeScript: resolved.path.toLowerCase().endsWith('.ts'),
+            }
+        }
+
+        // If unauthenticated public GitHub API hit rate-limit (403/429), fall back to cache-busted raw URL
+        if (!token && (apiRes.status === 403 || apiRes.status === 429)) {
+            const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(resolved.owner)}/${encodeURIComponent(resolved.repo)}/${encodeURIComponent(resolved.ref)}/${encodedPath}?_t=${Date.now()}`
+            const rawRes = await doFetch(rawUrl, {
+                method: 'GET',
+                headers: { 'Cache-Control': 'no-cache' },
+                cache: 'no-store',
+            })
+            if (rawRes.ok) {
+                const code = await rawRes.text()
+                return {
+                    code,
+                    resolved,
+                    isTypeScript: resolved.path.toLowerCase().endsWith('.ts'),
+                }
+            }
+        }
+
+        if (apiRes.status === 404) {
+            throw new Error(
+                token
+                    ? `파일을 찾지 못했어요 (404). 저장소·브랜치(${resolved.ref})·파일 경로(${resolved.path}) 또는 토큰 권한을 확인해 주세요.`
+                    : `파일을 찾지 못했어요 (404). 비공개(Private) 저장소라면 아래 GitHub 토큰 칸에 읽기 토큰을 넣어 주세요.`
+            )
+        }
+        if (apiRes.status === 401) {
+            throw new Error('GitHub 토큰 인증에 실패했어요 (401). 토큰 값을 다시 확인해 주세요.')
+        }
+        throw new Error(`GitHub 다운로드 실패 (HTTP ${apiRes.status})`)
+    }
+
+    // Generic HTTPS URL with cache-busting query param
+    const bustUrl = new URL(resolved.url)
+    bustUrl.searchParams.set('_minirisu_t', String(Date.now()))
+    const headers: Record<string, string> = { 'Cache-Control': 'no-cache' }
+    if (token && bustUrl.hostname.toLowerCase().endsWith('githubusercontent.com')) {
+        headers.Authorization = `Bearer ${token}`
+    }
+    const res = await doFetch(bustUrl.toString(), {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+    })
+    if (!res.ok) {
+        throw new Error(`다운로드 실패 (HTTP ${res.status})`)
+    }
+    const code = await res.text()
+    return {
+        code,
+        resolved,
+        isTypeScript: bustUrl.pathname.toLowerCase().endsWith('.ts'),
+    }
+}
+
+// ------------------------------------------------------------------ Single-Item Safe Apply (Preserves realArg & enabled!)
+
+export interface PluginUpdateOutcome {
+    plugin: RisuPluginWithSource
+    previousDisplayName: string
+    newDisplayName: string
+    changed: boolean
+}
+
+export async function updateExistingPluginFromSource(
+    pluginIndex: number,
+    sourceUrlOverride?: string,
+    options?: { token?: string; fetchImpl?: HttpFetchFn; skipReload?: boolean },
+): Promise<PluginUpdateOutcome> {
+    const existing = DBState.db?.plugins?.[pluginIndex] as RisuPluginWithSource | undefined
+    if (!existing) {
+        throw new Error('대상 플러그인을 찾을 수 없어요.')
+    }
+
+    const sourceUrl = (sourceUrlOverride ?? getEffectivePluginSourceUrl(existing)).trim()
+    if (!sourceUrl) {
+        throw new Error('먼저 업데이트 주소를 연결해 주세요.')
+    }
+
+    const { code: downloadedRaw, resolved, isTypeScript } = await downloadPluginCode(sourceUrl, options)
+    const validated = parseAndValidatePluginHeaders(downloadedRaw)
+    if (!validated.ok) {
+        throw new Error(validated.error)
+    }
+
+    // Safety guard: never overwrite plugin A with a downloaded script for plugin B!
+    if (validated.headers.name !== existing.name) {
+        throw new Error(
+            `이름 불일치로 중단했어요! 현재 플러그인은 "${existing.name}"인데 내려받은 파일은 "${validated.headers.name}"이에요.`
+        )
+    }
+
+    let finalScript = validated.code
+    if (isTypeScript) {
+        finalScript = await pluginCodeTranspiler(finalScript)
+    }
+
+    // Merge user's saved argument values (`realArg`) into the new argument definitions
+    const mergedRealArg: RisuPlugin['realArg'] = { ...validated.headers.realArgDefaults }
+    for (const [k, v] of Object.entries(existing.realArg ?? {})) {
+        if (Object.prototype.hasOwnProperty.call(validated.headers.arguments, k)) {
+            mergedRealArg[k] = v
+        }
+    }
+
+    const previousDisplayName = existing.displayName || existing.name
+    const changed = existing.script !== finalScript
+
+    const updated: RisuPluginWithSource = {
+        name: validated.headers.name,
+        displayName: validated.headers.displayName,
+        script: finalScript,
+        arguments: validated.headers.arguments,
+        realArg: mergedRealArg,
+        version: '3.0',
+        customLink: validated.headers.customLink,
+        argMeta: validated.headers.argMeta,
+        versionOfPlugin: validated.headers.versionOfPlugin,
+        updateURL: validated.headers.updateURL || existing.updateURL || '',
+        allowedIPC: validated.headers.allowedIPC,
+        enabled: existing.enabled !== false,
+        minirisuUpdateURL: resolved.canonicalUrl,
+    }
+
+    // Single-slot assignment on `DBState.db.plugins` — NEVER calls full-DB `setDatabase`!
+    DBState.db.plugins[pluginIndex] = updated
+    const map = readUrlMap()
+    map[updated.name] = resolved.canonicalUrl
+    writeUrlMap(map)
+
+    if (!options?.skipReload) {
+        await loadPlugins()
+    }
+
+    return {
+        plugin: updated,
+        previousDisplayName,
+        newDisplayName: updated.displayName || updated.name,
+        changed,
+    }
+}
+
+export async function installPluginFromUrl(
+    sourceInput: string,
+    options?: {
+        token?: string
+        fetchImpl?: HttpFetchFn
+        confirmOverwrite?: (existingDisplayName: string) => Promise<boolean>
+    },
+): Promise<{ plugin: RisuPluginWithSource; replaced: boolean }> {
+    const { code: downloadedRaw, resolved, isTypeScript } = await downloadPluginCode(sourceInput, options)
+    const validated = parseAndValidatePluginHeaders(downloadedRaw)
+    if (!validated.ok) {
+        throw new Error(validated.error)
+    }
+
+    let finalScript = validated.code
+    if (isTypeScript) {
+        finalScript = await pluginCodeTranspiler(finalScript)
+    }
+
+    DBState.db.plugins ??= []
+    const existingIdx = DBState.db.plugins.findIndex((p) => p.name === validated.headers.name)
+
+    if (existingIdx >= 0) {
+        const existing = DBState.db.plugins[existingIdx] as RisuPluginWithSource
+        if (options?.confirmOverwrite) {
+            const ok = await options.confirmOverwrite(existing.displayName || existing.name)
+            if (!ok) {
+                throw new Error('설치를 취소했어요.')
+            }
+        }
+        const mergedRealArg: RisuPlugin['realArg'] = { ...validated.headers.realArgDefaults }
+        for (const [k, v] of Object.entries(existing.realArg ?? {})) {
+            if (Object.prototype.hasOwnProperty.call(validated.headers.arguments, k)) {
+                mergedRealArg[k] = v
+            }
+        }
+        const updated: RisuPluginWithSource = {
+            name: validated.headers.name,
+            displayName: validated.headers.displayName,
+            script: finalScript,
+            arguments: validated.headers.arguments,
+            realArg: mergedRealArg,
+            version: '3.0',
+            customLink: validated.headers.customLink,
+            argMeta: validated.headers.argMeta,
+            versionOfPlugin: validated.headers.versionOfPlugin,
+            updateURL: validated.headers.updateURL || existing.updateURL || '',
+            allowedIPC: validated.headers.allowedIPC,
+            enabled: existing.enabled !== false,
+            minirisuUpdateURL: resolved.canonicalUrl,
+        }
+        DBState.db.plugins[existingIdx] = updated
+        const map = readUrlMap()
+        map[updated.name] = resolved.canonicalUrl
+        writeUrlMap(map)
+        await loadPlugins()
+        return { plugin: updated, replaced: true }
+    }
+
+    const created: RisuPluginWithSource = {
+        name: validated.headers.name,
+        displayName: validated.headers.displayName,
+        script: finalScript,
+        arguments: validated.headers.arguments,
+        realArg: validated.headers.realArgDefaults,
+        version: '3.0',
+        customLink: validated.headers.customLink,
+        argMeta: validated.headers.argMeta,
+        versionOfPlugin: validated.headers.versionOfPlugin,
+        updateURL: validated.headers.updateURL,
+        allowedIPC: validated.headers.allowedIPC,
+        enabled: true,
+        minirisuUpdateURL: resolved.canonicalUrl,
+    }
+
+    DBState.db.plugins.push(created)
+    const map = readUrlMap()
+    map[created.name] = resolved.canonicalUrl
+    writeUrlMap(map)
+    await loadPlugins()
+    return { plugin: created, replaced: false }
+}

@@ -73,7 +73,7 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   or contenteditable textbox gets an expand button (phones only); edits go back via input/change events.
   Find-as-you-type never moves the focus out of the find box (`revealRange(range, false)`): doing so broke Korean
   IME composition mid-word. Only ▲▼ (stepMatch) and replace select the match in the text.
-- Plugin backup: `src/ts/plugins/pluginBackup.ts` (Settings → Plugins: download one, back up all, restore).
+- Plugin backup & one-click GitHub updater: `src/ts/plugins/pluginBackup.ts` (Settings → Plugins: download one, back up all, restore) and `src/ts/plugins/pluginUpdater.ts` (one-click GitHub/URL update, batch update, install from URL via Tauri native HTTP + cache-busted GitHub Contents API, device-only `localStorage` PAT, strict `@name`/`@api 3.0` validation, preserving `enabled` and `realArg` in-place).
 - App data files (save, chats/remotes, assets, coldstorage): `src/ts/storage/appDataFs.ts`. On Android Tauri's IPC
   sends bytes as a JSON number list (no request body on Android), which froze every save; writes go through
   `MainActivity.AppFiles` (`window.MINIRisuAppFiles`, base64 pieces, temp file + rename, background backup copy)

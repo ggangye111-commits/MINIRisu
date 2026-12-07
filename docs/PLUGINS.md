@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 기억 노트 `memory_note.js` v1.11.0+ ([memory_notes](https://github.com/ggangye111-commits/memory_notes)) | `setChatLorebook`, `getChatVars`, `patchChatVar` (카드·변수만 저장, 메시지 안 건드림) · 이벤트 `chatSent`, `replyEnded` (대답 중 표시) · `holdKeepAlive` (자동 기록) · `getAssetUrl` (인물 사진) | 0.3.11+ | README "미니리스 연결" |
 | 에셋메이드 `AssetMaid.js` r91+ ([asset-maid-mini](https://github.com/ggangye111-commits/asset-maid-mini)) | 채팅 삽화 에셋 이름 규칙 `<bot>.__am__.chat.<uuid>` → 미니리스가 봇 내보내기·공유에서 뺌 (`src/ts/assetMaidAssets.ts`) · `getCharacterDirectory` (봇·그림 목록, 채팅 메시지 없이) · `holdKeepAlive` (분석·생성 요청 중, 끝나고 20초 뒤 풂) · `getAssetUrl` (그림 미리보기를 복사 없이 주소로, 안 그려지면 예전 방식) · `getCharacterAssetsLite` + `setCharacterAssets` + `getCharacterListLite` (feature `characterAssetsWrite`: 삽화·참조 크롭·의상 그림 저장 때 에셋 목록만 읽고 씀, 봇 통째 복사 없음) | 0.3.14+ (r84~r90은 0.3.12+, 유지 장치만은 0.3.11+) | `MINIRISU-LINKS.md` |
-| S2D.TTS `RisuS2D.TTS.js` 4.3.1+ ([tts](https://github.com/ggangye111-commits/tts)) | `getChatMessages` (번역 기다릴 때 답변 하나만 0.7초마다) · `getCharacterListLite` (봇 이름·chaId) · **내장 스파크 TTS 점 약속**: `x-risu-spark-tts` / `x-risu-spark-tts-who-<화자>` (`src/ts/spark/sparkEngine.ts`) | 0.3.12+ | README "미니리스 연결" |
+| S2D.TTS `RisuS2D.TTS.js` 4.3.1+ ([tts](https://github.com/ggangye111-commits/tts)) | `getChatMessages` (번역 기다릴 때 답변 하나만 0.7초마다) · `getCharacterListLite` (봇 이름·chaId) · **내장 스파크 TTS 점 약속**: `x-risu-spark-tts` / `x-risu-spark-tts-who-<FNV1a해시>` / `x-risu-spark-tts-line-<FNV1a해시>` / `x-risu-spark-tts-rows-<줄수>` (`src/ts/spark/sparkEngine.ts`, 원본 `스파크 개인판.js` r070과 동일 지문) | 0.3.22+ | README "미니리스 연결" |
 | 프로바이더 매니저 `provider-manager.js` r025+ ([provider-manager-mini](https://github.com/ggangye111-commits/provider-manager-mini)) | `getChatMessages` (멈춘 답장 찾기, 채팅 끝 8개) · `patchMessage` (프리필 빼기) · `insertCharReply` (feature `insertCharReply`: 로그 `채팅에 넣기` 1클릭 즉시 삽입·교체 + 출력문 정규식·트리거·에셋메이드 적용) | 0.3.15+ (r024는 0.3.12+) | `CURRENT_INFO.md` r025 |
 | 다이어리로그 `DiaryLog_AFTERTONE.js` r017+ ([diarylog-aftertone](https://github.com/ggangye111-commits/diarylog-aftertone)) | 전용 기능 없음 — 모든 봇 대신 `getCharacterFromIndex`(지금 봇 하나)만 읽도록 고침 | — | `CURRENT_INFO.md` r017 |
 | 정리의 신 `OrganizeGod.js` r011+ ([organize-god](https://github.com/ggangye111-commits/organize-god)) | **MINIRisu 본체 내장 완료** (`src/ts/organizeGod/`). 플러그인판과 함께 켜지 않아도 됨. 플러그인판 유지용 API: `getCharacterDirectory`, `setDatabaseLite({ modules })` | 0.3.12+ | `CURRENT_INFO.md` r011 |
@@ -25,3 +25,10 @@
 - `getCharacterDirectory`는 채팅에서 `message`, `hypaV2Data`, `hypaV3Data`, `scriptstate`, `localLore`를 뺀다 (`DIRECTORY_CHAT_OMIT`). 에셋메이드가 채팅 안의 다른 값을 쓰기 시작하면 여기를 확인한다.
 - `getChatMessages`는 Array.slice처럼 동작한다 (음수 start = 끝에서부터). TTS와 프로바이더 매니저가 `start`(실제 시작 번호)로 메시지 번호를 계산한다.
 - `getAssetUrl`이 주는 주소 모양(`http://asset.localhost/...`)이 바뀌면 플러그인 창 CSP `img-src`(factory.ts)에서도 보이는지 확인한다. 에셋메이드 미리보기가 이 주소를 `<img>`로 바로 쓴다.
+
+## 원클릭 GitHub 플러그인 업데이트 (`0.3.22+`, `src/ts/plugins/pluginUpdater.ts`)
+- `설정 → 플러그인` 목록의 **[업데이트]** 버튼(및 하단 **[전체 업데이트]** / **[URL로 설치]**)으로 GitHub 최신 `.js`를 내려받아 단건 교체한다.
+- 전체 DB 교체 API(`setDatabase`)는 절대 쓰지 않으며, `//@name` 일치 및 `//@api 3.0` 검증 통과 시에만 해당 슬롯(`DBState.db.plugins[i]`)만 교체하고 기존 `enabled` 상태와 `realArg` 사용자 설정값을 그대로 보존한다.
+- GitHub 웹 URL(`blob`), `raw.githubusercontent.com` URL, `소유자/저장소:경로.js`(`@브랜치` 생략 시 `main`) 표기를 모두 지원하며, Tauri 네이티브 HTTP + GitHub Contents API(`no-cache`)로 방금 푸시한 커밋을 CDN 지연 없이 받아온다.
+- 비공개 저장소용 읽기 토큰(PAT)은 기기 로컬 `localStorage`(`minirisu_github_pat_v1`)에만 저장되어 백업 파일·로그·커밋에 노출되지 않는다.
+- 기본 자동 연결 저장소(`DEFAULT_KNOWN_PLUGIN_SOURCES`): `AssetMaid`(`asset-maid-mini`), `memory_note`(`memory_notes`), `provider-manager`(`provider-manager-mini`), `AssetGod v3`(`assetgod`), `godoforganization_v3`(`organize-god`), `risu_public_dialogue_palette_soft_spark`(`spark-theme`). 주소 아이콘(`🔗`)에서 언제든 다른 URL로 바꿀 수 있다.

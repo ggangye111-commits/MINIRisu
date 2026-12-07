@@ -268,10 +268,66 @@ function defaultSkinsData(): SparkSkinsData {
     }
 }
 
+const VALID_SPARK_PART_IDS = new Set<string>(SPARK_PARTS_CATALOG.map((p) => p.id))
+const LEGACY_ORIGINAL_SKIN_PARTS: readonly SparkPartId[] = [
+    'bg', 'card', 'font', 'size', 'char', 'user', 'mob', 'text', 'divider',
+]
+
+function parseGlobalPartsRecord(raw: unknown): Partial<Record<SparkPartId, boolean>> {
+    const out: Partial<Record<SparkPartId, boolean>> = {}
+    if (Array.isArray(raw)) {
+        // Original 스파크 개인판.js stores `parts.global` as an array of OFF part IDs (e.g. ["bg", "card"])
+        for (const item of raw) {
+            if (typeof item === 'string' && VALID_SPARK_PART_IDS.has(item)) {
+                out[item as SparkPartId] = false
+            }
+        }
+        return out
+    }
+    if (raw && typeof raw === 'object') {
+        for (const [k, v] of Object.entries(raw)) {
+            if (VALID_SPARK_PART_IDS.has(k) && typeof v === 'boolean') {
+                out[k as SparkPartId] = v
+            }
+        }
+    }
+    return out
+}
+
+function parseBotPartsRecord(raw: unknown): Partial<Record<SparkPartId, boolean>> | null {
+    if (Array.isArray(raw)) {
+        // Original 스파크 개인판.js: presence of `parts.characters[name]` array means this bot uses its own
+        // part settings where listed IDs are OFF and unlisted original parts are ON.
+        const offSet = new Set(raw.filter((x): x is string => typeof x === 'string'))
+        const out: Partial<Record<SparkPartId, boolean>> = {}
+        for (const id of LEGACY_ORIGINAL_SKIN_PARTS) {
+            out[id] = !offSet.has(id)
+        }
+        for (const id of offSet) {
+            if (VALID_SPARK_PART_IDS.has(id)) {
+                out[id as SparkPartId] = false
+            }
+        }
+        return out
+    }
+    if (raw && typeof raw === 'object') {
+        const out: Partial<Record<SparkPartId, boolean>> = {}
+        let count = 0
+        for (const [k, v] of Object.entries(raw)) {
+            if (VALID_SPARK_PART_IDS.has(k) && typeof v === 'boolean') {
+                out[k as SparkPartId] = v
+                count++
+            }
+        }
+        return count > 0 ? out : null
+    }
+    return null
+}
+
 function defaultPaletteData(): SparkPaletteData {
     return {
         entries: [],
-        bilingualMode: 'keep',
+        bilingualMode: 'parallel',
         ttsDots: true,
         splitInlineDialogue: true,
     }
@@ -314,17 +370,17 @@ function sanitizeSkinsData(raw: any): SparkSkinsData {
         base.userAliases = raw.userAliases.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
     }
     if (raw.parts && typeof raw.parts === 'object') {
-        if (raw.parts.global && typeof raw.parts.global === 'object') {
-            base.parts.global = { ...raw.parts.global }
-        }
+        base.parts.global = parseGlobalPartsRecord(raw.parts.global)
         if (raw.parts.characters && typeof raw.parts.characters === 'object') {
             for (const [k, v] of Object.entries(raw.parts.characters)) {
-                if (v && typeof v === 'object') base.parts.characters[k] = { ...(v as any) }
+                const parsed = parseBotPartsRecord(v)
+                if (parsed) base.parts.characters[k] = parsed
             }
         }
         if (raw.parts.charById && typeof raw.parts.charById === 'object') {
             for (const [k, v] of Object.entries(raw.parts.charById)) {
-                if (v && typeof v === 'object') base.parts.charById[k] = { ...(v as any) }
+                const parsed = parseBotPartsRecord(v)
+                if (parsed) base.parts.charById[k] = parsed
             }
         }
     }
@@ -341,7 +397,9 @@ function sanitizePaletteData(raw: any): SparkPaletteData {
             if (names.length > 0) base.entries.push({ names, color: item.color.toUpperCase() })
         }
     }
-    if (typeof raw.bilingualMode === 'string') base.bilingualMode = raw.bilingualMode
+    if (typeof raw.bilingualMode === 'string' && (raw.bilingualMode === 'parallel' || raw.bilingualMode === 'original' || raw.bilingualMode === 'translation')) {
+        base.bilingualMode = raw.bilingualMode
+    }
     base.ttsDots = raw.ttsDots !== false
     base.splitInlineDialogue = raw.splitInlineDialogue !== false
     return base
@@ -507,6 +565,15 @@ export function saveSparkAvatarCards(): void {
 
 // ------------------------------------------------------------------ Resolution Helpers
 
+export function isGlobalPartEnabled(partId: SparkPartId): boolean {
+    const direct = sparkStore.skins.parts.global?.[partId]
+    if (typeof direct === 'boolean') return direct
+    const explicitMode = sparkStore.runtime.globalPartMode?.[partId]
+    if (explicitMode === 'off') return false
+    if (explicitMode === 'global' || explicitMode === 'bot') return true
+    return partId !== 'dailyCutin'
+}
+
 export function getGlobalPartMode(partId: SparkPartId): GlobalPartMode {
     const explicit = sparkStore.runtime.globalPartMode?.[partId]
     if (explicit === 'global' || explicit === 'bot' || explicit === 'off') return explicit
@@ -516,12 +583,32 @@ export function getGlobalPartMode(partId: SparkPartId): GlobalPartMode {
     return getDefaultGlobalPartMode(partId)
 }
 
+function findByNormalizedKey<T>(record: Record<string, T>, targetName?: string): T | undefined {
+    if (!targetName) return undefined
+    if (Object.prototype.hasOwnProperty.call(record, targetName)) return record[targetName]
+    const norm = normalizeName(targetName)
+    if (!norm) return undefined
+    for (const [k, v] of Object.entries(record)) {
+        if (normalizeName(k) === norm) return v
+    }
+    return undefined
+}
+
+export function hasBotOwnPartSettings(chaId?: string, charName?: string, altName?: string): boolean {
+    const byId = chaId ? sparkStore.skins.parts.charById[chaId] : undefined
+    if (byId && Object.keys(byId).length > 0) return true
+    const byName = findByNormalizedKey(sparkStore.skins.parts.characters, charName)
+    if (byName && Object.keys(byName).length > 0) return true
+    const byAlt = findByNormalizedKey(sparkStore.skins.parts.characters, altName)
+    return Boolean(byAlt && Object.keys(byAlt).length > 0)
+}
+
 export function getBotPartMode(chaId?: string, charName?: string, altName?: string, partId?: SparkPartId): BotPartMode {
     if (!partId) return 'inherit'
     const idVal = chaId ? sparkStore.skins.parts.charById[chaId]?.[partId] : undefined
-    const nameVal = charName ? sparkStore.skins.parts.characters[charName]?.[partId] : undefined
-    const altVal = altName ? sparkStore.skins.parts.characters[altName]?.[partId] : undefined
-    const val = idVal ?? nameVal ?? altVal
+    const nameMap = findByNormalizedKey(sparkStore.skins.parts.characters, charName)
+    const altMap = findByNormalizedKey(sparkStore.skins.parts.characters, altName)
+    const val = idVal ?? nameMap?.[partId] ?? altMap?.[partId]
     if (val === undefined) return 'inherit'
     return val ? 'bot' : 'off'
 }
@@ -531,8 +618,8 @@ export function resolveSparkConfigForBot(chaId?: string, charName?: string, altN
     const globalSkinId = sparkStore.runtime.defaultSkinId || 'star'
     const botSkinId =
         (chaId && sparkStore.skins.charById[chaId]) ||
-        (charName && sparkStore.skins.characters[charName]) ||
-        (altName && sparkStore.skins.characters[altName]) ||
+        findByNormalizedKey(sparkStore.skins.characters, charName) ||
+        findByNormalizedKey(sparkStore.skins.characters, altName) ||
         null
 
     const skinSource: 'bot' | 'global' = botSkinId ? 'bot' : 'global'
@@ -637,24 +724,90 @@ export function setGlobalPart(partId: SparkPartId, enabled: boolean): void {
     setGlobalPartMode(partId, enabled ? 'bot' : 'off')
 }
 
+export function setBotOwnPartSettings(
+    chaId: string | undefined,
+    charName: string | undefined,
+    useOwn: boolean,
+    altName?: string,
+): void {
+    if (!useOwn) {
+        if (chaId) delete sparkStore.skins.parts.charById[chaId]
+        if (charName) {
+            delete sparkStore.skins.parts.characters[charName]
+            for (const k of Object.keys(sparkStore.skins.parts.characters)) {
+                if (normalizeName(k) === normalizeName(charName)) delete sparkStore.skins.parts.characters[k]
+            }
+        }
+        if (altName) {
+            delete sparkStore.skins.parts.characters[altName]
+            for (const k of Object.keys(sparkStore.skins.parts.characters)) {
+                if (normalizeName(k) === normalizeName(altName)) delete sparkStore.skins.parts.characters[k]
+            }
+        }
+        saveSparkSkins()
+        return
+    }
+    const snapshot: Partial<Record<SparkPartId, boolean>> = {}
+    for (const def of SPARK_PARTS_CATALOG) {
+        snapshot[def.id] = isGlobalPartEnabled(def.id)
+    }
+    if (chaId) sparkStore.skins.parts.charById[chaId] = { ...snapshot }
+    if (charName) sparkStore.skins.parts.characters[charName] = { ...snapshot }
+    if (altName && altName !== charName) sparkStore.skins.parts.characters[altName] = { ...snapshot }
+    saveSparkSkins()
+}
+
+export function toggleSparkPartForScope(
+    scope: 'global' | 'bot',
+    partId: SparkPartId,
+    chaId?: string,
+    charName?: string,
+    altName?: string,
+): void {
+    if (scope === 'global' || (!chaId && !charName)) {
+        const next = !isGlobalPartEnabled(partId)
+        setGlobalPart(partId, next)
+        return
+    }
+    const currentResolved = resolveSparkConfigForBot(chaId, charName, altName)
+    const nextEnabled = !currentResolved.parts[partId]
+    if (!hasBotOwnPartSettings(chaId, charName, altName)) {
+        // Initialize this bot's own part map from current global defaults, then flip only the tapped part
+        const snapshot: Partial<Record<SparkPartId, boolean>> = {}
+        for (const def of SPARK_PARTS_CATALOG) {
+            snapshot[def.id] = isGlobalPartEnabled(def.id)
+        }
+        snapshot[partId] = nextEnabled
+        if (chaId) sparkStore.skins.parts.charById[chaId] = { ...snapshot }
+        if (charName) sparkStore.skins.parts.characters[charName] = { ...snapshot }
+        if (altName && altName !== charName) sparkStore.skins.parts.characters[altName] = { ...snapshot }
+        saveSparkSkins()
+        return
+    }
+    setBotPart(chaId, charName, partId, nextEnabled, altName)
+}
+
 export function setBotPart(chaId: string | undefined, charName: string | undefined, partId: SparkPartId, enabled: boolean | undefined, altName?: string): void {
     if (chaId) {
         const cur = { ...(sparkStore.skins.parts.charById[chaId] ?? {}) }
         if (enabled === undefined) delete cur[partId]
         else cur[partId] = enabled
-        sparkStore.skins.parts.charById[chaId] = cur
+        if (Object.keys(cur).length > 0) sparkStore.skins.parts.charById[chaId] = cur
+        else delete sparkStore.skins.parts.charById[chaId]
     }
     if (charName) {
         const cur = { ...(sparkStore.skins.parts.characters[charName] ?? {}) }
         if (enabled === undefined) delete cur[partId]
         else cur[partId] = enabled
-        sparkStore.skins.parts.characters[charName] = cur
+        if (Object.keys(cur).length > 0) sparkStore.skins.parts.characters[charName] = cur
+        else delete sparkStore.skins.parts.characters[charName]
     }
     if (altName && altName !== charName) {
         const cur = { ...(sparkStore.skins.parts.characters[altName] ?? {}) }
         if (enabled === undefined) delete cur[partId]
         else cur[partId] = enabled
-        sparkStore.skins.parts.characters[altName] = cur
+        if (Object.keys(cur).length > 0) sparkStore.skins.parts.characters[altName] = cur
+        else delete sparkStore.skins.parts.characters[altName]
     }
     saveSparkSkins()
 }
@@ -869,7 +1022,15 @@ export function detectLegacySparkConflicts(): LegacySparkConflict {
         }
     })
 
-    const enabledModSet = new Set<string>(DBState.db?.enabledModules ?? [])
+    const enabledModSet = new Set<string>([
+        ...(DBState.db?.enabledModules ?? []),
+        ...String(DBState.db?.moduleIntergration ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    ])
+    for (const c of DBState.db?.characters ?? []) {
+        for (const id of (c as any)?.modules ?? []) if (id) enabledModSet.add(id)
+        const curChat = (c as any)?.chats?.[(c as any)?.chatPage ?? 0]
+        for (const id of curChat?.modules ?? []) if (id) enabledModSet.add(id)
+    }
     for (const m of DBState.db?.modules ?? []) {
         if (!m || !enabledModSet.has(m.id)) continue
         const hasLayoutRegex = (m.regex ?? []).some((r) =>
@@ -897,11 +1058,35 @@ export function disableConfirmedLegacySpark(conflict: LegacySparkConflict): { pl
             pluginsOff++
         }
     }
-    if (conflict.modules.length > 0 && Array.isArray(DBState.db?.enabledModules)) {
+    if (conflict.modules.length > 0 && DBState.db) {
         const dropIds = new Set(conflict.modules.map((m) => m.id))
-        const before = DBState.db.enabledModules.length
-        DBState.db.enabledModules = DBState.db.enabledModules.filter((id) => !dropIds.has(id))
-        modulesOff = before - DBState.db.enabledModules.length
+        if (Array.isArray(DBState.db.enabledModules)) {
+            const before = DBState.db.enabledModules.length
+            DBState.db.enabledModules = DBState.db.enabledModules.filter((id) => !dropIds.has(id))
+            modulesOff += before - DBState.db.enabledModules.length
+        }
+        if (typeof DBState.db.moduleIntergration === 'string' && DBState.db.moduleIntergration) {
+            const parts = DBState.db.moduleIntergration.split(',').map((s) => s.trim()).filter(Boolean)
+            const filtered = parts.filter((id) => !dropIds.has(id))
+            if (filtered.length !== parts.length) {
+                modulesOff += parts.length - filtered.length
+                DBState.db.moduleIntergration = filtered.join(',')
+            }
+        }
+        for (const c of DBState.db.characters ?? []) {
+            if (Array.isArray((c as any)?.modules)) {
+                const before = (c as any).modules.length
+                ;(c as any).modules = (c as any).modules.filter((id: string) => !dropIds.has(id))
+                modulesOff += before - (c as any).modules.length
+            }
+            for (const ch of (c as any)?.chats ?? []) {
+                if (Array.isArray(ch?.modules)) {
+                    const before = ch.modules.length
+                    ch.modules = ch.modules.filter((id: string) => !dropIds.has(id))
+                    modulesOff += before - ch.modules.length
+                }
+            }
+        }
     }
     return { pluginsOff, modulesOff }
 }

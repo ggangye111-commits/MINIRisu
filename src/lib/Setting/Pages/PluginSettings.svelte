@@ -1,11 +1,21 @@
 <script lang="ts">
-    import { PlusIcon, TrashIcon, LinkIcon, CodeXmlIcon, PowerIcon, PowerOffIcon, DownloadIcon, ArchiveIcon, ArchiveRestoreIcon } from "@lucide/svelte";
+    import { PlusIcon, TrashIcon, LinkIcon, CodeXmlIcon, PowerIcon, PowerOffIcon, DownloadIcon, ArchiveIcon, ArchiveRestoreIcon, RefreshCwIcon, KeyRoundIcon, GlobeIcon, CheckIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { alertConfirm, alertError, alertMd, alertSelect } from "src/ts/alert";
+    import { alertConfirm, alertError, alertMd, alertSelect, alertToast } from "src/ts/alert";
     import { TriangleAlert } from '@lucide/svelte';
 
     import { DBState, hotReloading } from "src/ts/stores.svelte";
-    import { checkPluginUpdate, createBlankPlugin, importPlugin, loadPlugins, updatePlugin } from "src/ts/plugins/plugins.svelte";
+    import { importPlugin, loadPlugins } from "src/ts/plugins/plugins.svelte";
+    import {
+        getEffectivePluginSourceUrl,
+        getSavedGitHubToken,
+        hasSavedGitHubToken,
+        installPluginFromUrl,
+        resolvePluginSource,
+        setPluginSourceUrl,
+        setSavedGitHubToken,
+        updateExistingPluginFromSource,
+    } from "src/ts/plugins/pluginUpdater";
     import TextInput from "src/lib/UI/GUI/TextInput.svelte";
     import NumberInput from "src/lib/UI/GUI/NumberInput.svelte";
     import SelectInput from "src/lib/UI/GUI/SelectInput.svelte";
@@ -15,18 +25,173 @@
     import { hotReloadPluginFiles } from "src/ts/plugins/apiV3/developMode";
     import { backupAllPlugins, exportPlugin, restorePluginBackup } from "src/ts/plugins/pluginBackup";
 
-    let showParams = $state([])
+    let showParams = $state<number[]>([])
+    let editingUrlIdx = $state<number | null>(null)
+    let editingUrlDraft = $state('')
+    let updatingIdx = $state<number | null>(null)
+    let updatingAll = $state(false)
+    let updateNotice = $state<{ ok: boolean; text: string } | null>(null)
+
+    let showInstallUrlBox = $state(false)
+    let installUrlDraft = $state('')
+    let installingUrl = $state(false)
+
+    let showTokenBox = $state(false)
+    let tokenSaved = $state(hasSavedGitHubToken())
+    let tokenDraft = $state('')
+
+    function flashNotice(ok: boolean, text: string) {
+        updateNotice = { ok, text }
+    }
+
+    function toggleEditSourceUrl(idx: number, e: MouseEvent) {
+        e.stopPropagation()
+        if (editingUrlIdx === idx) {
+            editingUrlIdx = null
+            return
+        }
+        const plugin = DBState.db.plugins?.[idx]
+        editingUrlDraft = plugin ? getEffectivePluginSourceUrl(plugin) : ''
+        editingUrlIdx = idx
+    }
+
+    function saveSourceUrlForPlugin(idx: number) {
+        const trimmed = editingUrlDraft.trim()
+        if (trimmed && !resolvePluginSource(trimmed)) {
+            alertError('올바른 GitHub 주소(또는 owner/repo:파일.js)나 https:// 주소를 입력해 주세요.')
+            return
+        }
+        setPluginSourceUrl(idx, trimmed)
+        editingUrlIdx = null
+        flashNotice(true, trimmed ? '업데이트 주소를 저장했어요.' : '업데이트 주소를 비웠어요.')
+    }
+
+    async function handleOneClickUpdate(idx: number, e: MouseEvent) {
+        e.stopPropagation()
+        if (updatingIdx !== null || updatingAll) return
+        updatingIdx = idx
+        try {
+            const res = await updateExistingPluginFromSource(idx)
+            const msg = res.changed
+                ? `업데이트 완료: ${res.newDisplayName}`
+                : `이미 최신 버전이에요: ${res.newDisplayName}`
+            flashNotice(true, msg)
+            alertToast(msg)
+        } catch (err: any) {
+            const msg = err?.message ?? String(err)
+            flashNotice(false, msg)
+            alertError(msg)
+        } finally {
+            updatingIdx = null
+        }
+    }
+
+    async function handleUpdateAllLinked() {
+        if (updatingIdx !== null || updatingAll) return
+        const plugins = DBState.db.plugins ?? []
+        const targets = plugins
+            .map((p, idx) => ({ idx, url: getEffectivePluginSourceUrl(p) }))
+            .filter((t) => Boolean(t.url))
+        if (targets.length === 0) return
+
+        updatingAll = true
+        let updatedCount = 0
+        let sameCount = 0
+        const failedNames: string[] = []
+        const updatedLabels: string[] = []
+
+        try {
+            for (const t of targets) {
+                updatingIdx = t.idx
+                try {
+                    const res = await updateExistingPluginFromSource(t.idx, t.url, { skipReload: true })
+                    if (res.changed) {
+                        updatedCount++
+                        updatedLabels.push(res.newDisplayName)
+                    } else {
+                        sameCount++
+                    }
+                } catch {
+                    const p = DBState.db.plugins?.[t.idx]
+                    failedNames.push(p?.displayName || p?.name || `#${t.idx + 1}`)
+                }
+            }
+            if (updatedCount > 0) {
+                await loadPlugins()
+            }
+            const summary = updatedCount > 0
+                ? `새로 바뀜 ${updatedCount}개 (${updatedLabels.join(', ')}) · 최신 유지 ${sameCount}개`
+                : `모두 최신 버전이에요 (${sameCount}개 확인)`
+            if (failedNames.length > 0) {
+                flashNotice(false, `${summary} · 실패: ${failedNames.join(', ')}`)
+            } else {
+                flashNotice(true, summary)
+                alertToast(summary)
+            }
+        } finally {
+            updatingIdx = null
+            updatingAll = false
+        }
+    }
+
+    async function handleInstallFromUrl() {
+        const url = installUrlDraft.trim()
+        if (!url || installingUrl) return
+        installingUrl = true
+        try {
+            const res = await installPluginFromUrl(url, {
+                confirmOverwrite: (name) => alertConfirm(`이미 설치된 "${name}" 플러그인을 새 파일로 교체할까요? (기존 설정값은 유지됩니다)`),
+            })
+            const label = res.plugin.displayName || res.plugin.name
+            const msg = res.replaced ? `업데이트 설치 완료: ${label}` : `새 플러그인 설치 완료: ${label}`
+            installUrlDraft = ''
+            showInstallUrlBox = false
+            flashNotice(true, msg)
+            alertToast(msg)
+        } catch (err: any) {
+            const msg = err?.message ?? String(err)
+            if (msg !== '설치를 취소했어요.') {
+                flashNotice(false, msg)
+                alertError(msg)
+            }
+        } finally {
+            installingUrl = false
+        }
+    }
+
+    function handleSaveToken() {
+        setSavedGitHubToken(tokenDraft)
+        tokenSaved = hasSavedGitHubToken()
+        tokenDraft = ''
+        showTokenBox = false
+        flashNotice(true, tokenSaved ? 'GitHub 읽기 토큰을 이 기기에만 안전하게 저장했어요.' : '저장된 GitHub 토큰을 지웠어요.')
+    }
+
+    function handleClearToken() {
+        setSavedGitHubToken('')
+        tokenSaved = false
+        tokenDraft = ''
+        flashNotice(true, '저장된 GitHub 토큰을 지웠어요.')
+    }
 </script>
 
 <h2 class="mb-2 text-2xl font-bold mt-2">{language.plugin}</h2>
 
-<span class="text-draculared text-xs mb-4">{language.pluginWarn}</span>
+<span class="text-draculared text-xs mb-3">{language.pluginWarn}</span>
+
+{#if updateNotice}
+    <div class="mb-3 px-3 py-2 rounded-md text-xs flex items-center justify-between gap-2 border {updateNotice.ok ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-red-950/40 border-red-500/40 text-red-200'}">
+        <span class="leading-relaxed">{updateNotice.text}</span>
+        <button type="button" class="opacity-70 hover:opacity-100 px-1 shrink-0" onclick={() => { updateNotice = null }}>✕</button>
+    </div>
+{/if}
 
 <div class="border-solid border-darkborderc p-2 flex flex-col border-1 risu-panel risu-list risu-plugin-list">
     {#if !DBState.db.plugins || DBState.db.plugins?.length === 0}
         <span class="text-textcolor2">{language.noPlugins}</span>
     {/if}
     {#each DBState.db.plugins as plugin, i}
+        {@const effectiveSourceUrl = getEffectivePluginSourceUrl(plugin)}
         {#if i!==0}
         <div
             class="border-darkborderc mt-2 mb-2 w-full border-solid border-b-1 seperator"
@@ -59,41 +224,28 @@
                 </button>
             {/if}
 
-            {#if plugin.customLink}
-                {#each plugin.customLink as link}
-                    {#if typeof link.link === "string" && (link.link.startsWith("http://") || link.link.startsWith("https://"))}
-                        <a
-                            href={link.link}
-                            target="_blank"
-                            rel="nofollow noopener noreferrer"
-                            class="text-textcolor2 hover:text-textcolor cursor-pointer"
-                            title={link.hoverText}
-                        >
-                            <LinkIcon></LinkIcon>
-                        </a>
-                    {/if}
-                {/each}
+            {#if effectiveSourceUrl}
+                <button
+                    type="button"
+                    class="px-2 py-1 rounded text-xs font-semibold flex items-center gap-1 border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 cursor-pointer shrink-0 disabled:opacity-50"
+                    title="GitHub 최신 버전으로 바로 업데이트"
+                    disabled={updatingIdx !== null || updatingAll}
+                    onclick={(e) => handleOneClickUpdate(i, e)}
+                >
+                    <RefreshCwIcon size={13} class={updatingIdx === i ? 'animate-spin' : ''} />
+                    <span>업데이트</span>
+                </button>
             {/if}
 
-            {#if plugin.updateURL}
-                {#await checkPluginUpdate(plugin) then updateInfo}
-                    {#if updateInfo}
-                        <button
-                            class="text-green-400 hover:gray-200 cursor-pointer"
-                            onclick={async () => {
-                                const v = await alertConfirm(
-                                    language.pluginUpdateFoundInstallIt
-                                );
-                                if (v) {
-                                    updatePlugin(plugin)
-                                }
-                            }}
-                        >
-                            <PlusIcon />
-                        </button>
-                    {/if}
-                {/await}
-            {/if}
+            <button
+                type="button"
+                class="cursor-pointer shrink-0 {editingUrlIdx === i || effectiveSourceUrl ? 'text-sky-300' : 'text-textcolor2'} hover:text-textcolor"
+                title={effectiveSourceUrl ? `업데이트 주소 설정됨 (${effectiveSourceUrl})` : 'GitHub 업데이트 주소 연결'}
+                aria-label="업데이트 주소 설정"
+                onclick={(e) => toggleEditSourceUrl(i, e)}
+            >
+                <LinkIcon size={18} />
+            </button>
 
             <button
                 class="textcolor2 hover:gray-200 cursor-pointer"
@@ -145,6 +297,29 @@
                 <TrashIcon />
             </button>
         </div>
+        {#if editingUrlIdx === i}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="mt-2 p-2.5 rounded bg-darkbg border border-darkborderc flex flex-col gap-1.5 text-xs" onclick={(e) => e.stopPropagation()}>
+                <span class="text-textcolor2">GitHub 파일 주소 또는 <code class="text-textcolor">소유자/저장소:파일.js</code></span>
+                <div class="flex gap-1.5">
+                    <input
+                        class="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-bgcolor border border-darkborderc text-textcolor text-xs outline-none"
+                        type="url"
+                        placeholder="예: ggangye111-commits/asset-maid-mini:AssetMaid.js"
+                        bind:value={editingUrlDraft}
+                        onkeydown={(e) => { if (e.key === 'Enter') saveSourceUrlForPlugin(i) }}
+                    />
+                    <button
+                        type="button"
+                        class="px-3 py-1.5 rounded bg-selected text-textcolor font-semibold shrink-0 flex items-center gap-1"
+                        onclick={() => saveSourceUrlForPlugin(i)}
+                    >
+                        <CheckIcon size={13} /> 저장
+                    </button>
+                </div>
+            </div>
+        {/if}
         {#if plugin.version === 1}
             <span class="text-draculared text-xs">
                 {language.pluginVersionWarn
@@ -254,19 +429,54 @@
         {/if}
     {/each}
 </div>
-<div class="text-textcolor2 mt-2 flex gap-2 risu-icon-row">
+<div class="text-textcolor2 mt-2.5 flex flex-wrap items-center gap-2 risu-icon-row">
     <button
         onclick={() => {
             importPlugin()
         }}
         class="hover:text-textcolor cursor-pointer"
+        title="파일에서 플러그인 불러오기"
     >
         <PlusIcon />
     </button>
 
     <button
+        type="button"
+        onclick={() => { showInstallUrlBox = !showInstallUrlBox; showTokenBox = false }}
+        class="px-2.5 py-1 rounded border border-darkborderc bg-darkbg text-xs hover:text-textcolor flex items-center gap-1 cursor-pointer"
+    >
+        <GlobeIcon size={14} />
+        <span>URL로 설치</span>
+    </button>
+
+    {#if (DBState.db.plugins ?? []).some((p) => Boolean(getEffectivePluginSourceUrl(p)))}
+        <button
+            type="button"
+            disabled={updatingIdx !== null || updatingAll}
+            onclick={handleUpdateAllLinked}
+            class="px-2.5 py-1 rounded border border-darkborderc bg-darkbg text-xs hover:text-textcolor flex items-center gap-1 cursor-pointer disabled:opacity-50"
+        >
+            <RefreshCwIcon size={14} class={updatingAll ? 'animate-spin' : ''} />
+            <span>전체 업데이트</span>
+        </button>
+    {/if}
+
+    <button
+        type="button"
+        onclick={() => {
+            showTokenBox = !showTokenBox
+            showInstallUrlBox = false
+            tokenDraft = ''
+        }}
+        class="px-2.5 py-1 rounded border border-darkborderc bg-darkbg text-xs hover:text-textcolor flex items-center gap-1 cursor-pointer {tokenSaved ? 'text-emerald-300 border-emerald-500/40' : ''}"
+    >
+        <KeyRoundIcon size={14} />
+        <span>GitHub 토큰{tokenSaved ? ' (저장됨)' : ''}</span>
+    </button>
+
+    <button
         onclick={() => { backupAllPlugins().catch(alertError) }}
-        class="hover:text-textcolor cursor-pointer"
+        class="hover:text-textcolor cursor-pointer ml-auto"
         title={language.pluginBackupAll}
         aria-label={language.pluginBackupAll}
     >
@@ -306,3 +516,56 @@
         <CodeXmlIcon />
     </button>
 </div>
+
+{#if showInstallUrlBox}
+    <div class="mt-2 p-3 rounded-md border border-darkborderc bg-darkbg flex flex-col gap-2 text-xs">
+        <span class="font-semibold text-textcolor">GitHub / URL로 새 플러그인 설치</span>
+        <div class="flex gap-1.5">
+            <input
+                class="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-bgcolor border border-darkborderc text-textcolor text-xs outline-none"
+                type="url"
+                placeholder="예: https://github.com/ggangye111-commits/asset-maid-mini/blob/main/AssetMaid.js"
+                bind:value={installUrlDraft}
+                onkeydown={(e) => { if (e.key === 'Enter') handleInstallFromUrl() }}
+            />
+            <button
+                type="button"
+                disabled={installingUrl || !installUrlDraft.trim()}
+                class="px-3 py-1.5 rounded bg-selected text-textcolor font-semibold shrink-0 disabled:opacity-50"
+                onclick={handleInstallFromUrl}
+            >
+                {installingUrl ? '설치 중...' : '설치'}
+            </button>
+        </div>
+    </div>
+{/if}
+
+{#if showTokenBox}
+    <div class="mt-2 p-3 rounded-md border border-darkborderc bg-darkbg flex flex-col gap-2 text-xs">
+        <span class="font-semibold text-textcolor">비공개(Private) GitHub 저장소용 읽기 토큰 (선택)</span>
+        <span class="text-textcolor2 leading-relaxed">공개 저장소는 토큰 없이 바로 받아져요. 비공개 저장소가 있을 때만 넣으며, 이 기기 로컬에만 보관되고 백업 파일에는 절대 포함되지 않아요.</span>
+        <div class="flex gap-1.5">
+            <input
+                class="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-bgcolor border border-darkborderc text-textcolor text-xs outline-none"
+                type="password"
+                autocomplete="off"
+                placeholder={tokenSaved ? '새 토큰으로 바꾸려면 입력...' : 'github_pat_... 또는 ghp_...'}
+                bind:value={tokenDraft}
+                onkeydown={(e) => { if (e.key === 'Enter' && tokenDraft.trim()) handleSaveToken() }}
+            />
+            <button
+                type="button"
+                disabled={!tokenDraft.trim()}
+                class="px-3 py-1.5 rounded bg-selected text-textcolor font-semibold shrink-0 disabled:opacity-50"
+                onclick={handleSaveToken}
+            >저장</button>
+            {#if tokenSaved}
+                <button
+                    type="button"
+                    class="px-2.5 py-1.5 rounded border border-red-500/40 text-red-300 shrink-0"
+                    onclick={handleClearToken}
+                >지우기</button>
+            {/if}
+        </div>
+    </div>
+{/if}

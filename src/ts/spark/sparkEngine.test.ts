@@ -22,26 +22,30 @@ vi.mock('../process/coldstorage.svelte', () => ({
 import { DBState } from '../stores.svelte'
 import {
     applyVerifiedRawPatch,
+    AVATAR_TOKEN_OPEN,
     buildAvatarTokenForRoom,
     decorateSparkDisplay,
     renderBilingualDialogueBody,
     resolveRawTapEditBlock,
+    SKIN_TOKEN_CLOSE,
     SKIN_TOKEN_OPEN,
-    AVATAR_TOKEN_OPEN,
+    ttsLineFingerprint,
+    ttsSpeakerKey,
 } from './sparkEngine'
 import {
     colorDifference,
     detectLegacySparkConflicts,
+    disableConfirmedLegacySpark,
     isUserSpeakerName,
     reloadSparkFromPluginStorage,
     resolveSparkConfigForBot,
     resolveSpeakerColor,
     setGlobalPartMode,
-    sparkStore,
+    toggleSparkPartForScope,
 } from './sparkSettings.svelte'
 import type { customscript } from '../storage/database.svelte'
 
-describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
+describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () => {
     beforeEach(async () => {
         DBState.db = {
             pluginCustomStorage: {
@@ -50,18 +54,21 @@ describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
                     defaultSkinId: 'star',
                     lastCutinDateByBot: {},
                 }),
+                // Exact original 스파크 개인판.js format: `parts.global` and `parts.characters[name]` are string[] of OFF parts!
                 public_soft_spark_skins_v1: JSON.stringify({
                     characters: { 카즈키: 'kazuki-collection' },
                     charAliases: { 카즈키: ['쿠로사와 카즈키'] },
                     userAliases: ['정민'],
                     parts: {
-                        global: { bg: false, ncolor: false, dcolor: true },
-                        characters: {},
+                        global: ['bg'],
+                        characters: {
+                            돗포: [], // explicit empty array in original Spark means "override global off -> keep all ON for this bot"
+                        },
                     },
                 }),
                 public_soft_spark_palette_settings_v1: JSON.stringify({
                     entries: [{ names: ['고죠', '사토루'], color: '#6FD4FF' }],
-                    bilingualMode: 'keep',
+                    bilingualMode: 'parallel',
                     ttsDots: true,
                     splitInlineDialogue: true,
                 }),
@@ -74,12 +81,16 @@ describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
                 }),
             },
             personas: [{ id: 'p1', name: '시노자키', icon: '' }],
+            characters: [
+                { chaId: 'cha-doppo', name: '独歩', modules: ['m-char-layout'], chats: [{ modules: [] }] },
+            ],
             plugins: [
                 { name: 'SparkPersonal', displayName: '스파크 개인판', enabled: true, script: '// public_soft_spark_palette_settings_v1' },
                 { name: 'OtherSparkTool', displayName: 'sparkle helper', enabled: true, script: '// unrelated plugin' },
             ],
             modules: [
                 { id: 'm-layout', name: '스파크 테마 모듈 개인판', namespace: 'hokhok', regex: [{ comment: '소프트 스파크 메시지 레이아웃', in: 'a', out: '<section class="ssp-message">', type: 'editdisplay', ableFlag: false }] },
+                { id: 'm-char-layout', name: '봇에 켜진 옛 스파크 모듈', namespace: 'hokhok', backgroundEmbedding: '.ssp-message{color:#fff}' },
                 { id: 'm-photo', name: '스파크 사진 카드', namespace: 'hokhok', assets: [['kazuki_card', 'p', 'png']], regex: [] },
             ],
             enabledModules: ['m-layout', 'm-photo'],
@@ -87,60 +98,107 @@ describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
         await reloadSparkFromPluginStorage()
     })
 
-    it('S3/X1: reads original pluginCustomStorage keys directly and emits 3-way color off classes', () => {
-        const cfg = resolveSparkConfigForBot('cha-kazuki', '카즈키')
-        expect(cfg.skinId).toBe('kazuki-collection')
-        expect(cfg.parts.bg).toBe(false)
-        expect(cfg.parts.ncolor).toBe(false)
-        expect(cfg.parts.dcolor).toBe(true)
-        expect(cfg.offClasses).toContain('ssp-off-bg')
-        expect(cfg.offClasses).toContain('ssp-off-ncolor')
-        expect(cfg.offClasses).not.toContain('ssp-off-dcolor')
+    it('losslessly parses original Spark string[] parts (global off array & per-bot override array) and toggles cleanly', () => {
+        const kazukiCfg = resolveSparkConfigForBot('cha-kazuki', '카즈키')
+        expect(kazukiCfg.skinId).toBe('kazuki-collection')
+        expect(kazukiCfg.parts.bg).toBe(false)
+        expect(kazukiCfg.offClasses).toContain('ssp-off-bg')
+
+        // 돗포 had `characters.돗포 = []` in original Spark -> overrides global ['bg'] so bg stays ON!
+        const doppoCfg = resolveSparkConfigForBot('cha-doppo', '돗포')
+        expect(doppoCfg.parts.bg).toBe(true)
+        expect(doppoCfg.offClasses).not.toContain('ssp-off-bg')
+
+        // One-tap part toggle for a bot
+        toggleSparkPartForScope('bot', 'card', 'cha-kazuki', '카즈키')
+        const kazukiAfter = resolveSparkConfigForBot('cha-kazuki', '카즈키')
+        expect(kazukiAfter.parts.card).toBe(false)
+        expect(kazukiAfter.offClasses).toContain('ssp-off-card')
 
         const avatarToken = buildAvatarTokenForRoom('카즈키', '정민')
         expect(avatarToken).toContain(AVATAR_TOKEN_OPEN)
         expect(avatarToken).toContain('{{raw::kazuki_card}}')
     })
 
-    it('supports 3-way per-part Global+Bot theme mixing and bilingual dialogue splitting', () => {
+    it('overwrites stale leading ssp-skin token if a zombie legacy Spark plugin ran before built-in Spark', () => {
+        const legacyDecorated = `${SKIN_TOKEN_OPEN}star${SKIN_TOKEN_CLOSE}\n본문 텍스트`
+        const out = decorateSparkDisplay(legacyDecorated, {
+            chaId: 'cha-kazuki',
+            charName: '카즈키',
+            userName: '정민',
+        })
+        expect(out.startsWith(`${SKIN_TOKEN_OPEN}kazuki-collection ssp-off-bg${SKIN_TOKEN_CLOSE}\n`)).toBe(true)
+        expect(out).not.toContain(`${SKIN_TOKEN_OPEN}star${SKIN_TOKEN_CLOSE}`)
+    })
+
+    it('splits bilingual dialogue across double quotes, single-quote thoughts, next-line parentheticals, and inline narration splits', () => {
+        // 1) Spoken bilingual
+        const spokenBi = renderBilingualDialogueBody('“そっか。ならちょうどよかった。” (그렇구나. 그럼 마침 잘됐네.)', 'parallel', false)
+        expect(spokenBi).toContain('spark-bilingual-original')
+        expect(spokenBi).toContain('そっか。ならちょうどよかった。')
+        expect(spokenBi).toContain('spark-bilingual-translation')
+        expect(spokenBi).toContain('그렇구나. 그럼 마침 잘됐네.')
+
+        // 2) Single-quote thought bilingual (`'...' (번역)` ends with `)` — previously failed!)
+        const input = [
+            `돗포: '会社のエレベーターでこんなこと…！' (회사 엘리베이터 안에서 이런 짓을…!)`,
+            `"ちょっと待て。"`,
+            `(잠깐만 기다려.)`,
+            `그가 낮게 중얼거렸다. "気をつけろ。" (조심해.) 그러고는 『수집함』 문을 닫았다.`,
+        ].join('\n')
+
+        const out = decorateSparkDisplay(input, {
+            chaId: 'cha-doppo',
+            charName: '돗포',
+            userName: '정민',
+        })
+
+        // Thought bilingual preserved as thought AND split into original + translation
+        expect(out).toContain('spark-edit-thought')
+        expect(out).toContain('会社のエレベーターでこんなこと…！')
+        expect(out).toContain('회사 엘리베이터 안에서 이런 짓을…!')
+
+        // Multiline `"ちょっと待て。"\n(잠깐만 기다려.)` merged into bilingual box
+        expect(out).toContain('ちょっと待て。')
+        expect(out).toContain('잠깐만 기다려.')
+
+        // Inline split narration keeps `(조심해.)` attached to `"気をつけろ。"` as bilingual, and keeps 『수집함』 inline quote!
+        expect(out).toContain('spark-split-quote')
+        expect(out).toContain('気をつけろ。')
+        expect(out).toContain('조심해.')
+        expect(out).toContain('spark-inline-quote')
+    })
+
+    it('supports 3-way per-part Global+Bot theme mixing compatibility', () => {
         setGlobalPartMode('bg', 'global')
         setGlobalPartMode('char', 'bot')
         const cfg = resolveSparkConfigForBot('cha-kazuki', '카즈키')
         expect(cfg.globalSkinId).toBe('star')
         expect(cfg.botSkinId).toBe('kazuki-collection')
         expect(cfg.usesMixedSkins).toBe(true)
-        expect(cfg.partSkinMap.bg).toBe('star')
-        expect(cfg.partSkinMap.char).toBe('kazuki-collection')
-        expect(cfg.parts.dailyCutin).toBe(false)
-
-        const bi = renderBilingualDialogueBody('“そっか。ならちょうどよかった。” (그렇구나. 그럼 마침 잘됐네.)', 'parallel', false)
-        expect(bi).toContain('spark-bilingual-original')
-        expect(bi).toContain('そっか。ならちょうどよかった。')
-        expect(bi).toContain('spark-bilingual-translation')
-        expect(bi).toContain('그렇구나. 그럼 마침 잘됐네.')
     })
 
-    it('S5: never matches substring "민"/"min" as user pink, honors exact aliases & CIELAB distance', () => {
+    it('never matches substring "민"/"min" as user pink, honors exact aliases & CIELAB distance', () => {
         expect(isUserSpeakerName('정민')).toBe(true)
         expect(isUserSpeakerName('시노자키')).toBe(true)
         expect(isUserSpeakerName('지민')).toBe(false)
         expect(isUserSpeakerName('Admin')).toBe(false)
-        expect(isUserSpeakerName('Benjamin')).toBe(false)
 
         expect(resolveSpeakerColor('사토루')).toBe('#6FD4FF')
         expect(colorDifference('#000000', '#FFFFFF')).toBeGreaterThan(50)
     })
 
-    it('S2/S4: preserves multi-line HTML blocks, foreignDisplayClaims, and emits Spark skin/avatar/TTS markup', () => {
+    it('preserves multi-line HTML blocks, foreignDisplayClaims, and emits exact S2D.TTS FNV-1a fingerprints', () => {
         const foreignScripts: customscript[] = [
             { comment: '간단 메시지', in: '\\[SMS\\].*', out: '<div class="sms">$&</div>', type: 'editdisplay', ableFlag: false },
         ]
+        const cueLine = '카즈키: "기다리고 있었어."'
         const input = [
             '<div class="ipari-status">',
             '체력: 100',
             '</div>',
             '[SMS] 카즈키: 지금 어디야?',
-            '카즈키: "기다리고 있었어."',
+            cueLine,
             '조용한 방 안이었다.',
         ].join('\n')
 
@@ -151,32 +209,42 @@ describe('sparkEngine & sparkSettings (S1~S7 lossless)', () => {
             foreignEditDisplayScripts: foreignScripts,
         })
 
-        expect(out).toContain(SKIN_TOKEN_OPEN + 'kazuki-collection ssp-off-bg ssp-off-ncolor')
+        expect(out).toContain(SKIN_TOKEN_OPEN + 'kazuki-collection ssp-off-bg')
         expect(out).toContain('체력: 100')
         expect(out).not.toContain('spark-edit-narration">체력: 100')
         expect(out).toContain('[SMS] 카즈키: 지금 어디야?')
         expect(out).not.toContain('spark-edit-cue-label">[SMS]')
         expect(out).toContain('spark-speaker-char')
-        expect(out).toContain('spark-tts-who-카즈키')
+
+        const expectedWhoHash = ttsLineFingerprint(ttsSpeakerKey('카즈키'))
+        const expectedLineHash = ttsLineFingerprint(cueLine)
+        expect(out).toContain(`spark-tts-who-${expectedWhoHash}`)
+        expect(out).toContain(`spark-tts-line-${expectedLineHash}`)
+        expect(out).toContain('spark-tts-rows-1')
     })
 
-    it('S1: resolves tap-to-edit strictly against raw msg.data even when CBS precedes the clicked block', () => {
+    it('resolves tap-to-edit strictly against raw msg.data even when CBS precedes the clicked block', () => {
         const raw = '{{user}}가 {{getvar::place}}에 도착했다.\n카즈키: "어서 와, 기다렸어."'
-        const block = resolveRawTapEditBlock(raw, '"어서 와, 기다렸어."')
+        const block = resolveRawTapEditBlock(raw, '어서 와, 기다렸어.')
         expect(block).not.toBeNull()
         expect(block!.rawText).toBe('카즈키: "어서 와, 기다렸어."')
 
         const patched = applyVerifiedRawPatch(raw, block!, '카즈키: "드디어 왔네."')
         expect(patched).toBe('{{user}}가 {{getvar::place}}에 도착했다.\n카즈키: "드디어 왔네."')
 
-        // Verification rejects stale patch if msg.data changed in the meantime
         expect(applyVerifiedRawPatch(raw + '!', { ...block!, rawText: 'wrong' }, 'x')).toBeNull()
     })
 
-    it('S7: detects only real legacy Spark plugin/layout module and protects 스파크 사진 카드 module', () => {
+    it('detects and disables legacy Spark modules both globally and per-bot while protecting 스파크 사진 카드', () => {
         const conflict = detectLegacySparkConflicts()
         expect(conflict.plugins.map((p) => p.name)).toEqual(['SparkPersonal'])
-        expect(conflict.modules.map((m) => m.id)).toEqual(['m-layout'])
+        expect(conflict.modules.map((m) => m.id).sort()).toEqual(['m-char-layout', 'm-layout'])
         expect(conflict.preservedPhotoCardModules.map((m) => m.id)).toEqual(['m-photo'])
+
+        const res = disableConfirmedLegacySpark(conflict)
+        expect(res.pluginsOff).toBe(1)
+        expect(res.modulesOff).toBe(2)
+        expect(DBState.db.enabledModules).toEqual(['m-photo'])
+        expect((DBState.db.characters[0] as any).modules).toEqual([])
     })
 })

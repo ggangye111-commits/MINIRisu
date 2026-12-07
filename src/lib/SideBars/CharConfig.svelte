@@ -9,7 +9,10 @@
     let assetSection = $state<'bot' | 'am'>('bot')
     import { untrack } from 'svelte';
     import { CharConfigSubMenu, MobileGUI, ShowRealmFrameStore, selectedCharID, hypaV3ModalOpen } from "../../ts/stores.svelte";
-    import { PlusIcon, SmileIcon, TrashIcon, UserIcon, ActivityIcon, BookIcon, User, Braces, Volume2Icon, DownloadIcon, HardDriveUploadIcon, Share2Icon, ImageIcon, ImageOffIcon, ArrowUp, ArrowDown } from '@lucide/svelte'
+    import { PlusIcon, SmileIcon, TrashIcon, UserIcon, ActivityIcon, BookIcon, User, Braces, Volume2Icon, DownloadIcon, HardDriveUploadIcon, Share2Icon, ImageIcon, ImageOffIcon, ArrowUp, ArrowDown, PaletteIcon } from '@lucide/svelte'
+    import { minirisuPanels } from 'src/ts/gui/minirisuPanels.svelte';
+    import { getBotIdentity, resolveSparkConfigForBot, sparkStore } from 'src/ts/spark/sparkSettings.svelte';
+    import { SPARK_SKINS } from 'src/ts/spark/sparkSkins';
     import Check from "../UI/GUI/CheckInput.svelte";
     import { addCharEmotion, addingEmotion, getCharImage, rmCharEmotion, selectCharImg, makeGroupImage, removeChar, changeCharImage } from "../../ts/characters";
     import LoreBook from "./LoreBook/LoreBookSetting.svelte";
@@ -259,6 +262,20 @@
         if (!char || char.type !== 'character') return 0
         return (char.additionalAssets ?? []).filter(asset => isAssetMaidChatIllustration(asset[0])).length
     })
+
+    let charSparkSummary = $derived.by(() => {
+        sparkStore.revision
+        const char = DBState.db.characters?.[$selectedCharID]
+        if (!char || char.type !== 'character') return null
+        const id = getBotIdentity(char)
+        const cfg = resolveSparkConfigForBot(id.chaId, id.primaryName, id.altName)
+        const skinLabel = SPARK_SKINS.find((s) => s.id === cfg.skinId)?.label ?? cfg.skinId
+        return {
+            enabled: cfg.enabled,
+            skinLabel,
+            isBotCustom: cfg.skinSource === 'bot',
+        }
+    })
 </script>
 
 {#if licensed !== 'private' && !$MobileGUI}
@@ -298,6 +315,28 @@
     </div>
 {/if}
 
+
+{#if ($CharConfigSubMenu === 0 || $CharConfigSubMenu === 1) && charSparkSummary && licensed !== 'private'}
+    <button
+        type="button"
+        class="w-full mb-3 px-3 py-2 rounded-md border border-darkborderc bg-darkbg hover:border-borderc flex items-center justify-between gap-2 text-left text-xs transition-colors"
+        onclick={() => { minirisuPanels.sparkTheme = true }}
+    >
+        <span class="flex items-center gap-2 font-semibold text-textcolor">
+            <PaletteIcon size={15} />
+            <span>이 봇 스파크 테마</span>
+        </span>
+        <span class="text-textcolor2 truncate">
+            {#if !charSparkSummary.enabled}
+                꺼짐
+            {:else if charSparkSummary.isBotCustom}
+                전용 · {charSparkSummary.skinLabel}
+            {:else}
+                기본 · {charSparkSummary.skinLabel}
+            {/if}
+        </span>
+    </button>
+{/if}
 
 {#if $CharConfigSubMenu === 0}
     {#if DBState.db.characters[$selectedCharID].type !== 'group' && licensed !== 'private'}
