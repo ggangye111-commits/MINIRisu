@@ -14,6 +14,7 @@ import { processScriptFull } from './scripts'
 import { runTrigger } from './triggers'
 import { beginRerollTurn, completeRerollTurn } from './rerollHistory'
 import { emitMinirisuPluginEvent } from '../plugins/apiV3/minirisuPluginBridge.svelte'
+import { pluginV2 } from '../plugins/plugins.svelte'
 import { emitCharReplyInserted } from '../gui/replyAutoJump'
 import { devLog } from '../devlog.svelte'
 import type { Message } from '../storage/database.svelte'
@@ -135,6 +136,27 @@ export async function insertCharReply(
     }
 
     markCharacterDirtyByIndex(characters, charIndex, chatIndex)
+    const latestChat = char.chats[chatIndex]
+    const listenerMessageIndex = Array.isArray(latestChat?.message)
+        ? latestChat.message.findIndex((m) => m?.chatId === chatId)
+        : -1
+    if (pluginV2.chatOutput.size > 0 && latestChat) {
+        const charSnapshot = $state.snapshot(char)
+        const chatSnapshot = $state.snapshot(latestChat)
+        for (const listener of pluginV2.chatOutput) {
+            try {
+                await listener({
+                    char: charSnapshot,
+                    chat: chatSnapshot,
+                    characterIndex: charIndex,
+                    chatIndex,
+                    messageIndex: listenerMessageIndex,
+                })
+            } catch (err) {
+                devLog('warn', 'pipeline', 'insertCharReply chatOutput 리스너 오류:', err)
+            }
+        }
+    }
     emitMinirisuPluginEvent('messageUpdated', {
         characterIndex: charIndex,
         chatIndex,

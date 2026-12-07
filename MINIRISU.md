@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- `insertCharReply` (`src/ts/process/insertCharReply.ts`): run `pluginV2.chatOutput` listeners after inserting a reply (same as normal `sendChat`), so plugins like Memory Notes (`memory_note.js`) trigger auto-recording even when replies are inserted from Provider Manager logs.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
