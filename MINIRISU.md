@@ -46,9 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- `insertCharReply` (`src/ts/process/insertCharReply.ts`): run `pluginV2.chatOutput` listeners after inserting a reply (same as normal `sendChat`), so plugins like Memory Notes (`memory_note.js`) trigger auto-recording even when replies are inserted from Provider Manager logs.
-- Protect `[TAG]...[/TAG]` bracket control blocks (`[SKIP_RECORD]...[/SKIP_RECORD]`, `[LBDATA START]...[LBDATA END]`) and standalone `[태그]` marker lines (`[인상 깊은 장면]`) in `sparkEngine.ts` so module card regexes like `야스스킵 css` render cleanly alongside Spark.
-- Add inline speaker custom color bar (8 quick swatches, native color picker, and auto-color reset) inside `SparkTapEditModal.svelte` whenever tapping a `이름: 대사` dialogue block.
+- (none)
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
