@@ -408,6 +408,8 @@ function overlapsRange(start: number, end: number, ranges: readonly SpanRange[])
 
 const HTML_BLOCK_OPEN_RE = /^<(div|section|article|aside|details|summary|table|thead|tbody|tr|style|script|blockquote|figure|ul|ol|pre|svg|iframe|form|header|footer|nav|main|lb-[\w-]+|ip-[\w-]+|imh-[\w-]+|status[\w-]*|GigaTrans)\b[^>]*>/i
 const HTML_SELF_CLOSE_RE = /\/>\s*$/
+const BRACKET_BLOCK_OPEN_RE = /^\[([A-Z][A-Z0-9_]*)(?::[^\]\r\n]*)?\]$/
+const BRACKET_MARKER_LINE_RE = /^\[\/?[^\[\]\n\r<>]{1,48}\]$/
 const EMOJI_ATOM_SRC = String.raw`(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u2600-\u27BF\u2B00-\u2BFF])(?:\uFE0F|\uFE0E|\p{Emoji_Modifier})*`
 const EMOJI_LEAD_SRC = String.raw`${EMOJI_ATOM_SRC}(?:\u200D${EMOJI_ATOM_SRC})*`
 const CUE_LINE_RE = new RegExp(
@@ -774,6 +776,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
     const outLines: string[] = []
     let htmlBlockDepth = 0
     let htmlBlockTag = ''
+    let bracketCloseTag = ''
     let inCodeFence = false
     let blockIndex = 0
 
@@ -792,6 +795,29 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
         if (inCodeFence) {
             outLines.push(line)
             continue
+        }
+
+        // 1.5. Bracket control blocks (e.g. `[SKIP_RECORD]...[/SKIP_RECORD]`, `[LBDATA START]...[LBDATA END]`)
+        if (bracketCloseTag) {
+            outLines.push(line)
+            if (trimmed === bracketCloseTag || trimmed.includes(bracketCloseTag)) {
+                bracketCloseTag = ''
+            }
+            continue
+        }
+        if (trimmed === '[LBDATA START]' && lines.slice(i + 1).some((ahead) => ahead.trim() === '[LBDATA END]')) {
+            bracketCloseTag = '[LBDATA END]'
+            outLines.push(line)
+            continue
+        }
+        const bracketOpen = trimmed.match(BRACKET_BLOCK_OPEN_RE)
+        if (bracketOpen) {
+            const closeMarker = `[/${bracketOpen[1]}]`
+            if (lines.slice(i + 1).some((ahead) => ahead.trim() === closeMarker || ahead.includes(closeMarker))) {
+                bracketCloseTag = closeMarker
+                outLines.push(line)
+                continue
+            }
         }
 
         // 2. Multi-line HTML block tracking (fixes S2!)
@@ -827,7 +853,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             continue
         }
 
-        // 3. Preserve blank lines, headings, markdown lists/tables, single-line HTML, CBS/Scene tags,
+        // 3. Preserve blank lines, headings, markdown lists/tables, single-line HTML, CBS/Scene/bracket tags,
         //    or bracketed widget lines claimed by a structured foreign module (e.g. `[SMS] 카즈키: ...`)
         if (
             !trimmed ||
@@ -837,6 +863,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             trimmed.startsWith('<!--') ||
             trimmed.startsWith('[Scene|') ||
             trimmed.startsWith('{{') ||
+            (BRACKET_MARKER_LINE_RE.test(trimmed) && !POV_LINE_RE.test(trimmed) && !TIP_LINE_RE.test(trimmed)) ||
             (trimmed.startsWith('<') && trimmed.endsWith('>')) ||
             (trimmed.startsWith('[') && overlapsRange(lineStart, lineEnd, foreignClaims))
         ) {
@@ -1267,6 +1294,15 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
     }
 
     return null
+}
+
+export function extractSpeakerFromRawBlock(rawText: string): string | null {
+    const lines = String(rawText ?? '').replace(/\r\n?/g, '\n').split('\n')
+    const first = lines[0] ?? ''
+    const cue = first.match(CUE_LINE_RE)
+    if (!cue || !isRealSpeakerCueMatch(cue, lines[1])) return null
+    const speaker = cue[3]?.trim() ?? ''
+    return speaker || null
 }
 
 export function applyVerifiedRawPatch(

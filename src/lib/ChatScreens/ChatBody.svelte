@@ -10,7 +10,7 @@
     import { getCurrentCharacter } from "src/ts/storage/database.svelte";
     import { getFileSrc } from "src/ts/globalApi.svelte";
     import { getBotIdentity, resolveSparkConfigForBot, sparkStore } from "src/ts/spark/sparkSettings.svelte";
-    import { applyVerifiedRawPatch, findTapFocusRange, resolveRawTapEditBlock, type RawTapEditBlock } from "src/ts/spark/sparkEngine";
+    import { applyVerifiedRawPatch, extractSpeakerFromRawBlock, findTapFocusRange, resolveRawTapEditBlock, type RawTapEditBlock } from "src/ts/spark/sparkEngine";
     import { markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
     import SparkTapEditModal from "../Others/SparkTapEditModal.svelte";
 
@@ -97,6 +97,9 @@
         isFullFallback: boolean
         focusRange: { start: number; end: number } | null
         clickedSnippet: string
+        speakerName: string | null
+        roomKey?: string
+        userName?: string
     } | null>(null)
 
     function findClickableTextBlock(target: HTMLElement): HTMLElement | null {
@@ -147,6 +150,13 @@
             ? { start: resolved.start, end: resolved.end }
             : findTapFocusRange(msg.data, clickedText)
         const clickedSnippet = clickedText.replace(/\s+/g, ' ').slice(0, 20)
+        const roomKey = chat?.id ? `chat:${chat.id}` : (char?.chaId ? `char:${char.chaId}` : undefined)
+        const boundPersonaId = chat?.bindedPersona || (char as any)?.extentions?.minirisuDefaultPersonaId
+        const activePersona =
+            (boundPersonaId && DBState.db.personas?.find((p: any) => p?.id === boundPersonaId)) ||
+            DBState.db.personas?.[DBState.db.selectedPersona ?? 0]
+        const userName = String(activePersona?.name || DBState.db.username || '')
+        const speakerName = resolved ? extractSpeakerFromRawBlock(resolved.rawText) : null
         if (resolved) {
             tapEditTarget = {
                 block: resolved,
@@ -154,6 +164,9 @@
                 isFullFallback: false,
                 focusRange,
                 clickedSnippet,
+                speakerName,
+                roomKey,
+                userName,
             }
         } else {
             // S1 safety: never guess offsets when CBS/regex generated text; open full message with auto-focus & quick-find bar
@@ -163,6 +176,9 @@
                 isFullFallback: true,
                 focusRange,
                 clickedSnippet,
+                speakerName: null,
+                roomKey,
+                userName,
             }
         }
     }
@@ -489,6 +505,9 @@
             blockKind={tapEditTarget.block?.kind}
             focusRange={tapEditTarget.focusRange}
             initialSearch={tapEditTarget.clickedSnippet}
+            speakerName={tapEditTarget.speakerName}
+            roomKey={tapEditTarget.roomKey}
+            userName={tapEditTarget.userName}
             onSave={applyTapEdit}
             onDelete={applyTapDelete}
             onOpenFullMessage={() => {

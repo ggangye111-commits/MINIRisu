@@ -1,7 +1,25 @@
 <script lang="ts">
     import { tick } from "svelte";
-    import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, SearchIcon, Trash2Icon, XIcon } from "@lucide/svelte";
+    import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, PaletteIcon, RotateCcwIcon, SearchIcon, Trash2Icon, XIcon } from "@lucide/svelte";
     import BackLayer from "src/lib/UI/BackLayer.svelte";
+    import {
+        clearSpeakerCustomColor,
+        hasExplicitSpeakerColor,
+        resolveSpeakerColor,
+        setSpeakerCustomColor,
+        sparkStore,
+    } from "src/ts/spark/sparkSettings.svelte";
+
+    const QUICK_SPEAKER_SWATCHES = [
+        '#B8CFF2',
+        '#F4A6C1',
+        '#A8E6CF',
+        '#FFD3A5',
+        '#D4B5FF',
+        '#93E2F7',
+        '#F9B4AB',
+        '#E6D596',
+    ] as const
 
     let {
         initialText = '',
@@ -9,6 +27,9 @@
         blockKind = undefined,
         focusRange = null,
         initialSearch = '',
+        speakerName = null,
+        roomKey = undefined,
+        userName = undefined,
         onSave = (_val: string) => {},
         onDelete = () => {},
         onOpenFullMessage = undefined,
@@ -19,11 +40,26 @@
         blockKind?: 'line' | 'html-block' | 'substring'
         focusRange?: { start: number; end: number } | null
         initialSearch?: string
+        speakerName?: string | null
+        roomKey?: string
+        userName?: string
         onSave?: (val: string) => void
         onDelete?: () => void
         onOpenFullMessage?: () => void
         onClose?: () => void
     } = $props()
+
+    let currentSpeakerColor = $derived.by(() => {
+        sparkStore.revision
+        if (!speakerName) return '#B8CFF2'
+        return resolveSpeakerColor(speakerName, roomKey, userName)
+    })
+
+    let isCustomSpeakerColor = $derived.by(() => {
+        sparkStore.revision
+        if (!speakerName) return false
+        return hasExplicitSpeakerColor(speakerName)
+    })
 
     let draft = $state(initialText)
     let textareaEl = $state<HTMLTextAreaElement | null>(null)
@@ -155,6 +191,48 @@
             <p class="ste-hint">HTML·CSS 태그 짝이 깨지지 않도록 이 블록만 안전하게 잘라냈어요.</p>
         {/if}
 
+        {#if !isFullMessageFallback && speakerName}
+            <div class="ste-color-bar">
+                <div class="ste-color-who">
+                    <span class="ste-color-dot" style="background:{currentSpeakerColor}"></span>
+                    <span class="ste-color-name" title={speakerName}>{speakerName}</span>
+                    <span class="ste-color-tag">지정색</span>
+                </div>
+                <div class="ste-color-swatches">
+                    {#each QUICK_SPEAKER_SWATCHES as sw}
+                        <button
+                            type="button"
+                            class="ste-swatch"
+                            class:ste-swatch-active={currentSpeakerColor.toUpperCase() === sw}
+                            style="background:{sw}"
+                            title={sw}
+                            aria-label={`${speakerName} 색상을 ${sw}로 변경`}
+                            onclick={() => setSpeakerCustomColor(speakerName, sw)}
+                        ></button>
+                    {/each}
+                    <label class="ste-color-picker-btn" title="직접 색상 고르기">
+                        <PaletteIcon size={12} />
+                        <input
+                            type="color"
+                            class="ste-color-native"
+                            value={currentSpeakerColor}
+                            oninput={(e) => setSpeakerCustomColor(speakerName, (e.currentTarget as HTMLInputElement).value)}
+                        />
+                    </label>
+                    {#if isCustomSpeakerColor}
+                        <button
+                            type="button"
+                            class="ste-color-reset"
+                            title="자동 색상으로 되돌리기"
+                            onclick={() => clearSpeakerCustomColor(speakerName)}
+                        >
+                            <RotateCcwIcon size={11} /> 자동
+                        </button>
+                    {/if}
+                </div>
+            </div>
+        {/if}
+
         <textarea
             bind:this={textareaEl}
             class="ste-input"
@@ -196,4 +274,15 @@
     .ste-btn { display: inline-flex; align-items: center; gap: 5px; padding: 9px 14px; font-size: 13px; font-weight: 600; border: 1px solid var(--risu-theme-darkborderc); white-space: nowrap; }
     .ste-primary { background: var(--risu-theme-selected); border-color: var(--risu-theme-selected); color: var(--risu-theme-textcolor); flex: 1; justify-content: center; }
     .ste-danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .ste-color-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 9px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
+    .ste-color-who { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+    .ste-color-dot { width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg); flex-shrink: 0; box-shadow: 0 0 6px rgba(255,255,255,0.22); }
+    .ste-color-name { font-size: 12px; font-weight: 700; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ste-color-tag { font-size: 10.5px; color: var(--risu-theme-textcolor2); white-space: nowrap; }
+    .ste-color-swatches { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .ste-swatch { width: 17px; height: 17px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,0.18); padding: 0; flex-shrink: 0; transition: transform 0.12s ease; }
+    .ste-swatch-active { border-color: #ffffff; transform: scale(1.16); box-shadow: 0 0 0 1.5px rgba(255,255,255,0.45); }
+    .ste-color-picker-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); cursor: pointer; flex-shrink: 0; }
+    .ste-color-native { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+    .ste-color-reset { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; border: 1px solid var(--risu-theme-darkborderc); background: transparent; color: var(--risu-theme-textcolor2); white-space: nowrap; }
 </style>

@@ -77,8 +77,14 @@ vi.mock(import('../process/coldstorage.svelte'), () => ({
 } as any))
 
 import { ParseMarkdown } from '../parser/parser.svelte'
-import { reloadSparkFromPluginStorage } from './sparkSettings.svelte'
-import { resolveRawTapEditBlock } from './sparkEngine'
+import {
+    clearSpeakerCustomColor,
+    hasExplicitSpeakerColor,
+    reloadSparkFromPluginStorage,
+    resolveSpeakerColor,
+    setSpeakerCustomColor,
+} from './sparkSettings.svelte'
+import { extractSpeakerFromRawBlock, resolveRawTapEditBlock } from './sparkEngine'
 import { syncSparkStylesToDom } from './sparkSkins'
 
 describe('Full ParseMarkdown + Spark end-to-end pipeline (jsdom + DOMPurify)', () => {
@@ -240,5 +246,56 @@ describe('Full ParseMarkdown + Spark end-to-end pipeline (jsdom + DOMPurify)', (
         expect(resolved).not.toBeNull()
         expect(resolved?.rawText).toContain('🙍‍♂️ 独歩:')
         expect(resolved?.rawText).toContain('하겠지…?)')
+        expect(extractSpeakerFromRawBlock(resolved!.rawText)).toBe('独歩')
+    })
+
+    it('preserves [SKIP_RECORD]...[/SKIP_RECORD] and [인상 깊은 장면] so 야스스킵 css renders .jmr card, and updates speaker custom color immediately', async () => {
+        mockDb.modules.push({
+            id: 'mod-mini-personal',
+            name: '- 미니 개인 모듈집 🌿',
+            regex: [
+                {
+                    comment: '야스스킵 css',
+                    type: 'editdisplay',
+                    ableFlag: true,
+                    flag: 'g',
+                    in: '\\[SKIP_RECORD\\][\\s*#\\-•]*제목[*\\s]*[:：][*\\s]*([^\\n]+?)[*\\s]*\\n[\\s*#\\-•]*사정 횟수[*\\s]*[:：][*\\s]*([\\s\\S]*?)\\s*\\n[\\s*#\\-•]*사정 위치[*\\s]*[:：][*\\s]*([\\s\\S]*?)\\s*\\n[\\s*#\\-•]*절정 횟수[*\\s]*[:：][*\\s]*([\\s\\S]*?)\\s*\\n[\\s*#\\-•]*체위 변화[*\\s]*[:：][*\\s]*([\\s\\S]*?)\\s*\\n[\\s*#\\-•]*소요 시간[*\\s]*[:：][*\\s]*([\\s\\S]*?)\\s*\\n[\\s*#\\-•]*흐름[*\\s]*[:：][*\\s]*([\\s\\S]*?)\\s*\\[\\/SKIP_RECORD\\]\\s*((?:<[^<>]*>\\s*)*)\\[인상 깊은 장면\\]\\s*([\\s\\S]*?)\\s*\\[\\/인상 깊은 장면\\]',
+                    out: '<div class="jmr"><div class="jmr-kick">RECORD</div><div class="jmr-title">$1</div><div class="jmr-stats"><div><div class="jmr-num">$2</div><div class="jmr-lab">사정</div></div><div><div class="jmr-num">$4</div><div class="jmr-lab">절정</div></div><div><div class="jmr-num">$6</div><div class="jmr-lab">소요 시간</div></div></div><div class="jmr-sec"><div class="jmr-head">사정 위치</div><div class="jmr-val">$3</div></div><div class="jmr-sec"><div class="jmr-head">체위 변화</div><div class="jmr-val">$5</div></div><div class="jmr-sec"><div class="jmr-head">흐름</div><div class="jmr-val">$7</div></div><div class="jmr-sec"><div class="jmr-head">인상 깊은 장면</div><div class="jmr-scene">$8$9</div></div></div>',
+                },
+            ],
+        })
+        mockDb.enabledModules.push('mod-mini-personal')
+
+        const skipMsg = [
+            '[SKIP_RECORD]',
+            '제목: 새벽의 잔향',
+            '사정 횟수: 3회',
+            '사정 위치: 안쪽 2회, 복부 1회',
+            '절정 횟수: 4회',
+            '체위 변화: 정상위 → 후배위',
+            '소요 시간: 약 2시간',
+            '흐름: 천천히 달아오르다 끝까지 몰아붙였다.',
+            '[/SKIP_RECORD]',
+            '',
+            '[인상 깊은 장면]',
+            '👦 アヤト: "逃げるなよ。" (도망치지 마.)',
+            '[/인상 깊은 장면]',
+        ].join('\n')
+
+        const html = await ParseMarkdown(skipMsg, mockDb.characters[0], 'normal', 0, { chatRole: 'char' })
+        const doc = new DOMParser().parseFromString(`<body><div class="chattext">${html}</div></body>`, 'text/html')
+
+        expect(doc.querySelector('.x-risu-jmr')).not.toBeNull()
+        expect(doc.querySelector('.x-risu-jmr-title')?.textContent).toBe('새벽의 잔향')
+        expect(doc.querySelector('.x-risu-jmr-scene .x-risu-spark-edit-cue-label')).not.toBeNull()
+
+        // Quick speaker color assignment + reset
+        expect(extractSpeakerFromRawBlock('👦 アヤト: "逃げるなよ。" (도망치지 마.)')).toBe('アヤト')
+        expect(hasExplicitSpeakerColor('アヤト')).toBe(false)
+        setSpeakerCustomColor('アヤト', '#f4a6c1')
+        expect(hasExplicitSpeakerColor('アヤト')).toBe(true)
+        expect(resolveSpeakerColor('アヤト')).toBe('#F4A6C1')
+        clearSpeakerCustomColor('アヤト')
+        expect(hasExplicitSpeakerColor('アヤト')).toBe(false)
     })
 })

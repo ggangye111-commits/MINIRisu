@@ -963,6 +963,48 @@ export function resolveSpeakerColor(speakerName: string, roomKey?: string, curre
     return bestColor
 }
 
+export function hasExplicitSpeakerColor(speakerName: string): boolean {
+    const key = normalizeRuleName(speakerName)
+    if (!key) return false
+    return sparkStore.palette.entries.some((entry) => entry.names.some((n) => normalizeRuleName(n) === key))
+}
+
+export function setSpeakerCustomColor(speakerName: string, hexColor: string): void {
+    const trimmed = String(speakerName ?? '').trim()
+    const key = normalizeRuleName(trimmed)
+    const upper = String(hexColor ?? '').trim().toUpperCase()
+    if (!key || !isHexColor(upper)) return
+    const nextEntries = sparkStore.palette.entries.map((e) => ({ names: [...e.names], color: e.color }))
+    const existing = nextEntries.find((entry) => entry.names.some((n) => normalizeRuleName(n) === key))
+    if (existing) {
+        existing.color = upper
+    } else {
+        nextEntries.push({ names: [trimmed], color: upper })
+    }
+    sparkStore.palette = {
+        ...sparkStore.palette,
+        entries: nextEntries,
+    }
+    saveSparkPalette()
+}
+
+export function clearSpeakerCustomColor(speakerName: string): void {
+    const key = normalizeRuleName(speakerName)
+    if (!key) return
+    const nextEntries: SparkPaletteEntry[] = []
+    for (const entry of sparkStore.palette.entries) {
+        const remaining = entry.names.filter((n) => normalizeRuleName(n) !== key)
+        if (remaining.length > 0) {
+            nextEntries.push({ names: remaining, color: entry.color })
+        }
+    }
+    sparkStore.palette = {
+        ...sparkStore.palette,
+        entries: nextEntries,
+    }
+    saveSparkPalette()
+}
+
 // ------------------------------------------------------------------ Daily 1x Cut-in Tracker (Fixes S6!)
 
 export function getLocalDateKey(now = new Date()): string {
