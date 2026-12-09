@@ -43,6 +43,7 @@
     import AssetGodPanel from './lib/Others/AssetGodPanel.svelte';
     import OrganizeGodPanel from './lib/Others/OrganizeGodPanel.svelte';
     import SparkSettingsPanel from './lib/Others/SparkSettingsPanel.svelte';
+    import AlphaAssistantModal from './lib/Setting/AlphaAssistantModal.svelte';
     import SparkCutinOverlay from './lib/Others/SparkCutinOverlay.svelte';
     import SparkTouchEffects from './lib/Others/SparkTouchEffects.svelte';
     import { minirisuPanels } from './ts/gui/minirisuPanels.svelte';
@@ -371,6 +372,10 @@
     {#if minirisuPanels.sparkTheme}
         <SparkSettingsPanel />
         <BackLayer onback={() => { minirisuPanels.sparkTheme = false }} />
+    {/if}
+    {#if minirisuPanels.alphaChat}
+        <AlphaAssistantModal />
+        <BackLayer onback={() => { minirisuPanels.alphaChat = false }} />
     {/if}
     {#if activeSparkCutin}
         <SparkCutinOverlay

@@ -25,6 +25,7 @@ export type MinirisuDirectAction =
     | 'panel:storageViewer'
     | 'panel:executionOrder'
     | 'panel:devConsole'
+    | 'panel:alphaChat'
 
 export interface SettingSearchEntry {
     id: string
@@ -39,6 +40,7 @@ export interface SettingSearchEntry {
 
 const STATIC_ENTRIES: SettingSearchEntry[] = [
     // MINIRisu Studio & Tools (Direct jump into panels or MINIRisu tab 90)
+    { id: 'mr.alpha', title: 'A (미니리스 전담 개발자 챗봇)', subtitle: '오류 원인 · 설정 위치 · 정규식 · 봇 로어북/시트 질문 및 즉시 실행', categoryLabel: 'MINIRisu', categoryColor: '#9bb8ff', tabIndex: 90, directAction: 'panel:alphaChat', keywords: ['a', '알파', 'alpha', '질문', '도움말', '챗봇', '어디', '오류', '진단'] },
     { id: 'mr.spark', title: '스파크 테마 (내장)', subtitle: '38개 스킨 · 배경/나레이션/대사 색 · 사진 카드', categoryLabel: 'MINIRisu', categoryColor: '#f4a8b8', tabIndex: 90, directAction: 'panel:sparkTheme', keywords: ['스파크', '테마', '스킨', '대사창', '원문병기', '사진카드', 'spark', 'theme'] },
     { id: 'mr.assetgod', title: '에셋의 신 (에셋 관리)', subtitle: '봇·모듈 에셋 폴더 · 일괄 이름 · ZIP · 변환', categoryLabel: 'MINIRisu', categoryColor: '#a78bfa', tabIndex: 90, directAction: 'panel:assetGod', keywords: ['에셋', '에셋의신', '그림', '삽화', 'zip', '이름정리', '중복', 'assetgod'] },
     { id: 'mr.organizegod', title: '정리의 신 (로어 · 정규식)', subtitle: '봇·채팅·모듈 로어북 · 정규식 추적기 · 요약', categoryLabel: 'MINIRisu', categoryColor: '#6ee7b7', tabIndex: 90, directAction: 'panel:organizeGod', keywords: ['정리의신', '로어', '로어북', '정규식', '추적', '충돌', '요약', 'hypa', 'organize'] },

@@ -157,14 +157,16 @@
         ? `…오류 ${unseenAtOpen}개 봤어. 같이 볼래?`
         : pick(getPool()))
 
-    function tap() {
+    function openAlphaChat() {
         if (newErrors > 0) {
             localStorage.setItem(SEEN_KEY, String(errorCount()))
             newErrors = 0
-            minirisuPanels.devConsole = true
-            line = '…여기. 천천히 보자.'
-            return
         }
+        minirisuPanels.alphaChat = true
+    }
+
+    function pokeLine(e: MouseEvent) {
+        e.stopPropagation()
         const now = Date.now()
         if (now - lastTapAt < 2500) {
             tapStreak += 1
@@ -183,27 +185,40 @@
     }
 </script>
 
-<button class="alpha-greeting" onclick={tap} aria-label="A에게 말 걸기">
-    <img src={portrait} alt="A" draggable="false" />
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="alpha-greeting" role="button" tabindex="0" onclick={openAlphaChat} aria-label="A에게 질문하기">
+    <button type="button" class="alpha-portrait-tap" onclick={pokeLine} title="A 톡톡 건드리기">
+        <img src={portrait} alt="A" draggable="false" />
+    </button>
     <span class="bubble">
-        <b>A</b>
+        <span class="bubble-head">
+            <b>A</b>
+            <span class="ask-hint">{newErrors > 0 ? `새 오류 ${newErrors}개 · 물어보기 ›` : '물어보기 ›'}</span>
+        </span>
         <span>{line}</span>
     </span>
-</button>
+</div>
 
 <style>
     .alpha-greeting {
         display: flex; align-items: flex-end; gap: 10px; width: 100%; text-align: left;
-        margin-bottom: 6px; -webkit-tap-highlight-color: transparent;
+        margin-bottom: 6px; -webkit-tap-highlight-color: transparent; cursor: pointer;
+    }
+    .alpha-portrait-tap {
+        padding: 0; flex-shrink: 0; background: transparent; border: 0;
     }
     .alpha-greeting img {
         width: 52px; height: 52px; border-radius: 14px; object-fit: cover; flex-shrink: 0;
-        border: 1px solid var(--risu-theme-darkborderc);
+        border: 1px solid var(--risu-theme-darkborderc); display: block;
     }
     .bubble {
+        flex: 1; min-width: 0;
         display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 14px 14px 14px 4px;
         background: var(--risu-theme-darkbutton); border: 1px solid var(--risu-theme-darkborderc);
         font-size: 13px; line-height: 1.45; color: var(--risu-theme-textcolor);
     }
+    .bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .bubble b { font-size: 11px; letter-spacing: 0.08em; color: var(--risu-theme-textcolor2); }
+    .ask-hint { font-size: 10.5px; color: #9bb8ff; font-weight: 600; white-space: nowrap; }
 </style>
