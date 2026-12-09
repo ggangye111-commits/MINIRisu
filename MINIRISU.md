@@ -46,7 +46,9 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- **`A` 백그라운드 대화 유지 & 작업실 메신저 UI 리디자인**: `alphaChatStore.svelte.ts` 싱글톤 스토어로 분리하여 `A` 창을 닫거나 앱을 재시작해도 대화가 사라지지 않고 답변을 백그라운드에서 끝까지 받아 `localStorage`에 보관함. 마크다운·코드 렌더링, 복사, 답변 다시 받기, 질문 수정·재전송, 자동 높이 입력창 적용.
+- **메인 홈 화면 알파 카드 추가**: 홈 화면(`MainMenu.svelte`) 상단에 알파 얼굴이 크고 가림 없이 보이는 카드(`AlphaGreeting variant="home"`)와 한 줄 빠른 질문 바 추가.
+- **CSS 포함 대사·나레이션 정밀 문단 추출 및 원문 검색·점프 수리**: 마크다운·인라인 CSS 태그·에셋메이드 슬롯(`am-image`)을 투시하는 문자 인덱스 매핑으로 전체 원문 대신 탭한 문단만 정확히 추출하고, 전체 원문 보기에서도 에셋 HTML 코드 자동 접기·검색어 되살아남 버그 수정·미러 측정 기반 실제 픽셀 화살표 점프 적용.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.

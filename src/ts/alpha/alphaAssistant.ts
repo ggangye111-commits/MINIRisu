@@ -1365,6 +1365,11 @@ export async function askAlphaAssistant(
         )
 
         let rawText = ''
+        if (abortSignal?.aborted) {
+            const abortErr = new Error('ALPHA_ABORTED')
+            abortErr.name = 'AbortError'
+            throw abortErr
+        }
         if (res.type === 'success') {
             rawText = res.result
         } else if (res.type === 'streaming') {
@@ -1372,6 +1377,11 @@ export async function askAlphaAssistant(
         } else if (res.type === 'multiline') {
             rawText = res.result.map(([, c]) => c).join('\n')
         } else {
+            if (abortSignal?.aborted || /^cancelled$/i.test(String(res.result ?? '').trim())) {
+                const abortErr = new Error('ALPHA_ABORTED')
+                abortErr.name = 'AbortError'
+                throw abortErr
+            }
             const fb = buildLocalFallbackReply(userQuery, res.result)
             return {
                 id: `alpha-msg-${Date.now()}`,
@@ -1411,16 +1421,8 @@ export async function askAlphaAssistant(
             timestamp: Date.now(),
         }
     } catch (err: any) {
-        if (abortSignal?.aborted) {
-            return {
-                id: `alpha-msg-${Date.now()}`,
-                role: 'assistant',
-                text: '…응, 멈췄어. 다른 거 물어볼래?',
-                jumps: [],
-                actions: [],
-                modelLabel: resolvedModel.label,
-                timestamp: Date.now(),
-            }
+        if (abortSignal?.aborted || err?.name === 'AbortError' || err?.message === 'ALPHA_ABORTED') {
+            throw err
         }
         const fb = buildLocalFallbackReply(userQuery, err?.message || String(err))
         return {

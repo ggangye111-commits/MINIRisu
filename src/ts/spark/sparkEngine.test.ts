@@ -25,6 +25,7 @@ import {
     AVATAR_TOKEN_OPEN,
     buildAvatarTokenForRoom,
     decorateSparkDisplay,
+    findAssetImageSlotSpans,
     renderBilingualDialogueBody,
     resolveRawTapEditBlock,
     SKIN_TOKEN_CLOSE,
@@ -233,6 +234,33 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
         expect(patched).toBe('{{user}}가 {{getvar::place}}에 도착했다.\n카즈키: "드디어 왔네."')
 
         expect(applyVerifiedRawPatch(raw + '!', { ...block!, rawText: 'wrong' }, 'x')).toBeNull()
+
+        // Huge 26k-char outer HTML wrapper + inline AssetMaid `<span class="am-image"...>` slot + Markdown `*emphasis*` + CSS spans:
+        // tapping a paragraph or dialogue inside MUST extract only that clean paragraph (never the 26k raw blob or AssetMaid tag!)
+        const giantAmSlot =
+            `<span class="am-image" data-am-slot-id="illustration:75f712c0:slot:37" style="${'display:flex;width:100%;'.repeat(120)}">` +
+            `<img class="am-image__media" src="data:image/webp;base64,${'A'.repeat(4000)}" /></span>`
+        const filler = `<p>${'긴 배경 서술 문장이 이어진다. '.repeat(350)}</p>`
+        const targetNarration = `정자 지붕 위 *단풍나무*가 붉은 <span class="hl">가면</span> 위로 조용히 흔들렸다.`
+        const targetDialogue = `👦 아사기리: "그 가면… 벗지 마라." (그 가면은 아직 벗지 마.)`
+        const hugeRaw = `<div class="story-shell">\n${giantAmSlot}${targetNarration}\n${filler}\n${targetDialogue}\n${filler}\n</div>`
+
+        expect(hugeRaw.length).toBeGreaterThan(15000)
+        const slots = findAssetImageSlotSpans(hugeRaw)
+        expect(slots.length).toBe(1)
+        expect(slots[0].slotLabel).toBe('#37')
+
+        // 1) Tapping narration that sits on the EXACT SAME LINE right after `<span class="am-image">...</span>`
+        //    and contains `*단풍나무*` + `<span class="hl">가면</span>` (which disappear in DOM textContent!)
+        const narBlock = resolveRawTapEditBlock(hugeRaw, '정자 지붕 위 단풍나무가 붉은 가면 위로 조용히 흔들렸다.')
+        expect(narBlock).not.toBeNull()
+        expect(narBlock!.rawText).toBe(targetNarration)
+        expect(narBlock!.rawText).not.toContain('am-image')
+
+        // 2) Tapping only the Korean translation half or quote inside a bilingual speaker line inside a 26k wrapper
+        const dlgBlock = resolveRawTapEditBlock(hugeRaw, '그 가면은 아직 벗지 마.')
+        expect(dlgBlock).not.toBeNull()
+        expect(dlgBlock!.rawText).toBe(targetDialogue)
     })
 
     it('detects and disables legacy Spark modules both globally and per-bot while protecting 스파크 사진 카드', () => {

@@ -1084,12 +1084,249 @@ const HTML_BLOCK_TAG_SET = new Set([
 const HTML_VOID_TAG_SET = new Set([
     'br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'wbr', 'area', 'base', 'col', 'embed', 'param', 'track',
 ])
+const TAP_IGNORED_CHAR_RE = /[\s*_~`“”"'「」『』《》〈〉‘’()（）]/u
 
 function normalizeForTapMatch(text: string): string {
     return String(text ?? '')
         .replace(TAP_MATCH_STRIP_RE, '')
         .replace(/\s+/g, '')
         .trim()
+}
+
+/**
+ * Finds all balanced AssetMaid inline illustration slots (`<span class="am-image"...>...</span>` or `<div class="am-image"...>...</div>`)
+ * inside `rawMsgData` so tap-to-edit never swallows multi-kilobyte image slot HTML into a prose edit box,
+ * and full-message edit mode can fold them cleanly into one-line tokens.
+ */
+export interface AssetSlotSpan {
+    start: number
+    end: number
+    slotLabel: string
+    rawHtml: string
+}
+
+export function findAssetImageSlotSpans(rawMsgData: string): AssetSlotSpan[] {
+    const out: AssetSlotSpan[] = []
+    const openRe = /<(span|div)\b[^<>]*\bclass\s*=\s*["'][^"']*\bam-image\b[^"']*["'][^<>]*>/gi
+    const anyTagRe = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^<>]*?)?\/?>/g
+
+    let m: RegExpExecArray | null
+    while ((m = openRe.exec(rawMsgData)) !== null) {
+        const rootTag = m[1].toLowerCase()
+        const start = m.index
+        const openHtml = m[0]
+        const slotMatch = openHtml.match(/data-am-slot-id\s*=\s*["']([^"']+)["']/i)
+        const rawSlotId = slotMatch?.[1] ?? ''
+        const shortNum = rawSlotId.match(/slot:(\d+)/i)?.[1]
+        const slotLabel = shortNum ? `#${shortNum}` : rawSlotId ? rawSlotId.slice(-10) : `#${out.length + 1}`
+
+        anyTagRe.lastIndex = start
+        let depth = 0
+        let end = -1
+        let tm: RegExpExecArray | null
+        while ((tm = anyTagRe.exec(rawMsgData)) !== null) {
+            const full = tm[0]
+            const t = tm[1].toLowerCase()
+            if (t !== rootTag) continue
+            if (HTML_VOID_TAG_SET.has(t) || full.endsWith('/>')) continue
+            if (full.startsWith('</')) {
+                depth--
+                if (depth <= 0) {
+                    end = tm.index + full.length
+                    break
+                }
+            } else {
+                depth++
+            }
+        }
+        if (end > start) {
+            out.push({ start, end, slotLabel, rawHtml: rawMsgData.slice(start, end) })
+            openRe.lastIndex = end
+        }
+    }
+    return out
+}
+
+interface NormalizedStreamMap {
+    chars: string
+    starts: number[]
+    ends: number[]
+}
+
+/**
+ * Builds a character-by-character normalized visible-text stream of `rawMsgData` while recording exact
+ * `[start, end]` byte/UTF-16 indices back into `rawMsgData`. Skips HTML comments, `<style>`/`<script>` blocks,
+ * AssetMaid image slots, HTML tags, Markdown emphasis markers, quotes, and whitespace.
+ */
+function buildNormalizedStreamMap(rawMsgData: string, assetSpans: readonly AssetSlotSpan[]): NormalizedStreamMap {
+    const chars: string[] = []
+    const starts: number[] = []
+    const ends: number[] = []
+    const len = rawMsgData.length
+    let assetIdx = 0
+    let i = 0
+
+    while (i < len) {
+        while (assetIdx < assetSpans.length && assetSpans[assetIdx].end <= i) {
+            assetIdx++
+        }
+        if (assetIdx < assetSpans.length && i >= assetSpans[assetIdx].start && i < assetSpans[assetIdx].end) {
+            i = assetSpans[assetIdx].end
+            continue
+        }
+        if (rawMsgData.startsWith('<!--', i)) {
+            const close = rawMsgData.indexOf('-->', i + 4)
+            i = close >= 0 ? close + 3 : len
+            continue
+        }
+        if (rawMsgData[i] === '<') {
+            const styleOrScript = rawMsgData.slice(i, i + 12).match(/^<(style|script)\b/i)
+            if (styleOrScript) {
+                const closeTag = `</${styleOrScript[1].toLowerCase()}>`
+                const closeIdx = rawMsgData.toLowerCase().indexOf(closeTag, i + styleOrScript[0].length)
+                if (closeIdx >= 0) {
+                    i = closeIdx + closeTag.length
+                    continue
+                }
+            }
+            const tagClose = rawMsgData.indexOf('>', i + 1)
+            if (tagClose >= 0 && tagClose - i <= 6000) {
+                i = tagClose + 1
+                continue
+            }
+        }
+        const ch = rawMsgData[i]
+        if (TAP_IGNORED_CHAR_RE.test(ch)) {
+            i++
+            continue
+        }
+        chars.push(ch)
+        starts.push(i)
+        ends.push(i + 1)
+        i++
+    }
+
+    return { chars: chars.join(''), starts, ends }
+}
+
+/**
+ * Locates `clickedVisibleText` inside `rawMsgData` even when Markdown `*emphasis*`, quotes, `<br>`,
+ * inline CSS `<span>` tags, or adjacent AssetMaid `<span class="am-image">` blocks differ between raw & DOM!
+ */
+function findNormalizedRangeInRaw(
+    rawMsgData: string,
+    clickedVisibleText: string,
+    contextVisibleText?: string,
+    existingAssetSpans?: readonly AssetSlotSpan[],
+): { start: number; end: number } | null {
+    const normTarget = normalizeForTapMatch(clickedVisibleText)
+    if (normTarget.length < 3) return null
+
+    const assetSpans = existingAssetSpans ?? findAssetImageSlotSpans(rawMsgData)
+    const map = buildNormalizedStreamMap(rawMsgData, assetSpans)
+    if (!map.chars) return null
+
+    // Collect all occurrences of normTarget (or a robust head+tail probe if regex inserted decoration inside)
+    const hits: Array<{ normIdx: number; normEnd: number }> = []
+    let pos = 0
+    while (pos < map.chars.length) {
+        const idx = map.chars.indexOf(normTarget, pos)
+        if (idx < 0) break
+        hits.push({ normIdx: idx, normEnd: idx + normTarget.length - 1 })
+        pos = idx + Math.max(1, normTarget.length)
+    }
+
+    // If full normalized text didn't match (e.g., an editdisplay regex injected a label/prefix like `✦ 카즈키`
+    // or duplicated ruby text inside the tapped DOM box), try matching meaningful sub-lines or head/tail anchors!
+    if (hits.length === 0) {
+        const subCandidates = clickedVisibleText
+            .split('\n')
+            .map((s) => normalizeForTapMatch(s))
+            .filter((s) => s.length >= 6)
+            .sort((a, b) => b.length - a.length)
+
+        if (normTarget.length >= 16) {
+            subCandidates.push(normTarget.slice(0, 22), normTarget.slice(-22))
+        }
+
+        for (const sub of subCandidates) {
+            const first = map.chars.indexOf(sub)
+            if (first >= 0 && map.chars.indexOf(sub, first + 1) < 0) {
+                return { start: map.starts[first], end: map.ends[first + sub.length - 1] }
+            }
+        }
+        return null
+    }
+
+    if (hits.length === 1) {
+        return { start: map.starts[hits[0].normIdx], end: map.ends[hits[0].normEnd] }
+    }
+
+    // Disambiguate multiple identical short lines using enclosing DOM context if available
+    if (contextVisibleText) {
+        const normCtx = normalizeForTapMatch(contextVisibleText)
+        if (normCtx.length > normTarget.length) {
+            const ctxPos = map.chars.indexOf(normCtx)
+            if (ctxPos >= 0) {
+                const ctxEnd = ctxPos + normCtx.length
+                const inside = hits.filter((h) => h.normIdx >= ctxPos && h.normEnd <= ctxEnd)
+                if (inside.length === 1) {
+                    return { start: map.starts[inside[0].normIdx], end: map.ends[inside[0].normEnd] }
+                }
+            }
+        }
+    }
+
+    return null
+}
+
+function isHtmlTagBalanced(segment: string): boolean {
+    if (!segment.includes('<')) return true
+    const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^<>]*?)?\/?>/g
+    const stack: string[] = []
+    let m: RegExpExecArray | null
+    while ((m = tagRe.exec(segment)) !== null) {
+        const full = m[0]
+        const tag = m[1].toLowerCase()
+        if (HTML_VOID_TAG_SET.has(tag) || full.endsWith('/>')) continue
+        if (full.startsWith('</')) {
+            if (stack.length === 0 || stack[stack.length - 1] !== tag) return false
+            stack.pop()
+        } else {
+            stack.push(tag)
+        }
+    }
+    return stack.length === 0
+}
+
+/**
+ * Trims any leading/trailing AssetMaid `<span class="am-image">...</span>` slots off a candidate
+ * line/paragraph range `[start, end]` so the user only sees and edits clean prose/dialogue!
+ */
+function trimAdjacentAssetSlots(
+    rawMsgData: string,
+    start: number,
+    end: number,
+    assetSpans: readonly AssetSlotSpan[],
+): { start: number; end: number } {
+    let s = start
+    let e = end
+    let changed = true
+    while (changed) {
+        changed = false
+        while (s < e && (rawMsgData[s] === ' ' || rawMsgData[s] === '\t')) s++
+        while (e > s && (rawMsgData[e - 1] === ' ' || rawMsgData[e - 1] === '\t')) e--
+        for (const slot of assetSpans) {
+            if (slot.start === s && slot.end < e) {
+                s = slot.end
+                changed = true
+            } else if (slot.end === e && slot.start > s) {
+                e = slot.start
+                changed = true
+            }
+        }
+    }
+    return { start: s, end: e }
 }
 
 function findUniqueAnchorRange(rawMsgData: string, clickedVisibleText: string): { start: number; end: number } | null {
@@ -1180,9 +1417,15 @@ export function expandToSafeHtmlBlock(
     }
 }
 
-export function findTapFocusRange(rawMsgData: string, clickedVisibleText: string): { start: number; end: number } | null {
+export function findTapFocusRange(
+    rawMsgData: string,
+    clickedVisibleText: string,
+    contextVisibleText?: string,
+): { start: number; end: number } | null {
     const unique = findUniqueAnchorRange(rawMsgData, clickedVisibleText)
     if (unique) return unique
+    const normRange = findNormalizedRangeInRaw(rawMsgData, clickedVisibleText, contextVisibleText)
+    if (normRange) return normRange
     const trimmed = clickedVisibleText.trim()
     if (!trimmed) return null
     const snippet = trimmed.slice(0, 24).trim()
@@ -1193,19 +1436,31 @@ export function findTapFocusRange(rawMsgData: string, clickedVisibleText: string
     return null
 }
 
-export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: string): RawTapEditBlock | null {
+export function resolveRawTapEditBlock(
+    rawMsgData: string,
+    clickedVisibleText: string,
+    contextVisibleText?: string,
+): RawTapEditBlock | null {
     const cleanTarget = clickedVisibleText.replace(/\s+/g, ' ').trim()
     if (!cleanTarget || cleanTarget.length < 2) return null
     const normTarget = normalizeForTapMatch(cleanTarget)
+    const assetSpans = findAssetImageSlotSpans(rawMsgData)
 
     const lines = rawMsgData.split('\n')
     const lineOffsets: Array<{ start: number; end: number; text: string }> = []
     let pos = 0
     for (const line of lines) {
-        const start = pos
-        const end = pos + line.length
-        lineOffsets.push({ start, end, text: line })
-        pos = end + 1
+        const rawStart = pos
+        const rawEnd = pos + line.length
+        const trimmedBounds = assetSpans.length > 0
+            ? trimAdjacentAssetSlots(rawMsgData, rawStart, rawEnd, assetSpans)
+            : { start: rawStart, end: rawEnd }
+        lineOffsets.push({
+            start: trimmedBounds.start,
+            end: trimmedBounds.end,
+            text: rawMsgData.slice(trimmedBounds.start, trimmedBounds.end),
+        })
+        pos = rawEnd + 1
     }
 
     const exactMatches: RawTapEditBlock[] = []
@@ -1279,34 +1534,73 @@ export function resolveRawTapEditBlock(rawMsgData: string, clickedVisibleText: s
     if (normMatches.length === 1) {
         const m = normMatches[0]
         if (rawMsgData.slice(m.start, m.end) === m.rawText) {
-            // If this matched line contains unbalanced HTML tags, expand to its enclosing balanced HTML block!
             if (m.rawText.includes('<') && m.rawText.includes('>')) {
-                const htmlBlock = expandToSafeHtmlBlock(rawMsgData, m.start, m.end)
-                if (htmlBlock) return htmlBlock
+                const htmlBlock = expandToSafeHtmlBlock(rawMsgData, m.start, m.end, 2600)
+                if (htmlBlock && !assetSpans.some((a) => a.start < htmlBlock.end && a.end > htmlBlock.start)) {
+                    return htmlBlock
+                }
+                if (!isHtmlTagBalanced(m.rawText)) return null
             }
             return m
         }
     }
 
-    // 2. Anchor search inside HTML/CSS or long multi-line blocks
-    const anchor = findUniqueAnchorRange(rawMsgData, clickedVisibleText)
-    if (anchor) {
-        const htmlBlock = expandToSafeHtmlBlock(rawMsgData, anchor.start, anchor.end)
-        if (htmlBlock) return htmlBlock
+    // 2. Tag- & Markdown-transparent anchor search (handles CSS-wrapped dialogue/narration, *emphasis*,
+    //    bilingual sub-spans, and paragraphs sitting right next to giant AssetMaid `<span class="am-image">` blocks!)
+    const anchor =
+        findUniqueAnchorRange(rawMsgData, clickedVisibleText) ??
+        findNormalizedRangeInRaw(rawMsgData, clickedVisibleText, contextVisibleText, assetSpans)
 
-        // Expand anchor to full line if it's plain text without unbalanced HTML tags
-        const lineStart = rawMsgData.lastIndexOf('\n', anchor.start - 1) + 1
-        const nextNl = rawMsgData.indexOf('\n', anchor.end)
-        const lineEnd = nextNl < 0 ? rawMsgData.length : nextNl
-        const lineText = rawMsgData.slice(lineStart, lineEnd)
-        if (lineText.length <= 4000 && !lineText.includes('<')) {
-            return { start: lineStart, end: lineEnd, rawText: lineText, kind: 'line' }
+    if (anchor) {
+        // 2a. Compact balanced HTML card (e.g. `<div class="status-card">...</div>`) that does NOT swallow AssetMaid slots
+        const htmlBlock = expandToSafeHtmlBlock(rawMsgData, anchor.start, anchor.end, 2600)
+        if (htmlBlock && !assetSpans.some((a) => a.start < htmlBlock.end && a.end > htmlBlock.start)) {
+            return htmlBlock
         }
-        return {
-            start: anchor.start,
-            end: anchor.end,
-            rawText: rawMsgData.slice(anchor.start, anchor.end),
-            kind: 'substring',
+
+        // 2b. Expand to the containing line (stripping any adjacent AssetMaid slot on the same line)
+        const rawLineStart = rawMsgData.lastIndexOf('\n', anchor.start - 1) + 1
+        const nextNl = rawMsgData.indexOf('\n', anchor.end)
+        const rawLineEnd = nextNl < 0 ? rawMsgData.length : nextNl
+        const cleanLine = trimAdjacentAssetSlots(rawMsgData, rawLineStart, rawLineEnd, assetSpans)
+        const lineText = rawMsgData.slice(cleanLine.start, cleanLine.end)
+
+        if (
+            cleanLine.start <= anchor.start &&
+            cleanLine.end >= anchor.end &&
+            lineText.length > 0 &&
+            lineText.length <= 3200 &&
+            !assetSpans.some((a) => a.start < cleanLine.end && a.end > cleanLine.start) &&
+            isHtmlTagBalanced(lineText)
+        ) {
+            // Also include an immediate next-line standalone `(한국어 번역)` if this line is a speaker cue!
+            if (nextNl >= 0) {
+                const afterNlEnd = rawMsgData.indexOf('\n', rawLineEnd + 1)
+                const nextLineEnd = afterNlEnd < 0 ? rawMsgData.length : afterNlEnd
+                const nextLineClean = trimAdjacentAssetSlots(rawMsgData, rawLineEnd + 1, nextLineEnd, assetSpans)
+                const nextLineStr = rawMsgData.slice(nextLineClean.start, nextLineClean.end)
+                if (CUE_LINE_RE.test(lineText) && isStandaloneParentheticalLine(nextLineStr) && isHtmlTagBalanced(nextLineStr)) {
+                    const combined = rawMsgData.slice(cleanLine.start, nextLineClean.end)
+                    return { start: cleanLine.start, end: nextLineClean.end, rawText: combined, kind: 'line' }
+                }
+            }
+            return { start: cleanLine.start, end: cleanLine.end, rawText: lineText, kind: 'line' }
+        }
+
+        // 2c. Exact matched span itself if tag-balanced (e.g. a prose paragraph inside a 26k-char outer `<div>` wrapper)
+        const spanText = rawMsgData.slice(anchor.start, anchor.end)
+        if (
+            spanText.length >= 2 &&
+            spanText.length <= 3200 &&
+            !assetSpans.some((a) => a.start < anchor.end && a.end > anchor.start) &&
+            isHtmlTagBalanced(spanText)
+        ) {
+            return {
+                start: anchor.start,
+                end: anchor.end,
+                rawText: spanText,
+                kind: 'substring',
+            }
         }
     }
 

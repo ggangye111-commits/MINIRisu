@@ -82,6 +82,13 @@ vi.mock('../process/coldstorage.svelte', () => ({
 
 import { clearDevLog, devLog } from '../devlog.svelte'
 import { reloadSparkFromPluginStorage, resolveSparkConfigForBot } from '../spark/sparkSettings.svelte'
+import { minirisuPanels } from '../gui/minirisuPanels.svelte'
+import { requestChatDataMain } from '../process/request/request'
+import {
+    alphaChatState,
+    resetAlphaConversation,
+    sendAlphaMessage,
+} from './alphaChatStore.svelte'
 import {
     ALPHA_MAIN_MODEL_SENTINEL,
     askAlphaAssistant,
@@ -350,5 +357,44 @@ describe('alphaAssistant (Developer Persona A)', () => {
         expect(reply.text).toContain('401 Unauthorized API key')
         expect(reply.text).toContain('정리의 신')
         expect(reply.jumps?.some((j) => j.id === 'panel:organizeGod')).toBe(true)
+    })
+
+    it('keeps conversation alive in background and persists to localStorage when the modal closes mid-request', async () => {
+        resetAlphaConversation()
+        minirisuPanels.alphaChat = true
+
+        let finishReply!: (val: any) => void
+        vi.mocked(requestChatDataMain).mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    finishReply = resolve
+                }),
+        )
+
+        const pending = sendAlphaMessage('기억 노트에 복통 내용 있어?')
+        // Wait a microtask so ensureActiveChatHydrated() advances into requestChatDataMain
+        await new Promise((r) => setTimeout(r, 10))
+        expect(alphaChatState.sending).toBe(true)
+        expect(alphaChatState.messages.some((m) => m.role === 'user' && m.text.includes('복통'))).toBe(true)
+
+        // User closes the modal BEFORE the model finishes responding
+        minirisuPanels.alphaChat = false
+        expect(alphaChatState.sending).toBe(true) // NOT aborted!
+
+        finishReply({
+            type: 'success',
+            result: '채팅 로어를 확인했는데 위장약과 속쓰림 기록이 있어. [[JUMP:panel:organizeGod]]',
+        })
+        await pending
+
+        expect(alphaChatState.sending).toBe(false)
+        expect(alphaChatState.unreadReply).toBe(true)
+        expect(alphaChatState.messages[alphaChatState.messages.length - 1].text).toContain('위장약과 속쓰림 기록이 있어')
+
+        // Persisted in localStorage across full reloads
+        const savedJson = localStorage.getItem('minirisu_alpha_chat_history_v2')
+        expect(savedJson).toBeTruthy()
+        expect(savedJson).toContain('복통')
+        expect(savedJson).toContain('위장약과 속쓰림')
     })
 })

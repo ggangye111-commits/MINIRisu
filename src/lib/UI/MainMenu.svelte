@@ -13,6 +13,7 @@
     import RisuHubIconSkeleton from "./Realm/RealmHubIconSkeleton.svelte";
     import RealmBannerSkeleton from "./Realm/RealmBannerSkeleton.svelte";
     import Title from "./Title.svelte";
+    import AlphaGreeting from "../Setting/AlphaGreeting.svelte";
 
     const recentCharacters = $derived.by(() => {
         const chars = DBState.db?.characters ?? [];
@@ -111,6 +112,7 @@
       {#if !$OpenRealmStore}
       {#if isTauriMobile}
         <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
+        <AlphaGreeting variant="home" />
         <div class="flex flex-wrap gap-2 mb-5">
           <button
             type="button"
@@ -181,6 +183,7 @@
         {/if}
       {:else}
       <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
+      <AlphaGreeting variant="home" />
       <h1 class="text-2xl font-bold risu-home-section"><span class="risu-home-heading">Recently Uploaded</span><button class="text-base font-medium float-right hover:ring-3 p-1 bg-darkbg rounded-md risu-home-chip" onclick={() => {
         $OpenRealmStore = true
       }}>Get More</button></h1>

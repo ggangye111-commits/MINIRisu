@@ -1,66 +1,78 @@
 <script lang="ts">
-    import { tick } from "svelte";
+    import { onMount, tick } from "svelte";
     import {
         ArrowUpRightIcon,
         CheckCircle2Icon,
+        CheckIcon,
         ChevronDownIcon,
+        CopyIcon,
         CpuIcon,
+        PencilIcon,
         PlayIcon,
+        RefreshCwIcon,
         RotateCcwIcon,
         SendHorizontalIcon,
+        SparklesIcon,
         SquareIcon,
         Trash2Icon,
         XIcon,
     } from "@lucide/svelte";
-    import alpha1 from "src/etc/alpha_1.webp";
-    import alpha2 from "src/etc/alpha_2.webp";
-    import alpha3 from "src/etc/alpha_3.webp";
     import ModelList from "src/lib/UI/ModelList.svelte";
     import { devLogState } from "src/ts/devlog.svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { DBState, selectedCharID } from "src/ts/stores.svelte";
     import {
         ALPHA_MAIN_MODEL_SENTINEL,
-        askAlphaAssistant,
-        executeAlphaAction,
         getAlphaModelOverride,
         resolveEffectiveAlphaModel,
         setAlphaModelOverride,
         triggerAlphaJump,
-        undoAlphaAction,
-        type AlphaChatMessage,
-        type AlphaProposedAction,
     } from "src/ts/alpha/alphaAssistant";
+    import {
+        alphaChatState,
+        deleteAlphaTurn,
+        onAlphaModalOpened,
+        resetAlphaConversation,
+        retryLastAlphaTurn,
+        runAlphaMessageAction,
+        sendAlphaMessage,
+        setAlphaDraft,
+        stopAlphaMessage,
+        undoAlphaMessageAction,
+    } from "src/ts/alpha/alphaChatStore.svelte";
+    import alpha1 from "src/etc/alpha_1.webp";
+    import alpha2 from "src/etc/alpha_2.webp";
+    import alpha3 from "src/etc/alpha_3.webp";
 
     const PORTRAITS = [alpha1, alpha2, alpha3]
-    const SESSION_HISTORY_KEY = 'minirisu_alpha_chat_session_v1'
-    const SEEN_ERRORS_KEY = 'minirisu_alpha_seen_errors'
 
     const QUICK_PROMPTS = [
-        '방금 난 오류나 멈춤 기록 있어?',
-        '지금 켜진 플러그인이랑 모듈·정규식 상태 요약해 줘',
-        '이 봇 디스크립션이랑 로어북 핵심 설정 알려 줘',
-        '스파크 테마랑 에셋 정리는 어디서 해?',
+        { short: '최근 오류 진단', full: '방금 난 오류나 멈춤 기록 있어? 원인 알려 줘' },
+        { short: '플러그인·정규식 점검', full: '지금 켜진 플러그인이랑 모듈·정규식 상태 요약해 줘' },
+        { short: '이 봇 시트·로어 요약', full: '이 봇 디스크립션이랑 로어북 핵심 설정 알려 줘' },
+        { short: '스파크·에셋 위치', full: '스파크 테마랑 에셋 정리는 어디서 해?' },
     ]
 
-    let portraitIdx = $state(0)
     let showModelDrawer = $state(false)
+    let showQuickPrompts = $state(false)
     const initialOverride = getAlphaModelOverride()
     let modelOverride = $state(initialOverride)
     let customModelDraft = $state(
-        initialOverride && initialOverride !== ALPHA_MAIN_MODEL_SENTINEL ? initialOverride : (DBState.db?.subModel || '')
+        initialOverride && initialOverride !== ALPHA_MAIN_MODEL_SENTINEL
+            ? initialOverride
+            : (DBState.db?.subModel || '')
     )
-    let inputDraft = $state('')
-    let sending = $state(false)
-    let busyActionId = $state<string | null>(null)
-    let abortCtrl: AbortController | null = null
+    let copiedMsgId = $state<string | null>(null)
     let scrollEl = $state<HTMLDivElement | null>(null)
+    let inputEl = $state<HTMLTextAreaElement | null>(null)
 
     let activeCharName = $derived.by(() => {
         const idx = $selectedCharID
         const ch = idx >= 0 ? DBState.db?.characters?.[idx] : null
         return ch?.name || null
     })
+
+    let errorCount = $derived((devLogState.entries ?? []).filter((e) => e.level === 'error').length)
 
     let effectiveModel = $derived.by(() => {
         modelOverride
@@ -69,69 +81,93 @@
         return resolveEffectiveAlphaModel()
     })
 
-    function makeIntroMessage(): AlphaChatMessage {
-        const who = (DBState.db?.username && DBState.db.username !== 'User') ? DBState.db.username : '정민'
-        const errCount = (devLogState.entries ?? []).filter((e) => e.level === 'error').length
-        const seen = Number(localStorage.getItem(SEEN_ERRORS_KEY) ?? 0)
-        const unseen = Math.max(0, errCount - Math.min(seen, errCount))
-        localStorage.setItem(SEEN_ERRORS_KEY, String(errCount))
-
-        const botNote = activeCharName ? `지금 열려 있는 방은 '${activeCharName}'이고, ` : ''
-        const errNote = unseen > 0
-            ? `새로 찍힌 오류 로그가 ${unseen}개 보여. 바로 원인 봐 줄까?`
-            : '오류 로그, 설정 위치, 플러그인·정규식, 이 봇 로어북이나 디스크립션 내용까지 다 보고 있으니까 편하게 물어봐.'
-
-        return {
-            id: 'alpha-intro',
-            role: 'assistant',
-            text: `…불렀어, ${who}? ${botNote}${errNote}`,
-            timestamp: Date.now(),
-        }
+    function escapeHtml(raw: string): string {
+        return raw
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
     }
 
-    function loadInitialMessages(): AlphaChatMessage[] {
-        try {
-            const raw = sessionStorage.getItem(SESSION_HISTORY_KEY)
-            if (raw) {
-                const parsed = JSON.parse(raw)
-                // Only restore real conversations. An intro-only session is regenerated so the greeting
-                // reflects the room that is open now (e.g. after switching characters).
-                if (Array.isArray(parsed) && parsed.some((m: AlphaChatMessage) => m?.role === 'user')) {
-                    return parsed.map((m: AlphaChatMessage) => ({
-                        ...m,
-                        // Undo closures cannot survive JSON serialization across full reloads; mark un-applied safely
-                        actions: (m.actions ?? []).map((a) => ({
-                            ...a,
-                            status: a.status === 'applied' ? 'idle' : a.status,
-                            undo: undefined,
-                        })),
-                    }))
-                }
+    function formatInlineMd(escapedLine: string): string {
+        return escapedLine
+            .replace(/`([^`\n]+)`/g, '<code class="am-inline-code">$1</code>')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    }
+
+    /** Safe, zero-XSS lightweight Markdown renderer for A's technical answers. */
+    function renderAlphaMarkdown(raw: string): string {
+        const text = String(raw ?? '').replace(/\r\n?/g, '\n').trim()
+        if (!text) return ''
+
+        const codeBlocks: string[] = []
+        const tokenized = text.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_m, lang, code) => {
+            const idx = codeBlocks.length
+            const langBadge = lang ? `<span class="am-code-lang">${escapeHtml(lang)}</span>` : ''
+            codeBlocks.push(
+                `<pre class="am-code-block">${langBadge}<code>${escapeHtml(String(code).replace(/\n$/, ''))}</code></pre>`
+            )
+            return `\u0000CODEBLOCK_${idx}\u0000`
+        })
+
+        const lines = tokenized.split('\n')
+        const htmlOut: string[] = []
+        let inList = false
+
+        const closeList = () => {
+            if (inList) {
+                htmlOut.push('</ul>')
+                inList = false
             }
-        } catch {
-            // Ignore corrupt session cache
         }
-        return [makeIntroMessage()]
+
+        for (const rawLine of lines) {
+            const trimmed = rawLine.trim()
+            const codeMatch = trimmed.match(/^\u0000CODEBLOCK_(\d+)\u0000$/)
+            if (codeMatch) {
+                closeList()
+                htmlOut.push(codeBlocks[Number(codeMatch[1])] ?? '')
+                continue
+            }
+            if (!trimmed) {
+                closeList()
+                continue
+            }
+            const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/)
+            if (headingMatch) {
+                closeList()
+                htmlOut.push(`<div class="am-md-h">${formatInlineMd(escapeHtml(headingMatch[1]))}</div>`)
+                continue
+            }
+            const bulletMatch = trimmed.match(/^(?:[-•·*]|\d+[.)])\s+(.+)$/)
+            if (bulletMatch) {
+                if (!inList) {
+                    htmlOut.push('<ul class="am-md-list">')
+                    inList = true
+                }
+                htmlOut.push(`<li>${formatInlineMd(escapeHtml(bulletMatch[1]))}</li>`)
+                continue
+            }
+            const quoteMatch = trimmed.match(/^>\s*(.+)$/)
+            if (quoteMatch) {
+                closeList()
+                htmlOut.push(`<blockquote class="am-md-quote">${formatInlineMd(escapeHtml(quoteMatch[1]))}</blockquote>`)
+                continue
+            }
+            closeList()
+            htmlOut.push(`<p class="am-md-p">${formatInlineMd(escapeHtml(rawLine))}</p>`)
+        }
+        closeList()
+
+        return htmlOut.join('').replace(/\u0000CODEBLOCK_(\d+)\u0000/g, (_m, i) => codeBlocks[Number(i)] ?? '')
     }
 
-    let messages = $state<AlphaChatMessage[]>(loadInitialMessages())
-
-    function persistSession() {
-        try {
-            const serializable = messages.slice(-24).map((m) => ({
-                id: m.id,
-                role: m.role,
-                text: m.text,
-                jumps: m.jumps,
-                actions: (m.actions ?? []).map(({ undo: _u, ...rest }) => rest),
-                usedFallback: m.usedFallback,
-                modelLabel: m.modelLabel,
-                timestamp: m.timestamp,
-            }))
-            sessionStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(serializable))
-        } catch {
-            // Ignore quota errors
-        }
+    function formatTime(ts: number): string {
+        if (!ts) return ''
+        const d = new Date(ts)
+        const hh = String(d.getHours()).padStart(2, '0')
+        const mm = String(d.getMinutes()).padStart(2, '0')
+        return `${hh}:${mm}`
     }
 
     async function scrollToBottom() {
@@ -139,6 +175,13 @@
         if (scrollEl) {
             scrollEl.scrollTop = scrollEl.scrollHeight
         }
+    }
+
+    function syncTextareaHeight() {
+        const el = inputEl
+        if (!el) return
+        el.style.height = 'auto'
+        el.style.height = `${Math.min(116, Math.max(38, el.scrollHeight))}px`
     }
 
     function applyModelOverride(next: string) {
@@ -149,131 +192,116 @@
         }
     }
 
-    function resetConversation() {
-        if (sending) {
-            abortCtrl?.abort()
-            sending = false
-        }
-        sessionStorage.removeItem(SESSION_HISTORY_KEY)
-        messages = [makeIntroMessage()]
-    }
-
+    /** Closing the sheet NEVER aborts an in-flight answer — A finishes in the background! */
     function closePanel() {
-        if (sending) {
-            abortCtrl?.abort()
-            sending = false
-        }
         minirisuPanels.alphaChat = false
     }
 
-    async function sendQuery(customQuery?: string) {
-        const q = (customQuery ?? inputDraft).trim()
-        if (!q || sending) return
-        if (!customQuery) inputDraft = ''
-
-        const priorHistory = [...messages]
-        const userMsg: AlphaChatMessage = {
-            id: `alpha-u-${Date.now()}`,
-            role: 'user',
-            text: q,
-            timestamp: Date.now(),
+    async function handleSend(customQuery?: string) {
+        const q = (customQuery ?? alphaChatState.inputDraft).trim()
+        if (!q || alphaChatState.sending) return
+        showQuickPrompts = false
+        if (customQuery === undefined) {
+            setAlphaDraft('')
+            await tick()
+            syncTextareaHeight()
         }
-        messages = [...messages, userMsg]
-        persistSession()
-        await scrollToBottom()
+        void scrollToBottom()
+        await sendAlphaMessage(q)
+        void scrollToBottom()
+    }
 
-        sending = true
-        portraitIdx = (portraitIdx + 1) % PORTRAITS.length
-        abortCtrl = new AbortController()
+    async function copyMessageText(msgId: string, text: string) {
         try {
-            const reply = await askAlphaAssistant(priorHistory, q, abortCtrl.signal)
-            messages = [...messages, reply]
-            persistSession()
-            await scrollToBottom()
-        } finally {
-            sending = false
-            abortCtrl = null
+            await navigator.clipboard.writeText(text)
+            copiedMsgId = msgId
+            setTimeout(() => {
+                if (copiedMsgId === msgId) copiedMsgId = null
+            }, 1400)
+        } catch {
+            // Ignore clipboard permission failure
         }
     }
 
-    async function handleRunAction(msgIdx: number, actIdx: number) {
-        const act = messages[msgIdx]?.actions?.[actIdx]
-        if (!act || busyActionId) return
-        busyActionId = act.id
-        try {
-            await executeAlphaAction(act)
-            messages[msgIdx].actions![actIdx] = { ...act }
-            messages = [...messages]
-        } finally {
-            busyActionId = null
-        }
+    function editUserMessage(msgId: string, text: string) {
+        if (alphaChatState.sending) return
+        deleteAlphaTurn(msgId)
+        setAlphaDraft(text)
+        void tick().then(() => {
+            syncTextareaHeight()
+            inputEl?.focus()
+        })
     }
 
-    async function handleUndoAction(msgIdx: number, actIdx: number) {
-        const act = messages[msgIdx]?.actions?.[actIdx]
-        if (!act || !act.undo || busyActionId) return
-        busyActionId = act.id
-        try {
-            await undoAlphaAction(act)
-            messages[msgIdx].actions![actIdx] = { ...act }
-            messages = [...messages]
-        } finally {
-            busyActionId = null
-        }
-    }
+    onMount(() => {
+        onAlphaModalOpened()
+        syncTextareaHeight()
+        void scrollToBottom()
+    })
+
+    $effect(() => {
+        alphaChatState.messages.length
+        alphaChatState.sending
+        void scrollToBottom()
+    })
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="alpha-backdrop" onclick={closePanel}>
-    <div class="alpha-sheet" onclick={(e) => e.stopPropagation()}>
-        <!-- Header -->
-        <header class="alpha-head">
-            <div class="alpha-head-left">
+<div class="am-backdrop" onclick={closePanel}>
+    <div class="am-sheet" onclick={(e) => e.stopPropagation()}>
+        <!-- Top Workroom Header -->
+        <header class="am-head">
+            <button
+                type="button"
+                class="am-portrait-btn"
+                title="표정 바꾸기"
+                onclick={() => { alphaChatState.portraitIdx = (alphaChatState.portraitIdx + 1) % PORTRAITS.length }}
+            >
+                <img src={PORTRAITS[alphaChatState.portraitIdx]} alt="A" draggable="false" />
+            </button>
+
+            <div class="am-head-info">
+                <div class="am-head-top">
+                    <span class="am-status-dot" class:am-status-busy={alphaChatState.sending}></span>
+                    <h3 class="am-name">A</h3>
+                    <span class="am-sub">WORKROOM</span>
+                    {#if activeCharName}
+                        <span class="am-ctx-pill" title={`현재 연결된 방: ${activeCharName}`}>
+                            {activeCharName}
+                        </span>
+                    {/if}
+                    {#if errorCount > 0}
+                        <span class="am-ctx-pill am-ctx-err">오류 {errorCount}</span>
+                    {/if}
+                </div>
+
                 <button
                     type="button"
-                    class="alpha-avatar-btn"
-                    title="A 표정 바꾸기"
-                    onclick={() => { portraitIdx = (portraitIdx + 1) % PORTRAITS.length }}
+                    class="am-model-trigger"
+                    class:am-model-open={showModelDrawer}
+                    onclick={() => { showModelDrawer = !showModelDrawer }}
+                    title="A가 사용할 모델 바꾸기"
                 >
-                    <img src={PORTRAITS[portraitIdx]} alt="A" draggable="false" />
+                    <CpuIcon size={11} />
+                    <span class="truncate">{effectiveModel.label}</span>
+                    <ChevronDownIcon size={11} />
                 </button>
-                <div class="alpha-title-wrap">
-                    <div class="alpha-title-row">
-                        <h3>A</h3>
-                        <span class="alpha-role-tag">전담 개발자</span>
-                        {#if activeCharName}
-                            <span class="alpha-room-chip" title={`현재 보고 있는 캐릭터: ${activeCharName}`}>
-                                {activeCharName}
-                            </span>
-                        {/if}
-                    </div>
-                    <button
-                        type="button"
-                        class="alpha-model-pill"
-                        onclick={() => { showModelDrawer = !showModelDrawer }}
-                        title="A가 사용할 모델 선택"
-                    >
-                        <CpuIcon size={11} />
-                        <span class="truncate">{effectiveModel.label}</span>
-                        <ChevronDownIcon size={11} />
-                    </button>
-                </div>
             </div>
 
-            <div class="alpha-head-actions">
+            <div class="am-head-btns">
                 <button
                     type="button"
-                    class="alpha-icon-btn"
+                    class="am-top-btn"
                     title="대화 새로 시작"
-                    onclick={resetConversation}
+                    onclick={() => resetAlphaConversation()}
                 >
                     <Trash2Icon size={15} />
                 </button>
                 <button
                     type="button"
-                    class="alpha-icon-btn"
-                    aria-label="닫기"
+                    class="am-top-btn"
+                    aria-label="닫기 (답변 중이어도 백그라운드에서 계속 받음)"
                     onclick={closePanel}
                 >
                     <XIcon size={18} />
@@ -281,41 +309,41 @@
             </div>
         </header>
 
-        <!-- Dedicated Model Override Drawer -->
+        <!-- Collapsible Model Selector -->
         {#if showModelDrawer}
-            <div class="alpha-model-drawer">
-                <div class="alpha-model-modes">
+            <div class="am-drawer">
+                <div class="am-mode-row">
                     <button
                         type="button"
-                        class="alpha-mode-chip"
-                        class:alpha-mode-active={modelOverride === ''}
+                        class="am-mode-btn"
+                        class:am-mode-on={modelOverride === ''}
                         onclick={() => applyModelOverride('')}
                     >
-                        보조 모델 (기본)
+                        보조 모델
                     </button>
                     <button
                         type="button"
-                        class="alpha-mode-chip"
-                        class:alpha-mode-active={modelOverride === ALPHA_MAIN_MODEL_SENTINEL}
+                        class="am-mode-btn"
+                        class:am-mode-on={modelOverride === ALPHA_MAIN_MODEL_SENTINEL}
                         onclick={() => applyModelOverride(ALPHA_MAIN_MODEL_SENTINEL)}
                     >
-                        메인 채팅 모델
+                        메인 모델 따라가기
                     </button>
                     <button
                         type="button"
-                        class="alpha-mode-chip"
-                        class:alpha-mode-active={Boolean(modelOverride && modelOverride !== ALPHA_MAIN_MODEL_SENTINEL)}
+                        class="am-mode-btn"
+                        class:am-mode-on={Boolean(modelOverride && modelOverride !== ALPHA_MAIN_MODEL_SENTINEL)}
                         onclick={() => {
                             const fallback = customModelDraft || DBState.db?.subModel || DBState.db?.aiModel || ''
                             if (fallback) applyModelOverride(fallback)
                         }}
                     >
-                        A 전용 모델 지정
+                        전용 모델 지정
                     </button>
                 </div>
 
                 {#if modelOverride && modelOverride !== ALPHA_MAIN_MODEL_SENTINEL}
-                    <div class="mt-1.5">
+                    <div class="mt-2">
                         <ModelList
                             bind:value={customModelDraft}
                             noMargin={true}
@@ -323,146 +351,238 @@
                         />
                     </div>
                 {/if}
-                <p class="alpha-model-hint">
-                    프로바이더 매니저 모델도 그대로 쓸 수 있고, API가 막혔을 때는 로컬 진단 모드로 자동 전환돼요.
+                <p class="am-drawer-note">
+                    답변을 기다리는 동안 창을 닫아도 끊기지 않고 뒤에서 끝까지 적어 둬요.
                 </p>
             </div>
         {/if}
 
-        <!-- Chat Messages -->
-        <div class="alpha-body" bind:this={scrollEl}>
-            {#each messages as msg, msgIdx (msg.id)}
+        <!-- Conversation Log -->
+        <div class="am-log" bind:this={scrollEl}>
+            {#each alphaChatState.messages as msg, msgIdx (msg.id)}
                 {#if msg.role === 'user'}
-                    <div class="alpha-row alpha-row-user">
-                        <div class="alpha-bubble alpha-bubble-user">{msg.text}</div>
-                    </div>
-                {:else}
-                    <div class="alpha-row alpha-row-assistant">
-                        <img class="alpha-mini-avatar" src={PORTRAITS[0]} alt="A" draggable="false" />
-                        <div class="alpha-assistant-col">
-                            <div class="alpha-bubble alpha-bubble-assistant">
-                                <div class="alpha-text">{msg.text}</div>
+                    <article class="am-turn-user">
+                        <div class="am-user-card">{msg.text}</div>
+                        {#if !alphaChatState.sending}
+                            <div class="am-turn-tools am-tools-right">
+                                <button
+                                    type="button"
+                                    class="am-tool-btn"
+                                    title="질문 고쳐서 다시 묻기"
+                                    onclick={() => editUserMessage(msg.id, msg.text)}
+                                >
+                                    <PencilIcon size={11} /> 수정
+                                </button>
+                                <button
+                                    type="button"
+                                    class="am-tool-btn"
+                                    title="복사"
+                                    onclick={() => copyMessageText(msg.id, msg.text)}
+                                >
+                                    {#if copiedMsgId === msg.id}
+                                        <CheckIcon size={11} /> 복사됨
+                                    {:else}
+                                        <CopyIcon size={11} /> 복사
+                                    {/if}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="am-tool-btn"
+                                    title="이 메시지 지우기"
+                                    onclick={() => deleteAlphaTurn(msg.id)}
+                                >
+                                    <Trash2Icon size={11} />
+                                </button>
                             </div>
-
-                            <!-- Executable Reversible Actions -->
-                            {#if msg.actions && msg.actions.length > 0}
-                                <div class="alpha-actions-list">
-                                    {#each msg.actions as act, actIdx (act.id)}
-                                        <div class="alpha-action-card">
-                                            <div class="alpha-action-info">
-                                                <span class="alpha-action-title">{act.label}</span>
-                                                {#if act.status === 'applied'}
-                                                    <span class="alpha-action-badge alpha-badge-ok">
-                                                        <CheckCircle2Icon size={11} /> 적용됨
-                                                    </span>
-                                                {:else if act.status === 'undone'}
-                                                    <span class="alpha-action-badge">되돌림 완료</span>
-                                                {:else if act.status === 'error'}
-                                                    <span class="alpha-action-badge alpha-badge-err">{act.errorText || '실패'}</span>
-                                                {/if}
-                                            </div>
-
-                                            <div class="alpha-action-btns">
-                                                {#if act.status === 'applied' && act.undo}
-                                                    <button
-                                                        type="button"
-                                                        class="alpha-act-btn alpha-act-undo"
-                                                        disabled={busyActionId === act.id}
-                                                        onclick={() => handleUndoAction(msgIdx, actIdx)}
-                                                        title={act.undo.summary}
-                                                    >
-                                                        <RotateCcwIcon size={12} /> 되돌리기
-                                                    </button>
-                                                {:else}
-                                                    <button
-                                                        type="button"
-                                                        class="alpha-act-btn alpha-act-run"
-                                                        disabled={busyActionId === act.id}
-                                                        onclick={() => handleRunAction(msgIdx, actIdx)}
-                                                    >
-                                                        <PlayIcon size={12} /> 실행
-                                                    </button>
-                                                {/if}
-                                            </div>
-                                        </div>
-                                    {/each}
-                                </div>
+                        {/if}
+                    </article>
+                {:else}
+                    <article class="am-turn-alpha">
+                        <div class="am-alpha-nameplate">
+                            <span class="am-alpha-tag">A</span>
+                            {#if msg.modelLabel}
+                                <span class="am-alpha-meta">{msg.modelLabel}</span>
                             {/if}
-
-                            <!-- Quick Settings / Panel Jump Buttons -->
-                            {#if msg.jumps && msg.jumps.length > 0}
-                                <div class="alpha-jumps">
-                                    {#each msg.jumps as jmp (jmp.id)}
-                                        <button
-                                            type="button"
-                                            class="alpha-jump-chip"
-                                            onclick={() => triggerAlphaJump(jmp)}
-                                        >
-                                            <ArrowUpRightIcon size={12} />
-                                            <span>{jmp.label}</span>
-                                        </button>
-                                    {/each}
-                                </div>
+                            {#if msg.timestamp}
+                                <span class="am-alpha-time">{formatTime(msg.timestamp)}</span>
                             {/if}
                         </div>
-                    </div>
+
+                        <div class="am-alpha-prose">
+                            {@html renderAlphaMarkdown(msg.text)}
+                        </div>
+
+                        <!-- Executable Actions -->
+                        {#if msg.actions && msg.actions.length > 0}
+                            <div class="am-act-stack">
+                                {#each msg.actions as act, actIdx (act.id)}
+                                    <div class="am-act-row">
+                                        <div class="am-act-meta">
+                                            <span class="am-act-label">{act.label}</span>
+                                            {#if act.status === 'applied'}
+                                                <span class="am-act-state am-state-ok">
+                                                    <CheckCircle2Icon size={11} /> 적용 완료
+                                                </span>
+                                            {:else if act.status === 'undone'}
+                                                <span class="am-act-state">원래대로 되돌림</span>
+                                            {:else if act.status === 'error'}
+                                                <span class="am-act-state am-state-err">{act.errorText || '실패'}</span>
+                                            {/if}
+                                        </div>
+
+                                        {#if act.status === 'applied' && act.undo}
+                                            <button
+                                                type="button"
+                                                class="am-act-btn am-btn-undo"
+                                                disabled={alphaChatState.busyActionId === act.id}
+                                                onclick={() => undoAlphaMessageAction(msgIdx, actIdx)}
+                                                title={act.undo.summary}
+                                            >
+                                                <RotateCcwIcon size={11} /> 되돌리기
+                                            </button>
+                                        {:else}
+                                            <button
+                                                type="button"
+                                                class="am-act-btn am-btn-run"
+                                                disabled={alphaChatState.busyActionId === act.id}
+                                                onclick={() => runAlphaMessageAction(msgIdx, actIdx)}
+                                            >
+                                                <PlayIcon size={11} /> 실행
+                                            </button>
+                                        {/if}
+                                    </div>
+                                {/each}
+                            </div>
+                        {/if}
+
+                        <!-- Direct Panel / Tab Jumps -->
+                        {#if msg.jumps && msg.jumps.length > 0}
+                            <div class="am-jump-row">
+                                {#each msg.jumps as jmp (jmp.id)}
+                                    <button
+                                        type="button"
+                                        class="am-jump-btn"
+                                        onclick={() => triggerAlphaJump(jmp)}
+                                    >
+                                        <ArrowUpRightIcon size={12} />
+                                        <span>{jmp.label}</span>
+                                    </button>
+                                {/each}
+                            </div>
+                        {/if}
+
+                        {#if msg.id !== 'alpha-intro' && !alphaChatState.sending}
+                            <div class="am-turn-tools">
+                                <button
+                                    type="button"
+                                    class="am-tool-btn"
+                                    onclick={() => copyMessageText(msg.id, msg.text)}
+                                >
+                                    {#if copiedMsgId === msg.id}
+                                        <CheckIcon size={11} /> 복사됨
+                                    {:else}
+                                        <CopyIcon size={11} /> 복사
+                                    {/if}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="am-tool-btn"
+                                    onclick={() => retryLastAlphaTurn(msgIdx)}
+                                >
+                                    <RefreshCwIcon size={11} /> 다시 답 받기
+                                </button>
+                                <button
+                                    type="button"
+                                    class="am-tool-btn"
+                                    title="이 답변 지우기"
+                                    onclick={() => deleteAlphaTurn(msg.id)}
+                                >
+                                    <Trash2Icon size={11} />
+                                </button>
+                            </div>
+                        {/if}
+                    </article>
                 {/if}
             {/each}
 
-            {#if sending}
-                <div class="alpha-row alpha-row-assistant">
-                    <img class="alpha-mini-avatar" src={PORTRAITS[portraitIdx]} alt="A" draggable="false" />
-                    <div class="alpha-bubble alpha-bubble-assistant alpha-thinking">
-                        …로그랑 설정 뒤져 보는 중…
+            {#if alphaChatState.sending}
+                <article class="am-turn-alpha am-turn-pending">
+                    <div class="am-alpha-nameplate">
+                        <span class="am-alpha-tag">A</span>
+                        <span class="am-alpha-meta">{(alphaChatState.elapsedTenths / 10).toFixed(1)}초째 확인 중</span>
                     </div>
-                </div>
+                    <div class="am-pending-line">
+                        <span class="am-typing-bars" aria-hidden="true">
+                            <i></i><i></i><i></i>
+                        </span>
+                        <span>미니리스 로그랑 시트 대조하고 있어… (창 닫아도 계속 적어 둘게)</span>
+                    </div>
+                </article>
             {/if}
 
-            {#if messages.length <= 1 && !sending}
-                <div class="alpha-starters">
+            {#if (alphaChatState.messages.length <= 1 || showQuickPrompts) && !alphaChatState.sending}
+                <div class="am-quick-grid">
                     {#each QUICK_PROMPTS as qp}
                         <button
                             type="button"
-                            class="alpha-starter-chip"
-                            onclick={() => sendQuery(qp)}
+                            class="am-quick-card"
+                            onclick={() => handleSend(qp.full)}
                         >
-                            {qp}
+                            <span class="am-quick-title">{qp.short}</span>
+                            <span class="am-quick-desc">{qp.full}</span>
                         </button>
                     {/each}
                 </div>
             {/if}
         </div>
 
-        <!-- Input Bar -->
-        <footer class="alpha-foot">
+        <!-- Composer Footer -->
+        <footer class="am-composer">
+            <button
+                type="button"
+                class="am-quick-toggle"
+                class:am-quick-toggle-on={showQuickPrompts}
+                title="자주 쓰는 진단 질문 보기"
+                onclick={() => { showQuickPrompts = !showQuickPrompts }}
+            >
+                <SparklesIcon size={15} />
+            </button>
+
             <textarea
-                class="alpha-input"
+                bind:this={inputEl}
+                class="am-input"
                 rows="1"
-                placeholder="오류 원인, 설정 위치, 정규식, 이 봇 로어북/시트 내용 물어보기..."
-                bind:value={inputDraft}
+                placeholder="A에게 물어보기…"
+                value={alphaChatState.inputDraft}
+                oninput={(e) => {
+                    setAlphaDraft((e.currentTarget as HTMLTextAreaElement).value)
+                    syncTextareaHeight()
+                }}
                 onkeydown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 700) {
                         e.preventDefault()
-                        void sendQuery()
+                        void handleSend()
                     }
                 }}
             ></textarea>
-            {#if sending}
+
+            {#if alphaChatState.sending}
                 <button
                     type="button"
-                    class="alpha-send-btn alpha-stop-btn"
-                    aria-label="중단"
-                    onclick={() => abortCtrl?.abort()}
+                    class="am-send am-stop"
+                    aria-label="응답 중단"
+                    title="응답 중단"
+                    onclick={stopAlphaMessage}
                 >
-                    <SquareIcon size={15} />
+                    <SquareIcon size={14} />
                 </button>
             {:else}
                 <button
                     type="button"
-                    class="alpha-send-btn"
-                    disabled={!inputDraft.trim()}
+                    class="am-send"
+                    disabled={!alphaChatState.inputDraft.trim()}
                     aria-label="보내기"
-                    onclick={() => sendQuery()}
+                    onclick={() => handleSend()}
                 >
                     <SendHorizontalIcon size={16} />
                 </button>
@@ -472,366 +592,574 @@
 </div>
 
 <style>
-    .alpha-backdrop {
+    .am-backdrop {
         position: fixed;
         inset: 0;
         z-index: 9200;
-        background: rgba(0, 0, 0, 0.62);
+        background: rgba(5, 7, 11, 0.72);
+        backdrop-filter: blur(4px);
         display: flex;
         align-items: flex-end;
         justify-content: center;
     }
     @media (min-width: 700px) {
-        .alpha-backdrop {
+        .am-backdrop {
             align-items: center;
             padding: 20px;
         }
     }
-    .alpha-sheet {
+    .am-sheet {
         width: 100%;
-        max-width: 560px;
-        height: min(84dvh, 720px);
-        background: var(--risu-theme-bgcolor);
-        border: 1px solid var(--risu-theme-darkborderc);
+        max-width: 580px;
+        height: min(88dvh, 760px);
+        background: #101217;
+        border: 1px solid rgba(196, 232, 248, 0.16);
+        border-bottom: 0;
         border-radius: 16px 16px 0 0;
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        color: var(--risu-theme-textcolor);
-        box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.45);
+        color: #e2e8f0;
+        box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
     }
     @media (min-width: 700px) {
-        .alpha-sheet {
-            border-radius: 16px;
+        .am-sheet {
+            border-bottom: 1px solid rgba(196, 232, 248, 0.16);
+            border-radius: 14px;
         }
     }
-    .alpha-head {
+
+    /* Header */
+    .am-head {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 8px;
+        gap: 11px;
         padding: 11px 13px;
-        border-bottom: 1px solid var(--risu-theme-darkborderc);
-        background: var(--risu-theme-darkbg);
+        background: #151820;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
         flex-shrink: 0;
     }
-    .alpha-head-left {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-width: 0;
-        flex: 1;
-    }
-    .alpha-avatar-btn {
+    .am-portrait-btn {
+        width: 50px;
+        height: 50px;
         padding: 0;
-        flex-shrink: 0;
-        border-radius: 12px;
+        border-radius: 11px;
         overflow: hidden;
-        border: 1px solid var(--risu-theme-darkborderc);
+        border: 1px solid rgba(186, 230, 253, 0.28);
+        background: #0b0d12;
+        flex-shrink: 0;
+        transition: transform 0.12s ease;
     }
-    .alpha-avatar-btn img {
-        width: 40px;
-        height: 40px;
+    .am-portrait-btn:active {
+        transform: scale(0.95);
+    }
+    .am-portrait-btn img {
+        width: 100%;
+        height: 100%;
         object-fit: cover;
+        object-position: center 20%;
         display: block;
     }
-    .alpha-title-wrap {
+    .am-head-info {
+        flex: 1;
+        min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 3px;
-        min-width: 0;
-        flex: 1;
+        gap: 4px;
     }
-    .alpha-title-row {
+    .am-head-top {
         display: flex;
         align-items: center;
         gap: 6px;
         min-width: 0;
     }
-    .alpha-title-row h3 {
-        margin: 0;
-        font-size: 14.5px;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-    }
-    .alpha-role-tag {
-        font-size: 10.5px;
-        color: var(--risu-theme-textcolor2);
-        white-space: nowrap;
-    }
-    .alpha-room-chip {
-        font-size: 10px;
-        padding: 1px 6px;
+    .am-status-dot {
+        width: 7px;
+        height: 7px;
         border-radius: 999px;
-        background: rgba(155, 184, 255, 0.14);
-        color: #b8cff2;
-        max-width: 120px;
+        background: #7dd3fc;
+        box-shadow: 0 0 7px rgba(125, 211, 252, 0.7);
+        flex-shrink: 0;
+    }
+    .am-status-busy {
+        background: #fde047;
+        box-shadow: 0 0 8px rgba(253, 224, 71, 0.85);
+    }
+    .am-name {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 800;
+        color: #f8fafc;
+        letter-spacing: 0.03em;
+    }
+    .am-sub {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: #64748b;
+    }
+    .am-ctx-pill {
+        font-size: 10.5px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: rgba(125, 211, 252, 0.1);
+        border: 1px solid rgba(125, 211, 252, 0.22);
+        color: #bae6fd;
+        max-width: 130px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-    .alpha-model-pill {
+    .am-ctx-err {
+        background: rgba(248, 113, 113, 0.12);
+        border-color: rgba(248, 113, 113, 0.3);
+        color: #fca5a5;
+    }
+    .am-model-trigger {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 5px;
         width: fit-content;
         max-width: 100%;
-        padding: 2px 7px;
+        padding: 2px 8px;
         border-radius: 6px;
         font-size: 11px;
-        color: var(--risu-theme-textcolor2);
-        background: var(--risu-theme-bgcolor);
-        border: 1px solid var(--risu-theme-darkborderc);
+        color: #94a3b8;
+        background: #0d0f14;
+        border: 1px solid rgba(148, 163, 184, 0.18);
     }
-    .alpha-head-actions {
+    .am-model-open {
+        border-color: rgba(125, 211, 252, 0.45);
+        color: #e0f2fe;
+    }
+    .am-head-btns {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: 2px;
         flex-shrink: 0;
     }
-    .alpha-icon-btn {
-        padding: 6px;
+    .am-top-btn {
+        width: 34px;
+        height: 34px;
         border-radius: 8px;
-        color: var(--risu-theme-textcolor2);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
     }
-    .alpha-icon-btn:hover {
-        color: var(--risu-theme-textcolor);
+    .am-top-btn:hover {
+        color: #f1f5f9;
         background: rgba(255, 255, 255, 0.05);
     }
-    .alpha-model-drawer {
+
+    /* Model Drawer */
+    .am-drawer {
         padding: 10px 13px;
-        border-bottom: 1px solid var(--risu-theme-darkborderc);
-        background: var(--risu-theme-darkbg);
+        background: #13161d;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
         flex-shrink: 0;
     }
-    .alpha-model-modes {
+    .am-mode-row {
         display: flex;
         gap: 6px;
         flex-wrap: wrap;
     }
-    .alpha-mode-chip {
-        padding: 4px 9px;
+    .am-mode-btn {
+        padding: 5px 10px;
         border-radius: 6px;
         font-size: 11.5px;
         font-weight: 600;
-        border: 1px solid var(--risu-theme-darkborderc);
-        background: var(--risu-theme-bgcolor);
-        color: var(--risu-theme-textcolor2);
+        color: #94a3b8;
+        background: #0c0e13;
+        border: 1px solid rgba(148, 163, 184, 0.18);
     }
-    .alpha-mode-active {
-        border-color: #9bb8ff;
-        background: rgba(155, 184, 255, 0.16);
-        color: var(--risu-theme-textcolor);
+    .am-mode-on {
+        color: #e0f2fe;
+        background: rgba(125, 211, 252, 0.14);
+        border-color: rgba(125, 211, 252, 0.48);
     }
-    .alpha-model-hint {
+    .am-drawer-note {
         margin: 6px 0 0;
-        font-size: 10.5px;
-        color: var(--risu-theme-textcolor2);
-        line-height: 1.35;
+        font-size: 11px;
+        color: #64748b;
     }
-    .alpha-body {
+
+    /* Log Body */
+    .am-log {
         flex: 1;
         min-height: 0;
         overflow-y: auto;
-        padding: 13px;
+        padding: 15px 14px;
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 16px;
     }
-    .alpha-row {
-        display: flex;
-        gap: 8px;
-        max-width: 100%;
-    }
-    .alpha-row-user {
-        justify-content: flex-end;
-    }
-    .alpha-row-assistant {
-        align-items: flex-start;
-    }
-    .alpha-mini-avatar {
-        width: 28px;
-        height: 28px;
-        border-radius: 9px;
-        object-fit: cover;
-        flex-shrink: 0;
-        margin-top: 2px;
-        border: 1px solid var(--risu-theme-darkborderc);
-    }
-    .alpha-assistant-col {
+
+    /* User Turn */
+    .am-turn-user {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        min-width: 0;
-        max-width: calc(100% - 38px);
+        align-items: flex-end;
+        gap: 4px;
     }
-    .alpha-bubble {
-        padding: 9px 12px;
-        font-size: 13px;
-        line-height: 1.54;
+    .am-user-card {
+        max-width: 84%;
+        padding: 8px 12px;
+        border-radius: 10px 10px 2px 10px;
+        background: #1c222d;
+        border: 1px solid rgba(186, 230, 253, 0.2);
+        color: #f1f5f9;
+        font-size: 13.5px;
+        line-height: 1.5;
+        white-space: pre-wrap;
         word-break: keep-all;
         overflow-wrap: anywhere;
     }
-    .alpha-bubble-user {
-        max-width: 82%;
-        border-radius: 14px 14px 4px 14px;
-        background: var(--risu-theme-selected);
-        color: var(--risu-theme-textcolor);
-        white-space: pre-wrap;
-    }
-    .alpha-bubble-assistant {
-        border-radius: 4px 14px 14px 14px;
-        background: var(--risu-theme-darkbutton);
-        border: 1px solid var(--risu-theme-darkborderc);
-    }
-    .alpha-text {
-        white-space: pre-wrap;
-    }
-    .alpha-thinking {
-        color: var(--risu-theme-textcolor2);
-        font-size: 12.5px;
-    }
-    .alpha-actions-list {
+
+    /* Alpha Turn — Editorial Workroom Line Layout (No clunky fat bubble!) */
+    .am-turn-alpha {
         display: flex;
         flex-direction: column;
-        gap: 5px;
+        gap: 7px;
+        padding-left: 11px;
+        border-left: 2px solid rgba(125, 211, 252, 0.42);
     }
-    .alpha-action-card {
+    .am-turn-pending {
+        border-left-color: rgba(253, 224, 71, 0.55);
+    }
+    .am-alpha-nameplate {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+    .am-alpha-tag {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #7dd3fc;
+    }
+    .am-alpha-meta {
+        font-size: 10.5px;
+        color: #64748b;
+        max-width: 200px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .am-alpha-time {
+        font-size: 10px;
+        color: #475569;
+        margin-left: auto;
+    }
+    .am-alpha-prose {
+        font-size: 13.5px;
+        line-height: 1.62;
+        color: #e2e8f0;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+    }
+    .am-alpha-prose :global(.am-md-p) {
+        margin: 0;
+        white-space: pre-wrap;
+    }
+    .am-alpha-prose :global(.am-md-h) {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #f8fafc;
+        margin-top: 2px;
+    }
+    .am-alpha-prose :global(strong) {
+        color: #f8fafc;
+        font-weight: 700;
+    }
+    .am-alpha-prose :global(.am-inline-code) {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(148, 163, 184, 0.14);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        color: #bae6fd;
+    }
+    .am-alpha-prose :global(.am-code-block) {
+        margin: 2px 0;
+        padding: 9px 11px;
+        border-radius: 8px;
+        background: #0a0c10;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #cbd5e1;
+        overflow-x: auto;
+        position: relative;
+    }
+    .am-alpha-prose :global(.am-code-lang) {
+        display: block;
+        font-size: 10px;
+        color: #64748b;
+        margin-bottom: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+    .am-alpha-prose :global(.am-md-list) {
+        margin: 0;
+        padding-left: 17px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .am-alpha-prose :global(.am-md-list li::marker) {
+        color: #7dd3fc;
+    }
+    .am-alpha-prose :global(.am-md-quote) {
+        margin: 0;
+        padding: 5px 10px;
+        border-left: 2px solid rgba(148, 163, 184, 0.35);
+        background: rgba(255, 255, 255, 0.025);
+        color: #cbd5e1;
+        font-size: 12.5px;
+    }
+
+    /* Per-turn micro tools */
+    .am-turn-tools {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 1px;
+    }
+    .am-tools-right {
+        justify-content: flex-end;
+    }
+    .am-tool-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 5px;
+        border-radius: 4px;
+        font-size: 11px;
+        color: #64748b;
+        transition: color 0.12s ease, background 0.12s ease;
+    }
+    .am-tool-btn:hover {
+        color: #cbd5e1;
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    /* Pending animation */
+    .am-pending-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        color: #94a3b8;
+    }
+    .am-typing-bars {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+    }
+    .am-typing-bars i {
+        width: 3px;
+        height: 11px;
+        border-radius: 2px;
+        background: #7dd3fc;
+        display: inline-block;
+        animation: amBarWave 0.9s ease-in-out infinite;
+    }
+    .am-typing-bars i:nth-child(2) { animation-delay: 0.15s; }
+    .am-typing-bars i:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes amBarWave {
+        0%, 100% { opacity: 0.3; transform: scaleY(0.55); }
+        50% { opacity: 1; transform: scaleY(1); }
+    }
+
+    /* Reversible Action Cards */
+    .am-act-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 2px;
+    }
+    .am-act-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 7px 10px;
-        border-radius: 10px;
-        border: 1px solid var(--risu-theme-darkborderc);
-        background: var(--risu-theme-darkbg);
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: #161922;
+        border: 1px solid rgba(148, 163, 184, 0.18);
     }
-    .alpha-action-info {
+    .am-act-meta {
         display: flex;
         flex-direction: column;
         gap: 2px;
         min-width: 0;
     }
-    .alpha-action-title {
-        font-size: 12px;
+    .am-act-label {
+        font-size: 12.5px;
         font-weight: 600;
+        color: #f1f5f9;
         line-height: 1.35;
     }
-    .alpha-action-badge {
+    .am-act-state {
         display: inline-flex;
         align-items: center;
         gap: 3px;
         font-size: 10.5px;
-        color: var(--risu-theme-textcolor2);
+        color: #94a3b8;
     }
-    .alpha-badge-ok {
-        color: #6ee7b7;
-    }
-    .alpha-badge-err {
-        color: #fca5a5;
-    }
-    .alpha-action-btns {
-        flex-shrink: 0;
-    }
-    .alpha-act-btn {
+    .am-state-ok { color: #6ee7b7; }
+    .am-state-err { color: #fca5a5; }
+    .am-act-btn {
         display: inline-flex;
         align-items: center;
         gap: 4px;
         padding: 5px 10px;
-        border-radius: 7px;
+        border-radius: 6px;
         font-size: 11.5px;
         font-weight: 700;
         white-space: nowrap;
+        flex-shrink: 0;
     }
-    .alpha-act-run {
-        background: rgba(155, 184, 255, 0.2);
-        border: 1px solid rgba(155, 184, 255, 0.48);
-        color: #dbeafe;
+    .am-btn-run {
+        background: rgba(125, 211, 252, 0.16);
+        border: 1px solid rgba(125, 211, 252, 0.45);
+        color: #e0f2fe;
     }
-    .alpha-act-undo {
-        background: rgba(252, 211, 77, 0.14);
-        border: 1px solid rgba(252, 211, 77, 0.42);
-        color: #fde68a;
+    .am-btn-undo {
+        background: rgba(253, 224, 71, 0.12);
+        border: 1px solid rgba(253, 224, 71, 0.38);
+        color: #fef08a;
     }
-    .alpha-jumps {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-    }
-    .alpha-jump-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 4px 9px;
-        border-radius: 999px;
-        font-size: 11.5px;
-        font-weight: 600;
-        border: 1px solid rgba(155, 184, 255, 0.35);
-        background: rgba(155, 184, 255, 0.1);
-        color: #c7dbff;
-    }
-    .alpha-starters {
+
+    /* Jump buttons */
+    .am-jump-row {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        margin-top: 4px;
-        padding-left: 36px;
+        margin-top: 2px;
     }
-    .alpha-starter-chip {
-        text-align: left;
-        padding: 6px 10px;
-        border-radius: 10px;
+    .am-jump-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 6px;
         font-size: 11.5px;
+        font-weight: 600;
+        color: #bae6fd;
+        background: rgba(125, 211, 252, 0.08);
+        border: 1px solid rgba(125, 211, 252, 0.26);
+    }
+
+    /* Quick Prompt Grid */
+    .am-quick-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        margin-top: 4px;
+    }
+    .am-quick-card {
+        text-align: left;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: #151821;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .am-quick-card:hover {
+        border-color: rgba(125, 211, 252, 0.4);
+        background: #191d28;
+    }
+    .am-quick-title {
+        font-size: 12px;
+        font-weight: 700;
+        color: #e2e8f0;
+    }
+    .am-quick-desc {
+        font-size: 11px;
+        color: #64748b;
         line-height: 1.35;
-        border: 1px solid var(--risu-theme-darkborderc);
-        background: var(--risu-theme-darkbg);
-        color: var(--risu-theme-textcolor2);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
     }
-    .alpha-starter-chip:hover {
-        color: var(--risu-theme-textcolor);
-        border-color: rgba(155, 184, 255, 0.4);
-    }
-    .alpha-foot {
+
+    /* Composer */
+    .am-composer {
         display: flex;
         align-items: flex-end;
-        gap: 8px;
-        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-        border-top: 1px solid var(--risu-theme-darkborderc);
-        background: var(--risu-theme-darkbg);
+        gap: 7px;
+        padding: 9px 11px calc(10px + env(safe-area-inset-bottom, 0px));
+        background: #151820;
+        border-top: 1px solid rgba(148, 163, 184, 0.14);
         flex-shrink: 0;
     }
-    .alpha-input {
+    .am-quick-toggle {
+        width: 38px;
+        height: 38px;
+        border-radius: 9px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        color: #94a3b8;
+        background: #0d0f14;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .am-quick-toggle-on {
+        color: #7dd3fc;
+        border-color: rgba(125, 211, 252, 0.45);
+        background: rgba(125, 211, 252, 0.1);
+    }
+    .am-input {
         flex: 1;
         min-width: 0;
-        min-height: 38px;
-        max-height: 110px;
+        height: 38px;
+        max-height: 116px;
         padding: 8px 11px;
-        border-radius: 10px;
-        border: 1px solid var(--risu-theme-darkborderc);
-        background: var(--risu-theme-bgcolor);
-        color: var(--risu-theme-textcolor);
+        border-radius: 9px;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        background: #0c0e13;
+        color: #f1f5f9;
         font-size: 13.5px;
         line-height: 1.45;
         resize: none;
         outline: none;
     }
-    .alpha-send-btn {
+    .am-input::placeholder {
+        color: #64748b;
+    }
+    .am-input:focus {
+        border-color: rgba(125, 211, 252, 0.5);
+    }
+    .am-send {
         width: 38px;
         height: 38px;
-        border-radius: 10px;
+        border-radius: 9px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        background: var(--risu-theme-selected);
-        color: var(--risu-theme-textcolor);
-        border: 1px solid var(--risu-theme-darkborderc);
+        background: rgba(125, 211, 252, 0.18);
+        border: 1px solid rgba(125, 211, 252, 0.45);
+        color: #e0f2fe;
     }
-    .alpha-send-btn:disabled {
-        opacity: 0.4;
+    .am-send:disabled {
+        opacity: 0.35;
     }
-    .alpha-stop-btn {
-        background: rgba(239, 68, 68, 0.22);
+    .am-stop {
+        background: rgba(239, 68, 68, 0.2);
         border-color: rgba(239, 68, 68, 0.5);
         color: #fca5a5;
     }

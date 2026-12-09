@@ -145,10 +145,28 @@
         if (!msg || typeof msg.data !== 'string') return
         const clickedText = (blockEl.textContent ?? '').trim()
         if (!clickedText) return
-        const resolved = resolveRawTapEditBlock(msg.data, clickedText)
+        const parentEl = blockEl.parentElement && !blockEl.parentElement.classList.contains('spark-body-host')
+            ? blockEl.parentElement
+            : null
+        const parentContextText = parentEl ? (parentEl.textContent ?? '').trim() : undefined
+
+        let resolved = resolveRawTapEditBlock(msg.data, clickedText, parentContextText)
+        // If tapping a tiny inner `<span>` inside a custom CSS dialogue card yielded nothing or a tiny fragment,
+        // promote once to the enclosing card/paragraph element (<= 1600 visible chars) so the whole dialogue opens!
+        if (
+            (!resolved || (resolved.kind === 'substring' && resolved.rawText.length < 18)) &&
+            parentEl &&
+            parentContextText &&
+            parentContextText.length >= 6 &&
+            parentContextText.length <= 1600
+        ) {
+            const promoted = resolveRawTapEditBlock(msg.data, parentContextText)
+            if (promoted) resolved = promoted
+        }
+
         const focusRange = resolved
             ? { start: resolved.start, end: resolved.end }
-            : findTapFocusRange(msg.data, clickedText)
+            : findTapFocusRange(msg.data, clickedText, parentContextText)
         const clickedSnippet = clickedText.replace(/\s+/g, ' ').slice(0, 20)
         const roomKey = chat?.id ? `chat:${chat.id}` : (char?.chaId ? `char:${char.chaId}` : undefined)
         const boundPersonaId = chat?.bindedPersona || (char as any)?.extentions?.minirisuDefaultPersonaId
