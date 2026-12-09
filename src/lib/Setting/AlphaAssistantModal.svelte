@@ -94,7 +94,9 @@
             const raw = sessionStorage.getItem(SESSION_HISTORY_KEY)
             if (raw) {
                 const parsed = JSON.parse(raw)
-                if (Array.isArray(parsed) && parsed.length > 0) {
+                // Only restore real conversations. An intro-only session is regenerated so the greeting
+                // reflects the room that is open now (e.g. after switching characters).
+                if (Array.isArray(parsed) && parsed.some((m: AlphaChatMessage) => m?.role === 'user')) {
                     return parsed.map((m: AlphaChatMessage) => ({
                         ...m,
                         // Undo closures cannot survive JSON serialization across full reloads; mark un-applied safely

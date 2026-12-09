@@ -9,6 +9,7 @@
         setSpeakerCustomColor,
         sparkStore,
     } from "src/ts/spark/sparkSettings.svelte";
+    import { extractSpeakerFromRawBlock } from "src/ts/spark/sparkEngine";
 
     const QUICK_SPEAKER_SWATCHES = [
         '#B8CFF2',
@@ -49,19 +50,21 @@
         onClose?: () => void
     } = $props()
 
+    let draft = $state(initialText)
+    // Follow the speaker typed in the draft (e.g. `アヤト:` → `ライト:`), falling back to the tapped speaker.
+    let liveSpeaker = $derived(speakerName ? (extractSpeakerFromRawBlock(draft) ?? speakerName) : null)
+
     let currentSpeakerColor = $derived.by(() => {
         sparkStore.revision
-        if (!speakerName) return '#B8CFF2'
-        return resolveSpeakerColor(speakerName, roomKey, userName)
+        if (!liveSpeaker) return '#B8CFF2'
+        return resolveSpeakerColor(liveSpeaker, roomKey, userName)
     })
 
     let isCustomSpeakerColor = $derived.by(() => {
         sparkStore.revision
-        if (!speakerName) return false
-        return hasExplicitSpeakerColor(speakerName)
+        if (!liveSpeaker) return false
+        return hasExplicitSpeakerColor(liveSpeaker)
     })
-
-    let draft = $state(initialText)
     let textareaEl = $state<HTMLTextAreaElement | null>(null)
     let findQuery = $state('')
     let activeMatchIdx = $state(0)
@@ -191,11 +194,11 @@
             <p class="ste-hint">HTML·CSS 태그 짝이 깨지지 않도록 이 블록만 안전하게 잘라냈어요.</p>
         {/if}
 
-        {#if !isFullMessageFallback && speakerName}
+        {#if !isFullMessageFallback && liveSpeaker}
             <div class="ste-color-bar">
                 <div class="ste-color-who">
                     <span class="ste-color-dot" style="background:{currentSpeakerColor}"></span>
-                    <span class="ste-color-name" title={speakerName}>{speakerName}</span>
+                    <span class="ste-color-name" title={liveSpeaker}>{liveSpeaker}</span>
                     <span class="ste-color-tag">지정색</span>
                 </div>
                 <div class="ste-color-swatches">
@@ -206,8 +209,8 @@
                             class:ste-swatch-active={currentSpeakerColor.toUpperCase() === sw}
                             style="background:{sw}"
                             title={sw}
-                            aria-label={`${speakerName} 색상을 ${sw}로 변경`}
-                            onclick={() => setSpeakerCustomColor(speakerName, sw)}
+                            aria-label={`${liveSpeaker} 색상을 ${sw}로 변경`}
+                            onclick={() => liveSpeaker && setSpeakerCustomColor(liveSpeaker, sw)}
                         ></button>
                     {/each}
                     <label class="ste-color-picker-btn" title="직접 색상 고르기">
@@ -216,7 +219,7 @@
                             type="color"
                             class="ste-color-native"
                             value={currentSpeakerColor}
-                            oninput={(e) => setSpeakerCustomColor(speakerName, (e.currentTarget as HTMLInputElement).value)}
+                            oninput={(e) => liveSpeaker && setSpeakerCustomColor(liveSpeaker, (e.currentTarget as HTMLInputElement).value)}
                         />
                     </label>
                     {#if isCustomSpeakerColor}
@@ -224,7 +227,7 @@
                             type="button"
                             class="ste-color-reset"
                             title="자동 색상으로 되돌리기"
-                            onclick={() => clearSpeakerCustomColor(speakerName)}
+                            onclick={() => liveSpeaker && clearSpeakerCustomColor(liveSpeaker)}
                         >
                             <RotateCcwIcon size={11} /> 자동
                         </button>

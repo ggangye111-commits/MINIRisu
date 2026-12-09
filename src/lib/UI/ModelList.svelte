@@ -7,6 +7,7 @@
     import CheckInput from "./GUI/CheckInput.svelte";
     import { getModelInfo, getModelList } from 'src/ts/model/modellist';
     import { ArrowLeft } from "@lucide/svelte";
+    import BackLayer from "./BackLayer.svelte";
 
     interface Props {
         value?: string;
@@ -35,6 +36,7 @@
 </script>
 
 {#if openOptions}
+    <BackLayer onback={() => { openOptions = false }} />
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div class="fixed top-0 w-full h-full left-0 bg-black/50 z-50 flex justify-center items-center" role="button" tabindex="0" onclick={() => {
         openOptions = false

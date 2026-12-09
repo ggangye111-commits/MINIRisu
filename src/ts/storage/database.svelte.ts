@@ -1328,6 +1328,8 @@ export interface customscript{
     type:string
     flag?:string
     ableFlag?:boolean
+    /** MINIRisu: original `type` remembered while `type === 'disabled'`, so re-enabling restores it losslessly. */
+    disabledFrom?:string
 
 }
 

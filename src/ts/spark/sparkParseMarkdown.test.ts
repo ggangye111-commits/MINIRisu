@@ -298,4 +298,22 @@ describe('Full ParseMarkdown + Spark end-to-end pipeline (jsdom + DOMPurify)', (
         clearSpeakerCustomColor('アヤト')
         expect(hasExplicitSpeakerColor('アヤト')).toBe(false)
     })
+
+    it('treats bracketed sentences as narration while protecting paired lowercase/emphasized blocks and lone markers', async () => {
+        const msg = [
+            '[조용한 정적이 흘렀다.]',
+            '',
+            '**[skip_record]**',
+            '보호돼야 하는 안쪽 줄',
+            '[/skip_record]',
+            '',
+            '[인상 깊은 장면]',
+        ].join('\n')
+        const html = await ParseMarkdown(msg, mockDb.characters[0], 'normal', 0, { chatRole: 'char' })
+        const doc = new DOMParser().parseFromString(`<body><div class="chattext">${html}</div></body>`, 'text/html')
+        const narrations = Array.from(doc.querySelectorAll('.x-risu-spark-edit-narration')).map((n) => n.textContent ?? '')
+        expect(narrations.some((t) => t.includes('조용한 정적이 흘렀다'))).toBe(true)
+        expect(narrations.some((t) => t.includes('보호돼야 하는 안쪽 줄'))).toBe(false)
+        expect(narrations.some((t) => t.includes('인상 깊은 장면'))).toBe(false)
+    })
 })

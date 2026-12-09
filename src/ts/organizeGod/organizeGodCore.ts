@@ -165,6 +165,26 @@ export function serializeRegexExport(scripts: readonly customscript[]): { type: 
     }
 }
 
+const ACTIVE_REGEX_TYPES = new Set(['editinput', 'editoutput', 'editprocess', 'editdisplay', 'edittrans'])
+
+/**
+ * Disable / re-enable a regex script without losing its original type.
+ * The original type is persisted in `disabledFrom` (saved with the character), so re-enabling after an
+ * app restart still restores `editinput` / `editoutput` / `editprocess` instead of guessing `editdisplay`.
+ */
+export function setRegexScriptEnabled(script: customscript, enabled: boolean): void {
+    if (!enabled) {
+        if (script.type === 'disabled') return
+        script.disabledFrom = script.type
+        script.type = 'disabled'
+        return
+    }
+    if (script.type !== 'disabled') return
+    const from = script.disabledFrom
+    script.type = from && ACTIVE_REGEX_TYPES.has(from) ? from : 'editdisplay'
+    delete script.disabledFrom
+}
+
 export function parseRegexImport(raw: unknown): customscript[] | null {
     let arr: unknown[] | null = null
     if (Array.isArray(raw)) {
@@ -188,6 +208,9 @@ export function parseRegexImport(raw: unknown): customscript[] | null {
             type,
             ableFlag: Boolean(s.ableFlag),
             flag: typeof s.flag === 'string' ? s.flag : 'g',
+            ...(type === 'disabled' && typeof s.disabledFrom === 'string' && ACTIVE_REGEX_TYPES.has(s.disabledFrom)
+                ? { disabledFrom: s.disabledFrom }
+                : {}),
         })
     }
     return out

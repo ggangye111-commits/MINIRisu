@@ -71,6 +71,7 @@
         searchGlobalLore,
         searchGlobalRegex,
         serializeRegexExport,
+        setRegexScriptEnabled,
         validateAndSanitizeLoreImport,
         type RegexTraceStep,
     } from "src/ts/organizeGod/organizeGodCore";
@@ -387,7 +388,7 @@
         const src = regexList[index]
         if (!src) return
         pushUndo(src.type === 'disabled' ? '정규식 켜기' : '정규식 끄기')
-        src.type = src.type === 'disabled' ? 'editdisplay' : 'disabled'
+        setRegexScriptEnabled(src, src.type === 'disabled')
         markCurrentDirty()
         swipedRowKey = null
         showToast(src.type === 'disabled' ? '정규식을 껐어요' : '정규식을 켰어요')

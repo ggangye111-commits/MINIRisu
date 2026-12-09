@@ -153,6 +153,17 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   - Central-Directory + ZIP64 single-entry streaming import/export with `_assetgod_manifest.json`, SHA-256 content-hash duplicate detection, AssetMaid 2-step deletion guard, inline rename + reference updater, unused finder, emotion slimming, and metadata cleaner.
 - Built-in OrganizeGod (`src/ts/organizeGod/organizeGodCore.ts`, `OrganizeGodPanel.svelte`):
   - Hydrates single lazy chats via `hydrateChat` before editing chat lore (never `hydrateAllLazyChats`), exposes full Risu `loreBook` fields with instant dirty tracking, Risu `{ type: 'regex', data }` import/export, visible-list-aware ↑/↓ movement, folder-key-remapping copy/paste, real `processScriptFull` step-trace hook (`onStepTrace`), module conflict inspector, and `[정리의 신 뷰 | 리스 기본 뷰]` toggle in `CharConfig` scripts tab.
+  - Regex on/off goes through `setRegexScriptEnabled` (organizeGodCore): disabling stores the original type in
+    `customscript.disabledFrom` (saved with the character), so re-enabling after a restart restores
+    `editinput`/`editoutput`/`editprocess` instead of guessing `editdisplay`. Use it everywhere (A uses it too).
+- Developer persona A (`src/ts/alpha/alphaAssistant.ts`, `AlphaAssistantModal.svelte`): hydrates only the open chat
+  (`hydrateChat`) before reading/editing; heavy context (regex details, bot sheet/lore bodies, Spark skin/part id
+  catalog) is included only when the question (+ last 2 user turns) is about it (`detectAlphaQueryIntent`) or its
+  keywords hit; `maxTokens` 4096–8192 for reasoning models; `[[ACTION:{...}]]` parsed with a brace-depth scanner.
+- Spark bracket rules (`sparkEngine.ts`): identifier-style paired blocks (`[SKIP_RECORD]`, `[skip_record]`,
+  `**[TAG]**`) with a `[/TAG]` ahead are left untouched; human-readable headers (`[인상 깊은 장면]`) only skip
+  their marker lines so the inside still gets Spark styling; bracketed sentences ending in punctuation
+  (`[조용한 정적이 흘렀다.]`) are narration.
 - Built-in Spark Theme (`src/ts/spark/sparkSettings.svelte.ts`, `sparkEngine.ts`, `sparkModuleAssets.ts`, `sparkSkins.ts`, `sparkWorldPacks.ts`, `SparkSettingsPanel.svelte`, `SparkCutinOverlay.svelte`, `SparkTouchEffects.svelte`, `SparkTapEditModal.svelte`):
   - Runs inside `processScriptFull(..., 'editdisplay')` inside `ParseMarkdown` (preserving Ipari_Status, 간단 메시지, GigaTrans, S2D.TTS `x-risu-spark-tts`, and Markdown) with exact Spark r057 base CSS + 4 layout regexes.
   - Reads/writes the original Spark plugin keys (`public_soft_spark_skins_v1`, `palette_settings_v1`, `auto_colors_v2`,

@@ -13,6 +13,7 @@ import { getModelInfo } from '../model/modellist'
 import { loadPlugins } from '../plugins/plugins.svelte'
 import type { OpenAIChat } from '../process/index.svelte'
 import { moduleUpdate } from '../process/modules'
+import { setRegexScriptEnabled } from '../organizeGod/organizeGodCore'
 import { requestChatDataMain } from '../process/request/request'
 import { resetScriptCache } from '../process/scripts'
 import { searchAllSettings, type MinirisuDirectAction } from '../setting/settingSearchIndex'
@@ -33,6 +34,7 @@ import {
 import { SPARK_SKINS } from '../spark/sparkSkins'
 import type { character, customscript, groupChat, loreBook } from '../storage/database.svelte'
 import { markCharacterDirtyByIndex } from '../storage/saveTracker'
+import { hydrateChat } from '../storage/lazyChats.svelte'
 import { DBState, ReloadGUIPointer, selectedCharID, SettingsMenuIndex, settingsOpen } from '../stores.svelte'
 
 export const ALPHA_MODEL_STORAGE_KEY = 'minirisu_alpha_model_override'
@@ -452,9 +454,37 @@ function findSettingsForNaturalQuery(query: string, limit = 6) {
         .map((x) => x.hit)
 }
 
-export function buildAlphaLiveContext(userQuery: string): string {
+export interface AlphaQueryIntent {
+    spark: boolean
+    regex: boolean
+    botContent: boolean
+}
+
+const ALPHA_INTENT_PATTERNS: Record<keyof AlphaQueryIntent, RegExp> = {
+    spark: /스파크|스킨|테마|파트|화자|지정색|색깔|색상|말풍선|병기|원문|번역만|spark|skin/i,
+    regex: /정규식|regex|css|깨[져지짐졌]|표시|화면|출력|따옴표|꺾쇠|괄호|태그|글씨|글자|폰트|안\s*먹|렌더|스크립트/i,
+    botContent: /로어|lore|디스크립션|설명|시트|봇이|얘가|걔가|캐릭|말투|대사|인사말|첫\s*메시지|시나리오|성격|기억\s*노트|내용|라고|그런\s*말|이런\s*말|자꾸|노트/i,
+}
+
+/** Detect which heavy context sections a question needs, so simple questions stay small and fast. */
+export function detectAlphaQueryIntent(text: string): AlphaQueryIntent {
+    const s = String(text ?? '')
+    return {
+        spark: ALPHA_INTENT_PATTERNS.spark.test(s),
+        regex: ALPHA_INTENT_PATTERNS.regex.test(s),
+        botContent: ALPHA_INTENT_PATTERNS.botContent.test(s),
+    }
+}
+
+function hasKeywordHit(blobs: ReadonlyArray<string | undefined | null>, keywords: readonly string[]): boolean {
+    if (keywords.length === 0) return false
+    return blobs.some((b) => scoreTextAgainstKeywords(String(b ?? ''), keywords) > 0)
+}
+
+export function buildAlphaLiveContext(userQuery: string, intentSource?: string): string {
     const db = DBState.db
     const keywords = extractQueryKeywords(userQuery)
+    const intent = detectAlphaQueryIntent(intentSource ?? userQuery)
     const charIdx = get(selectedCharID)
     const curChar = (charIdx >= 0 ? db?.characters?.[charIdx] : null) as (character | groupChat | null)
     const curChat = curChar?.chats?.[curChar?.chatPage ?? 0]
@@ -523,25 +553,40 @@ export function buildAlphaLiveContext(userQuery: string): string {
             return `  · "${m.name}" (id: "${m.id}", 상태: ${isActive ? scopes.join('+') : 'OFF'}, 로어:${m.lorebook?.length ?? 0}, 정규식:${m.regex?.length ?? 0}, 트리거:${m.trigger?.length ?? 0})`
         }).join('\n')
 
-    // 6. Regex Layers (Bot, Active Modules, Preset, Global)
-    const botRegexSummary = summarizeRegexLayer(
-        `현재 봇("${curChar?.name ?? '없음'}") 정규식`,
-        curChar?.customscript,
-        keywords,
-        8,
-    )
+    // 6. Regex Layers (Bot, Active Modules, Preset) — details only when the question is about regex/display
     const moduleRegexList: customscript[] = activeModules.flatMap((m: any) =>
         (m.regex ?? []).map((r: customscript) => ({
             ...r,
             comment: `[모듈:${m.name}] ${r.comment || '(무제)'}`,
         })),
     )
-    const moduleRegexSummary = summarizeRegexLayer('현재 켜진 모듈 정규식', moduleRegexList, keywords, 6)
-    const presetRegexSummary = summarizeRegexLayer(`현재 프리셋("${activePresetName}") 정규식`, db?.presetRegex, keywords, 6)
+    const allRegexBlobs = [...(curChar?.customscript ?? []), ...moduleRegexList, ...(db?.presetRegex ?? [])]
+        .map((s) => `${s.comment ?? ''}\n${s.in ?? ''}\n${s.out ?? ''}`)
+    const expandRegex = intent.regex || hasKeywordHit(allRegexBlobs, keywords)
+    const regexSection = expandRegex
+        ? [
+            summarizeRegexLayer(`현재 봇("${curChar?.name ?? '없음'}") 정규식`, curChar?.customscript, keywords, 8),
+            summarizeRegexLayer('현재 켜진 모듈 정규식', moduleRegexList, keywords, 6),
+            summarizeRegexLayer(`현재 프리셋("${activePresetName}") 정규식`, db?.presetRegex, keywords, 6),
+        ].join('\n')
+        : `- 개수 요약: 봇 정규식 ${curChar?.customscript?.length ?? 0}개 · 켜진 모듈 정규식 ${moduleRegexList.length}개 · 프리셋 정규식 ${db?.presetRegex?.length ?? 0}개 (이번 질문과 무관해 상세 생략. 정규식 내용이 필요하면 지어내지 말고 '정규식 보여 줘'처럼 다시 물어 달라고 해)`
 
-    // 7. Active Character Sheet (Description, Personality, Scenario, Greeting, Notes) & Lorebooks
+    // 7. Active Character Sheet & Lorebooks — full text only when the question is about bot content
+    const moduleLoreEntries: loreBook[] = activeModules.flatMap((m: any) => m.lorebook ?? [])
+    const loreBlobs = [...(curChar?.globalLore ?? []), ...(curChat?.localLore ?? []), ...moduleLoreEntries]
+        .map((e) => `${e?.comment ?? ''} ${e?.key ?? ''} ${e?.content ?? ''}`)
+    const singleSheet = curChar && curChar.type !== 'group' ? (curChar as character) : null
+    const sheetBlobs = [singleSheet?.desc, singleSheet?.personality, singleSheet?.scenario, curChar?.firstMessage]
+    const expandBotContent = intent.botContent || hasKeywordHit([...loreBlobs, ...sheetBlobs], keywords)
+
     let charSheetSection = '- 현재 열려 있는 캐릭터(채팅방)가 없습니다.'
-    if (curChar) {
+    if (curChar && !expandBotContent) {
+        charSheetSection = [
+            `- 캐릭터 이름: "${curChar.name}" | chaId: ${curChar.chaId}`,
+            `- 현재 채팅방: "${curChat?.name || '기본 채팅'}" (메시지 ${curChat?.message?.length ?? 0}개, 바인딩 페르소나: "${activePersona?.name || db?.username || '기본'}")`,
+            `- (이번 질문과 무관해 디스크립션·로어북 원문은 생략. 봇 내용이 필요하면 지어내지 말고 다시 물어 달라고 해)`,
+        ].join('\n')
+    } else if (curChar) {
         const isSingle = curChar.type !== 'group'
         const single = isSingle ? (curChar as character) : null
         const fmIdx = curChat?.fmIndex ?? -1
@@ -563,7 +608,9 @@ export function buildAlphaLiveContext(userQuery: string): string {
         ].filter(Boolean).join('\n')
     }
 
-    const loreSummary = summarizeLorebooksForQuery(curChar, activeModules, keywords)
+    const loreSummary = expandBotContent
+        ? summarizeLorebooksForQuery(curChar, activeModules, keywords)
+        : `- 로어북 개수: 봇 ${curChar?.globalLore?.length ?? 0}개 · 현재 채팅 ${curChat?.localLore?.length ?? 0}개 · 켜진 모듈 ${moduleLoreEntries.length}개 (상세 생략)`
 
     // 8. Relevant Settings Search Hits
     const settingHits = findSettingsForNaturalQuery(userQuery, 8)
@@ -591,9 +638,7 @@ export function buildAlphaLiveContext(userQuery: string): string {
         moduleLines,
         '',
         `[5. 정규식 스크립트 (봇 · 켜진 모듈 · 프리셋)]`,
-        botRegexSummary,
-        moduleRegexSummary,
-        presetRegexSummary,
+        regexSection,
         '',
         `[6. 현재 열려 있는 봇 시트 (디스크립션 · 성격 · 시나리오 · 노트 · 첫 메시지)]`,
         charSheetSection,
@@ -606,10 +651,11 @@ export function buildAlphaLiveContext(userQuery: string): string {
 
 // ------------------------------------------------------------------ A's System Prompt
 
-export function buildAlphaSystemPrompt(userName: string, liveContext: string): string {
+export function buildAlphaSystemPrompt(userName: string, liveContext: string, includeSparkCatalog = true): string {
     const who = userName && userName !== 'User' ? userName : '정민'
-    const skinIds = SPARK_SKINS.map((s) => `${s.id}(${s.label})`).join(', ')
-    const partIds = SPARK_PARTS_CATALOG.map((p) => `${p.id}(${p.label})`).join(', ')
+    const sparkCatalog = includeSparkCatalog
+        ? `${SPARK_SKINS.length}개 스킨(${SPARK_SKINS.map((s) => `${s.id}(${s.label})`).join(', ')}), ${SPARK_PARTS_CATALOG.length}개 파트별 ON/OFF(${SPARK_PARTS_CATALOG.map((p) => `${p.id}(${p.label})`).join(', ')})`
+        : `${SPARK_SKINS.length}개 스킨, ${SPARK_PARTS_CATALOG.length}개 파트별 ON/OFF (id 목록은 스파크 관련 질문에서만 제공되니 지금은 spark.skin/spark.part 액션을 만들지 마)`
 
     return `너는 미니리스(MINIRisu — ${who} 전용으로 개조된 안드로이드 RisuAI 앱) 안에 상주하는 전담 개발자 캐릭터 **A(알파)**야.
 
@@ -623,7 +669,7 @@ export function buildAlphaSystemPrompt(userName: string, liveContext: string): s
 
 [미니리스 주요 기능 위치 안내 사전]
 - 설정 → MINIRisu 탭 ([[JUMP:tab:90]]): 빠른/완전 백업(.bin) 및 복원, 채팅 이동 점(네비의 신), 말풍선 버튼 배치, 큰 글쓰기 창, 앱 업데이트 확인
-- 스파크 테마 설정 ([[JUMP:panel:sparkTheme]]): 38개 스킨(${skinIds}), 18개 파트별 ON/OFF(${partIds}), 화자 지정색, 캐릭터/페르소나 사진 카드
+- 스파크 테마 설정 ([[JUMP:panel:sparkTheme]]): ${sparkCatalog}, 화자 지정색, 캐릭터/페르소나 사진 카드
 - 에셋의 신 ([[JUMP:panel:assetGod]]): 봇·모듈 에셋 폴더 정리, 일괄 이름 변경, 중복 정리, ZIP 내보내기 (봇 편집 → 디스플레이 탭에서도 열림)
 - 정리의 신 ([[JUMP:panel:organizeGod]]): 봇·채팅·모듈 로어북 폴더 정리, 정규식 실행 추적기, 요약 관리
 - 봇 관리 · 휴지통 ([[JUMP:panel:botManager]]): 캐릭터 개별 백업, 메모, 삭제한 봇 복구
@@ -782,13 +828,60 @@ function validateAndDescribeAction(raw: any): { payload: AlphaActionPayload; lab
 
 let actionSeq = 0
 
+interface ActionDirective {
+    start: number
+    end: number
+    json: string | null
+}
+
+/**
+ * Finds `[[ACTION:{...}]]` directives with a brace-depth scanner that respects JSON strings,
+ * so values containing `}` or `]]` don't cut the JSON short. Directly wrapping backticks are consumed too.
+ */
+function extractActionDirectives(text: string): ActionDirective[] {
+    const out: ActionDirective[] = []
+    const headRe = /\[\[\s*ACTION\s*:\s*/gi
+    let m: RegExpExecArray | null
+    while ((m = headRe.exec(text))) {
+        let i = m.index + m[0].length
+        if (text[i] !== '{') continue
+        const jsonStart = i
+        let depth = 0
+        let inStr = false
+        for (; i < text.length; i++) {
+            const ch = text[i]
+            if (inStr) {
+                if (ch === '\\') i++
+                else if (ch === '"') inStr = false
+                continue
+            }
+            if (ch === '"') inStr = true
+            else if (ch === '{') depth++
+            else if (ch === '}' && --depth === 0) break
+        }
+        if (depth !== 0) break // unterminated: leave the rest untouched
+        const jsonEnd = i + 1
+        const tail = /^\s*\]\]/.exec(text.slice(jsonEnd))
+        if (!tail) continue
+        let start = m.index
+        let end = jsonEnd + tail[0].length
+        if (text[start - 1] === '`' && text[end] === '`') {
+            start--
+            end++
+        }
+        out.push({ start, end, json: text.slice(jsonStart, jsonEnd) })
+        headRe.lastIndex = end
+    }
+    return out
+}
+
 export function parseAlphaResponse(rawOutput: string): {
     cleanText: string
     jumps: AlphaJumpTarget[]
     actions: AlphaProposedAction[]
 } {
-    // Strip <Thoughts>...</Thoughts> reasoning blocks
-    let text = String(rawOutput ?? '').replace(/<Thoughts>[\s\S]*?<\/Thoughts>\s*/gi, '')
+    // Strip reasoning blocks (<Thoughts>, <think>, <thinking>) emitted by reasoning models
+    let text = String(rawOutput ?? '').replace(/<(Thoughts|think|thinking)>[\s\S]*?<\/\1>\s*/gi, '')
 
     const jumps: AlphaJumpTarget[] = []
     const seenJumpIds = new Set<string>()
@@ -802,12 +895,14 @@ export function parseAlphaResponse(rawOutput: string): {
     })
 
     const actions: AlphaProposedAction[] = []
-    text = text.replace(/\[\[\s*ACTION\s*:\s*(\{[\s\S]*?\})\s*\]\]/gi, (_m, rawJson) => {
+    for (const directive of extractActionDirectives(text).reverse()) {
+        // Remove right-to-left so earlier indices stay valid.
+        text = text.slice(0, directive.start) + text.slice(directive.end)
+        if (!directive.json) continue
         try {
-            const parsed = JSON.parse(rawJson)
-            const valid = validateAndDescribeAction(parsed)
+            const valid = validateAndDescribeAction(JSON.parse(directive.json))
             if (valid) {
-                actions.push({
+                actions.unshift({
                     id: `alpha-act-${++actionSeq}`,
                     label: valid.label,
                     payload: valid.payload,
@@ -815,10 +910,9 @@ export function parseAlphaResponse(rawOutput: string): {
                 })
             }
         } catch {
-            // Ignore malformed JSON directive
+            console.warn('[A] malformed ACTION directive ignored:', directive.json.slice(0, 200))
         }
-        return ''
-    })
+    }
 
     return {
         cleanText: text.replace(/\n{3,}/g, '\n\n').trim(),
@@ -829,14 +923,13 @@ export function parseAlphaResponse(rawOutput: string): {
 
 // ------------------------------------------------------------------ Reversible Action Execution & Lossless Undo
 
-const disabledRegexPreviousType = new WeakMap<customscript, string>()
-
 function refreshChatDisplay(): void {
     resetScriptCache()
     ReloadGUIPointer.update((v) => v + 1)
 }
 
 export async function executeAlphaAction(action: AlphaProposedAction): Promise<void> {
+    await ensureActiveChatHydrated()
     const db = DBState.db
     const charIdx = get(selectedCharID)
     const curChar = charIdx >= 0 ? db?.characters?.[charIdx] : null
@@ -1048,14 +1141,8 @@ export async function executeAlphaAction(action: AlphaProposedAction): Promise<v
                 }
                 const script = curChar.customscript[p.index]
                 const prevType = script.type
-                if (!p.enabled) {
-                    if (script.type !== 'disabled') {
-                        disabledRegexPreviousType.set(script, script.type)
-                    }
-                    script.type = 'disabled'
-                } else {
-                    script.type = disabledRegexPreviousType.get(script) || (script.type === 'disabled' ? 'editdisplay' : script.type)
-                }
+                const prevDisabledFrom = script.disabledFrom
+                setRegexScriptEnabled(script, p.enabled)
                 curChar.reloadKeys = (curChar.reloadKeys ?? 0) + 1
                 markCharacterDirtyByIndex(db.characters, charIdx, chatIdx)
                 refreshChatDisplay()
@@ -1063,6 +1150,8 @@ export async function executeAlphaAction(action: AlphaProposedAction): Promise<v
                     summary: `정규식 타입을 '${prevType}'(으)로 복원`,
                     restore: () => {
                         script.type = prevType
+                        if (prevDisabledFrom === undefined) delete script.disabledFrom
+                        else script.disabledFrom = prevDisabledFrom
                         curChar.reloadKeys = (curChar.reloadKeys ?? 0) + 1
                         markCharacterDirtyByIndex(db.characters, charIdx, chatIdx)
                         refreshChatDisplay()
@@ -1200,15 +1289,38 @@ async function readStreamToString(stream: ReadableStream<Record<string, string>>
     return latest
 }
 
+/**
+ * MINIRisu keeps inactive chats offloaded (lazy). Before A reads chat lore / messages or edits chat-scoped
+ * data, hydrate ONLY the currently open chat (never hydrateAllLazyChats, which would blow memory).
+ */
+async function ensureActiveChatHydrated(): Promise<void> {
+    const charIdx = get(selectedCharID)
+    const curChar = charIdx >= 0 ? DBState.db?.characters?.[charIdx] : null
+    const curChat = curChar?.chats?.[curChar?.chatPage ?? 0]
+    if (!curChat) return
+    try {
+        await hydrateChat(curChat)
+    } catch (e) {
+        console.warn('[A] active chat hydrate failed', e)
+    }
+}
+
 export async function askAlphaAssistant(
     history: readonly AlphaChatMessage[],
     userQuery: string,
     abortSignal?: AbortSignal,
 ): Promise<AlphaChatMessage> {
+    await ensureActiveChatHydrated()
     const db = DBState.db
     const resolvedModel = resolveEffectiveAlphaModel()
-    const liveContext = buildAlphaLiveContext(userQuery)
-    const systemPrompt = buildAlphaSystemPrompt(db?.username || '정민', liveContext)
+    // Follow-ups like "그거 꺼 줘" inherit the topic of the previous user turns.
+    const intentSource = [...history.filter((m) => m.role === 'user').slice(-2).map((m) => m.text), userQuery].join('\n')
+    const liveContext = buildAlphaLiveContext(userQuery, intentSource)
+    const systemPrompt = buildAlphaSystemPrompt(
+        db?.username || '정민',
+        liveContext,
+        detectAlphaQueryIntent(intentSource).spark,
+    )
 
     const recentTurns = history.slice(-10)
     const formated: OpenAIChat[] = [
@@ -1242,7 +1354,8 @@ export async function askAlphaAssistant(
                 useStreaming: false,
                 noMultiGen: true,
                 staticModel: resolvedModel.modelId,
-                maxTokens: Math.min(Math.max(db?.maxResponse ?? 1200, 900), 2200),
+                // Reasoning models can spend thousands of tokens before the visible answer; keep enough headroom.
+                maxTokens: Math.min(Math.max(db?.maxResponse ?? 0, 4096), 8192),
                 temperature: 0.35,
                 tools: [],
                 blockPlugins: false,

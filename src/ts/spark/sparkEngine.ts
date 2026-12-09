@@ -408,8 +408,25 @@ function overlapsRange(start: number, end: number, ranges: readonly SpanRange[])
 
 const HTML_BLOCK_OPEN_RE = /^<(div|section|article|aside|details|summary|table|thead|tbody|tr|style|script|blockquote|figure|ul|ol|pre|svg|iframe|form|header|footer|nav|main|lb-[\w-]+|ip-[\w-]+|imh-[\w-]+|status[\w-]*|GigaTrans)\b[^>]*>/i
 const HTML_SELF_CLOSE_RE = /\/>\s*$/
-const BRACKET_BLOCK_OPEN_RE = /^\[([A-Z][A-Z0-9_]*)(?::[^\]\r\n]*)?\]$/
+// Paired control/data block opener with an identifier-style tag: `[SKIP_RECORD]`, `[skip_record]`, `[LOG-2: x]`,
+// also wrapped in `**…**`. Only treated as a block when the matching `[/TAG]` actually exists ahead.
+// Human-readable section headers (`[인상 깊은 장면]...[/인상 깊은 장면]`) are NOT blocks: only their marker lines are
+// skipped, so the prose/dialogue inside still gets Spark styling (module regexes rely on that).
+const BRACKET_BLOCK_OPEN_RE = /^\[([A-Za-z][A-Za-z0-9_-]*)(?::[^\]\r\n]*)?\]$/
 const BRACKET_MARKER_LINE_RE = /^\[\/?[^\[\]\n\r<>]{1,48}\]$/
+// A bracketed line ending like a sentence (`[조용한 정적이 흘렀다.]`) is narration, not a module marker.
+const BRACKET_SENTENCE_END_RE = /[.!?。！？…~"”'’)）]\s*\]$/u
+
+function stripMarkdownEmphasisWrap(s: string): string {
+    return s.replace(/^(\*{1,3}|_{1,3})(\[[\s\S]*\])\1$/, '$2')
+}
+
+function isBracketMarkerLine(trimmed: string): boolean {
+    const t = stripMarkdownEmphasisWrap(trimmed)
+    if (!BRACKET_MARKER_LINE_RE.test(t)) return false
+    if (t.startsWith('[/')) return true
+    return !BRACKET_SENTENCE_END_RE.test(t)
+}
 const EMOJI_ATOM_SRC = String.raw`(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u2600-\u27BF\u2B00-\u2BFF])(?:\uFE0F|\uFE0E|\p{Emoji_Modifier})*`
 const EMOJI_LEAD_SRC = String.raw`${EMOJI_ATOM_SRC}(?:\u200D${EMOJI_ATOM_SRC})*`
 const CUE_LINE_RE = new RegExp(
@@ -810,9 +827,9 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             outLines.push(line)
             continue
         }
-        const bracketOpen = trimmed.match(BRACKET_BLOCK_OPEN_RE)
+        const bracketOpen = stripMarkdownEmphasisWrap(trimmed).match(BRACKET_BLOCK_OPEN_RE)
         if (bracketOpen) {
-            const closeMarker = `[/${bracketOpen[1]}]`
+            const closeMarker = `[/${bracketOpen[1].trim()}]`
             if (lines.slice(i + 1).some((ahead) => ahead.trim() === closeMarker || ahead.includes(closeMarker))) {
                 bracketCloseTag = closeMarker
                 outLines.push(line)
@@ -863,7 +880,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             trimmed.startsWith('<!--') ||
             trimmed.startsWith('[Scene|') ||
             trimmed.startsWith('{{') ||
-            (BRACKET_MARKER_LINE_RE.test(trimmed) && !POV_LINE_RE.test(trimmed) && !TIP_LINE_RE.test(trimmed)) ||
+            (isBracketMarkerLine(trimmed) && !POV_LINE_RE.test(trimmed) && !TIP_LINE_RE.test(trimmed)) ||
             (trimmed.startsWith('<') && trimmed.endsWith('>')) ||
             (trimmed.startsWith('[') && overlapsRange(lineStart, lineEnd, foreignClaims))
         ) {

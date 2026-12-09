@@ -230,11 +230,15 @@ describe('alphaAssistant (Developer Persona A)', () => {
         expect(ctx).toContain('시노자키가 따뜻한 물과 위장약을 건네주었다')
         // Includes recent devLog error
         expect(ctx).toContain('TypeError: sample failure in test plugin')
-        // Includes plugins, modules, and regexes
+        // Includes plugins and modules; regex details are omitted for a lore question (count summary only)
         expect(ctx).toContain('기억 노트')
-        expect(ctx).toContain('돗포 상태창 정규식')
-        expect(ctx).toContain('야스스킵 css')
-        expect(ctx).toContain('콜라맛 장면 표시')
+        expect(ctx).toContain('개수 요약: 봇 정규식 1개')
+        expect(ctx).not.toContain('돗포 상태창 정규식')
+        // A regex/display question expands every regex layer
+        const rxCtx = buildAlphaLiveContext('야스스킵 css가 안 먹는데 정규식 봐 줘')
+        expect(rxCtx).toContain('돗포 상태창 정규식')
+        expect(rxCtx).toContain('야스스킵 css')
+        expect(rxCtx).toContain('콜라맛 장면 표시')
         // NEVER leaks secret token values!
         expect(ctx).not.toContain('ghp_SUPER_SECRET_12345')
         expect(ctx).toContain('github_token=[보안 숨김]')
@@ -299,6 +303,44 @@ describe('alphaAssistant (Developer Persona A)', () => {
         expect(mockDb.unformatQuotes).toBe(true)
         await undoAlphaAction(parsed.actions[3])
         expect(mockDb.unformatQuotes).toBe(false)
+    })
+
+    it('keeps simple questions light: no description, lore bodies, or regex details', () => {
+        const ctx = buildAlphaLiveContext('백업 어디서 해?')
+        expect(ctx).not.toContain('양복 안주머니에 위장약')
+        expect(ctx).not.toContain('따뜻한 물과 위장약')
+        expect(ctx).not.toContain('돗포 상태창 정규식')
+        expect(ctx).toContain('로어북 개수: 봇 1개')
+    })
+
+    it('restores the original regex type after an app restart (persisted disabledFrom)', async () => {
+        mockDb.characters[0].customscript[0].type = 'editoutput'
+        const off = parseAlphaResponse('[[ACTION:{"kind":"botRegex.toggle","index":0,"enabled":false}]]').actions[0]
+        await executeAlphaAction(off)
+        expect(mockDb.characters[0].customscript[0].type).toBe('disabled')
+        expect(mockDb.characters[0].customscript[0].disabledFrom).toBe('editoutput')
+        // Simulate restart: the saved object round-trips through JSON, no in-memory state survives
+        mockDb.characters[0].customscript = JSON.parse(JSON.stringify(mockDb.characters[0].customscript))
+        const on = parseAlphaResponse('[[ACTION:{"kind":"botRegex.toggle","index":0,"enabled":true}]]').actions[0]
+        await executeAlphaAction(on)
+        expect(mockDb.characters[0].customscript[0].type).toBe('editoutput')
+        expect(mockDb.characters[0].customscript[0].disabledFrom).toBeUndefined()
+        await undoAlphaAction(on)
+        expect(mockDb.characters[0].customscript[0].type).toBe('disabled')
+        expect(mockDb.characters[0].customscript[0].disabledFrom).toBe('editoutput')
+    })
+
+    it('parses ACTION JSON containing braces/brackets in strings and strips wrapping backticks', () => {
+        const parsed = parseAlphaResponse([
+            '<think>숨김</think>플러그인 꺼 둘게.',
+            '`[[ACTION:{"kind":"plugin.toggle","name":"weird}]]name","enabled":false}]]`',
+            '[[ACTION:{"kind":"spark.toggle","enabled":true}]] 끝.',
+        ].join('\n'))
+        expect(parsed.actions.map((a) => a.payload.kind)).toEqual(['plugin.toggle', 'spark.toggle'])
+        expect((parsed.actions[0].payload as any).name).toBe('weird}]]name')
+        expect(parsed.cleanText).not.toContain('`')
+        expect(parsed.cleanText).not.toContain('숨김')
+        expect(parsed.cleanText).toContain('끝.')
     })
 
     it('falls back cleanly to local diagnostic & setting search when the LLM request fails', async () => {
