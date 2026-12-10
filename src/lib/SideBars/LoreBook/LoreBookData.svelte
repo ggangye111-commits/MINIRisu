@@ -19,6 +19,7 @@
         return text.length > TITLE_MAX ? text.slice(0, TITLE_MAX) + '…' : text
     }
     import TextAreaInput from "../../UI/GUI/TextAreaInput.svelte";
+    import CbsConditionPreview from "../../Others/CbsConditionPreview.svelte";
     import { tokenizeAccurate } from "src/ts/tokenizer";
     import { DBState } from "src/ts/stores.svelte";
     import LoreBookList from "./LoreBookList.svelte";
@@ -266,6 +267,7 @@
             {/if}
             <span class="text-textcolor mt-4 mb-2">{language.prompt}</span>
             <TextAreaInput highlight autocomplete="off" bind:value={value.content} />
+            <CbsConditionPreview content={value.content} />
             {#await getTokens(value.content)}
                 <span class="text-textcolor2 mt-2 mb-2 text-sm risu-token-count">{tokens} {language.tokens}</span>
             {:then e}

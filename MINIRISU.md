@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- **로어북 CBS 조건 분기(`{{#when}}`, `{{#if}}`, `{{:else}}`) 실시간 ON/OFF CSS 표시**: `cbsConditionPreview.ts`와 `CbsConditionPreview.svelte`를 추가해 정리의 신(`OrganizeGodPanel.svelte`) 로어북 목록(`IF ON/OFF` 칩)·편집창 및 기본 로어북 편집창(`LoreBookData.svelte`)에서 현재 채팅방의 토글·변수·`firstmsgindex` 기준으로 켜진 구간(민트 `ON`)과 꺼진 구간(흐린 회색 `OFF`) 및 현재 변수 값을 실시간 구분해 보여줌.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.

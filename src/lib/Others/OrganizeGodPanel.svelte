@@ -39,6 +39,8 @@
         XIcon,
     } from "@lucide/svelte";
     import BackLayer from "src/lib/UI/BackLayer.svelte";
+    import CbsConditionPreview from "./CbsConditionPreview.svelte";
+    import { evaluateCbsConditionPreview, hasCbsConditional } from "src/ts/organizeGod/cbsConditionPreview";
     import { DBState, selectedCharID } from "src/ts/stores.svelte";
     import type { character, customscript, loreBook } from "src/ts/storage/database.svelte";
     import { moduleUpdate, type RisuModule } from "src/ts/process/modules";
@@ -1395,6 +1397,23 @@
                                     <div class="flex items-center gap-1.5 min-w-0">
                                         <span class="og-order-mono">#{item.insertorder}</span>
                                         <span class="og-row-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
+                                        {#if hasCbsConditional(item.content)}
+                                            {@const cbsStat = evaluateCbsConditionPreview(item.content, { chara: targetChar ?? (DBState.db.characters?.[$selectedCharID] ?? null) })}
+                                            <span
+                                                class="og-cbs-chip"
+                                                class:og-cbs-on={cbsStat.activeBranchCount > 0}
+                                                class:og-cbs-off={cbsStat.activeBranchCount === 0}
+                                                title={`조건 분기 켜짐 ${cbsStat.activeBranchCount}개 · 꺼짐 ${cbsStat.inactiveBranchCount}개`}
+                                            >
+                                                {#if cbsStat.activeBranchCount === 0}
+                                                    IF OFF
+                                                {:else if cbsStat.inactiveBranchCount === 0}
+                                                    IF ON
+                                                {:else}
+                                                    IF {cbsStat.activeBranchCount}/{cbsStat.activeBranchCount + cbsStat.inactiveBranchCount}
+                                                {/if}
+                                            </span>
+                                        {/if}
                                     </div>
                                     <span
                                         class="og-status-text"
@@ -1521,6 +1540,10 @@
                                 <span>내용 (Prompt)</span>
                                 <textarea class="og-area-input" rows="5" value={item.content} oninput={(e) => { item.content = e.currentTarget.value; markCurrentDirty() }}></textarea>
                             </label>
+                            <CbsConditionPreview
+                                content={item.content}
+                                chara={targetChar ?? (DBState.db.characters?.[$selectedCharID] ?? null)}
+                            />
                         </div>
                     {/if}
                 {/snippet}
@@ -2034,6 +2057,9 @@
         touch-action: pan-y;
     }
     .og-disabled-row { opacity: 0.48; }
+    .og-cbs-chip { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; white-space: nowrap; flex-shrink: 0; letter-spacing: 0.02em; }
+    .og-cbs-on { background: rgba(52, 211, 153, 0.16); border: 1px solid rgba(52, 211, 153, 0.4); color: #6ee7b7; }
+    .og-cbs-off { background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.25); color: #94a3b8; }
     .og-row-hit { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 5px; }
     .og-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .og-order-mono { font-family: monospace; font-size: 10.5px; color: #6e7788; flex-shrink: 0; }
