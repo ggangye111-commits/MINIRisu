@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onDestroy, tick } from "svelte";
+    import { onDestroy, tick, untrack } from "svelte";
     import {
         ChevronLeftIcon,
         FastForwardIcon,
@@ -228,8 +228,10 @@
         const count = steps.length
         if (key !== lastSessionKey && count > 0) {
             lastSessionKey = key
-            const saved = getSavedVnStep(session.roomKey, session.msgKey)
-            startStepTyping(Math.min(saved, count - 1))
+            untrack(() => {
+                const saved = getSavedVnStep(session.roomKey, session.msgKey)
+                startStepTyping(Math.min(saved, count - 1))
+            })
         }
     })
 

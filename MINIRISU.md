@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- **포커스 블러·미연시 전환 시 `state_unsafe_mutation` 오류 수정**: `isMessageUnreadForReadingMode`를 `$state`를 전혀 수정하지 않는 순수 읽기 함수로 변경하고, 기준선 초기화는 버튼 클릭 이벤트(`ReadingModeQuickBar.svelte`)에서만 실행하도록 수정 + `ChatBody.svelte`·`VisualNovelReaderModal.svelte` `$effect` 내부 상태 쓰기를 `untrack`으로 격리.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.

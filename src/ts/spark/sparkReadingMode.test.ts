@@ -69,6 +69,12 @@ describe('sparkReadingMode, breathSplit & Visual Novel parser', () => {
             { chatId: 'latest-bot', role: 'char', data: '지금 막 읽으려는 최신 응답' },
         ]
         const roomKey = 'chat:test-room'
+
+        // Pure read-only check before baseline exists MUST NOT mutate progressByRoom (prevents Svelte 5 state_unsafe_mutation!)
+        expect(isMessageUnreadForReadingMode(roomKey, 0, buildReadingMsgKey(msgs[0], 0), 'char', msgs)).toBe(false)
+        expect(isMessageUnreadForReadingMode(roomKey, 2, buildReadingMsgKey(msgs[2], 2), 'char', msgs)).toBe(true)
+        expect(readingModeState.progressByRoom[roomKey]).toBeUndefined()
+
         ensureRoomReadingBaseline(roomKey, msgs)
 
         // Old messages before baseline are NOT locked

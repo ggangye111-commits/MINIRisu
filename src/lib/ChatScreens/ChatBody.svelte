@@ -1,6 +1,6 @@
 <script lang="ts">
     import isEqual from "lodash/isEqual"
-    import { tick } from "svelte"
+    import { tick, untrack } from "svelte"
     import { DBState, selectedCharID } from 'src/ts/stores.svelte'
     import { sleep } from "src/ts/util"
     import { alertError } from "../../ts/alert"
@@ -193,7 +193,7 @@
             readingModeState.activeVn === null &&
             !readingModeState.vnDismissedAutoOpen[activeRoomMeta.msgKey]
         ) {
-            launchVnForThisMessage()
+            untrack(() => launchVnForThisMessage())
         }
     })
 

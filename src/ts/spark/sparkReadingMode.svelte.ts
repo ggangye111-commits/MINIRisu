@@ -154,9 +154,19 @@ export function buildReadingMsgKey(
 }
 
 /**
- * Ensures a room has a baseline initialized so enabling Blur/VN mode doesn't suddenly lock 100 old messages.
- * When initialized for the first time in a room, only the latest bot response (if the last message is a bot reply)
- * and any future bot responses are tracked as unread.
+ * Pure read-only baseline computation (safe inside Svelte 5 `$derived` — NEVER mutates `$state`).
+ */
+function computeBaselineIndex(
+    messages: ReadonlyArray<{ role?: string; chatId?: string; data?: string }> | undefined,
+): number {
+    const total = messages?.length ?? 0
+    const lastIsChar = total > 0 && messages?.[total - 1]?.role === 'char'
+    return lastIsChar ? Math.max(0, total - 1) : total
+}
+
+/**
+ * Ensures a room has a persisted baseline in `readingModeState.progressByRoom`.
+ * ONLY call this from event handlers / actions (never inside `$derived`!).
  */
 export function ensureRoomReadingBaseline(
     roomKey: string,
@@ -165,17 +175,14 @@ export function ensureRoomReadingBaseline(
     const existing = readingModeState.progressByRoom[roomKey]
     const total = messages?.length ?? 0
     if (existing) {
-        // If messages were deleted/rolled back so total < baselineIndex, clamp baselineIndex down cleanly
         if (total < existing.baselineIndex) {
             existing.baselineIndex = Math.max(0, total - 1)
             persistProgress()
         }
         return existing
     }
-    const lastIsChar = total > 0 && messages?.[total - 1]?.role === 'char'
-    const baselineIndex = lastIsChar ? Math.max(0, total - 1) : total
     const created: RoomReadingProgress = {
-        baselineIndex,
+        baselineIndex: computeBaselineIndex(messages),
         completed: [],
         revealed: {},
         vnStep: {},
@@ -185,6 +192,9 @@ export function ensureRoomReadingBaseline(
     return created
 }
 
+/**
+ * Pure read-only check — safe to call inside `$derived` without triggering `state_unsafe_mutation`.
+ */
 export function isMessageUnreadForReadingMode(
     roomKey: string | undefined,
     msgIndex: number,
@@ -193,9 +203,15 @@ export function isMessageUnreadForReadingMode(
     messages: ReadonlyArray<{ role?: string; chatId?: string; data?: string }> | undefined,
 ): boolean {
     if (!roomKey || role !== 'char' || msgIndex < 0) return false
-    const prog = ensureRoomReadingBaseline(roomKey, messages)
-    if (msgIndex < prog.baselineIndex) return false
-    return !prog.completed.includes(msgKey)
+    const existing = readingModeState.progressByRoom[roomKey]
+    if (!existing) {
+        const baseline = computeBaselineIndex(messages)
+        return msgIndex >= baseline
+    }
+    const total = messages?.length ?? 0
+    const effectiveBaseline = total < existing.baselineIndex ? Math.max(0, total - 1) : existing.baselineIndex
+    if (msgIndex < effectiveBaseline) return false
+    return !existing.completed.includes(msgKey)
 }
 
 export function getRevealedBlockSet(roomKey: string | undefined, msgKey: string): Set<number> {

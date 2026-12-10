@@ -3,6 +3,7 @@
     import { DBState, selectedCharID } from "src/ts/stores.svelte";
     import {
         buildReadingMsgKey,
+        ensureRoomReadingBaseline,
         readingModeState,
         reLockMessageForReading,
         setBreathSplitEnabled,
@@ -14,6 +15,18 @@
     let breathSplit = $derived(readingModeState.settings.breathSplit)
 
     function selectMode(next: SparkReadingModeId) {
+        if (next !== 'normal') {
+            const curChar = DBState.db?.characters?.[$selectedCharID]
+            const curChat = curChar?.chats?.[curChar?.chatPage ?? 0]
+            const roomKey = curChat?.id
+                ? `chat:${curChat.id}`
+                : curChar?.chaId
+                    ? `char:${curChar.chaId}:${curChar?.chatPage ?? 0}`
+                    : undefined
+            if (roomKey) {
+                ensureRoomReadingBaseline(roomKey, curChat?.message)
+            }
+        }
         setSparkReadingMode(next)
     }
 
