@@ -43,6 +43,8 @@
     import AssetGodPanel from './lib/Others/AssetGodPanel.svelte';
     import OrganizeGodPanel from './lib/Others/OrganizeGodPanel.svelte';
     import SparkSettingsPanel from './lib/Others/SparkSettingsPanel.svelte';
+    import VisualNovelReaderModal from './lib/Others/VisualNovelReaderModal.svelte';
+    import { readingModeState } from './ts/spark/sparkReadingMode.svelte';
     import AlphaAssistantModal from './lib/Setting/AlphaAssistantModal.svelte';
     import SparkCutinOverlay from './lib/Others/SparkCutinOverlay.svelte';
     import SparkTouchEffects from './lib/Others/SparkTouchEffects.svelte';
@@ -376,6 +378,9 @@
     {#if minirisuPanels.alphaChat}
         <AlphaAssistantModal />
         <BackLayer onback={() => { minirisuPanels.alphaChat = false }} />
+    {/if}
+    {#if readingModeState.activeVn}
+        <VisualNovelReaderModal session={readingModeState.activeVn} />
     {/if}
     {#if activeSparkCutin}
         <SparkCutinOverlay

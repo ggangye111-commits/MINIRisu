@@ -20,6 +20,12 @@
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
     import { alertConfirm } from "src/ts/alert";
     import { ensurePreviewSkinLoaded, SPARK_SKINS } from "src/ts/spark/sparkSkins";
+    import {
+        readingModeState,
+        setBreathSplitEnabled,
+        setSparkReadingMode,
+        setVnTypewriterSpeed,
+    } from "src/ts/spark/sparkReadingMode.svelte";
     import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
     import PersonaBindBar from "./PersonaBindBar.svelte";
     import {
@@ -829,6 +835,59 @@
                         saveSparkPalette()
                     }} />
                 </label>
+
+                <div class="pt-2 border-t border-[#d8e1f0] space-y-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="text-xs font-bold text-[#414e66]">읽기 모드</span>
+                        <div class="sp-mini-seg">
+                            <button
+                                type="button"
+                                class:active={readingModeState.settings.mode === 'normal'}
+                                onclick={() => setSparkReadingMode('normal')}
+                            >기본</button>
+                            <button
+                                type="button"
+                                class:active={readingModeState.settings.mode === 'blur'}
+                                onclick={() => setSparkReadingMode('blur')}
+                            >포커스 블러</button>
+                            <button
+                                type="button"
+                                class:active={readingModeState.settings.mode === 'vn'}
+                                onclick={() => setSparkReadingMode('vn')}
+                            >미연시</button>
+                        </div>
+                    </div>
+                    <label class="sp-check-line">
+                        <span>호흡 쪼개기 (긴 서술 문단을 1~2문장 단위로 자동 줄나눔)</span>
+                        <input
+                            type="checkbox"
+                            checked={readingModeState.settings.breathSplit}
+                            onchange={(e) => setBreathSplitEnabled(e.currentTarget.checked)}
+                        />
+                    </label>
+                    {#if readingModeState.settings.mode === 'vn'}
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-xs font-semibold text-[#55657f]">미연시 타자기 속도</span>
+                            <div class="sp-mini-seg">
+                                <button
+                                    type="button"
+                                    class:active={readingModeState.settings.vnSpeed === 'fast'}
+                                    onclick={() => setVnTypewriterSpeed('fast')}
+                                >빠름</button>
+                                <button
+                                    type="button"
+                                    class:active={readingModeState.settings.vnSpeed === 'normal'}
+                                    onclick={() => setVnTypewriterSpeed('normal')}
+                                >보통</button>
+                                <button
+                                    type="button"
+                                    class:active={readingModeState.settings.vnSpeed === 'instant'}
+                                    onclick={() => setVnTypewriterSpeed('instant')}
+                                >즉시</button>
+                            </div>
+                        </div>
+                    {/if}
+                </div>
             </div>
 
             <!-- User Aliases -->

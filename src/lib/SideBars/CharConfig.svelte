@@ -15,6 +15,7 @@
     import { SPARK_SKINS } from 'src/ts/spark/sparkSkins';
     import { getSparkWorldPack } from 'src/ts/spark/sparkWorldPacks';
     import PersonaBindBar from '../Others/PersonaBindBar.svelte';
+    import ReadingModeQuickBar from './ReadingModeQuickBar.svelte';
     import Check from "../UI/GUI/CheckInput.svelte";
     import { addCharEmotion, addingEmotion, getCharImage, rmCharEmotion, selectCharImg, makeGroupImage, removeChar, changeCharImage } from "../../ts/characters";
     import LoreBook from "./LoreBook/LoreBookSetting.svelte";
@@ -354,6 +355,7 @@
         {#if personaPickerOpen}
             <PersonaBindBar charIndex={$selectedCharID} drawerOnly bind:pickerOpen={personaPickerOpen} />
         {/if}
+        <ReadingModeQuickBar />
     </div>
 {/if}
 

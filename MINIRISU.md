@@ -47,6 +47,7 @@ Maven Central sometimes answers 429; just retry.
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
 - **로어북 CBS 조건 분기(`{{#when}}`, `{{#if}}`, `{{:else}}`) 실시간 ON/OFF CSS 표시**: `cbsConditionPreview.ts`와 `CbsConditionPreview.svelte`를 추가해 정리의 신(`OrganizeGodPanel.svelte`) 로어북 목록(`IF ON/OFF` 칩)·편집창 및 기본 로어북 편집창(`LoreBookData.svelte`)에서 현재 채팅방의 토글·변수·`firstmsgindex` 기준으로 켜진 구간(민트 `ON`)과 꺼진 구간(흐린 회색 `OFF`) 및 현재 변수 값을 실시간 구분해 보여줌.
+- **읽기 모드 3종(포커스 블러 · 미연시 게임 화면 · 호흡 쪼개기) 추가**: 왼쪽 사이드바(`SideChatList.svelte`, `CharConfig.svelte`의 `ReadingModeQuickBar.svelte`)와 스파크 설정에서 채팅 화면 버튼 추가 없이 즉시 전환 가능. `sparkReadingMode.svelte.ts`가 안 읽은 응답과 깨운 블록을 방별로 추적해 다 읽으면 영구 해제하며, `VisualNovelReaderModal.svelte` + `sparkVnParser.ts`가 삽화·스파크 스킨 색·원문/번역 대사·타자기·백로그·AUTO·스킵을 지원하고 `breathSplit`이 긴 서술 문단을 1~2문장 호흡으로 자동 줄나눔함.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.

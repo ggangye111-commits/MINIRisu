@@ -14,6 +14,7 @@ import { pluginV2 } from "../plugins/plugins.svelte";
 import { runTrigger } from "./triggers";
 import { decorateSparkDisplay } from "../spark/sparkEngine";
 import { SPARK_MODULE_REGEXES } from "../spark/sparkModuleAssets";
+import { readingModeState } from "../spark/sparkReadingMode.svelte";
 import { sparkStore } from "../spark/sparkSettings.svelte";
 
 const dreg = /{{data}}/g
@@ -201,6 +202,7 @@ export async function processScriptFull(
                 roomKey,
                 chatID,
                 foreignEditDisplayScripts: foreignCharAndModuleScripts,
+                breathSplit: readingModeState.settings.breathSplit,
             })
             // Run other module editdisplay scripts (e.g. Ipari status card) FIRST so Spark's
             // outer <section class="ssp-message"> layout wraps them cleanly inside the response box.

@@ -19,6 +19,7 @@
     import { bookmarkListOpen } from "src/ts/stores.svelte";
     import { language } from "src/lang";
     import Toggles from "./Toggles.svelte";
+    import ReadingModeQuickBar from "./ReadingModeQuickBar.svelte";
     import { changeChatTo, createChatCopyName } from "src/ts/globalApi.svelte";
 
     interface Props {
@@ -509,7 +510,10 @@
             </button>
         </div>
 
-        {#if DBState.db.characters[$selectedCharID]?.chaId !== '§playground'}            
+        {#if DBState.db.characters[$selectedCharID]?.chaId !== '§playground'}
+            <div class="mt-2">
+                <ReadingModeQuickBar />
+            </div>
             <Toggles bind:chara={chara} />
         {/if}
     </div>

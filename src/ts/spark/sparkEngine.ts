@@ -7,6 +7,7 @@
 // - Source-accurate tap-to-edit verifies raw `msg.data` slices before patching and falls back safely.
 
 import type { customscript } from '../storage/database.svelte'
+import { splitNarrationIntoBreaths } from './sparkReadingMode.svelte'
 import {
     isCharSpeakerName,
     isUserSpeakerName,
@@ -30,6 +31,7 @@ export interface SparkDisplayContext {
     roomKey?: string
     chatID?: number
     foreignEditDisplayScripts?: readonly customscript[]
+    breathSplit?: boolean
 }
 
 // ------------------------------------------------------------------ Quote Pair Registry (Exact r070!)
@@ -1039,19 +1041,28 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
         }
 
         const splitParts = cfg.splitInlineDialogue ? splitInlineDialogueInLine(line) : null
-        const bIdx = blockIndex++
         if (!splitParts) {
-            const decoratedNarration = line.includes('<') ? line : renderInlineQuotes(line)
-            outLines.push(`<span class="spark-edit-narration" data-spark-block="${bIdx}">${decoratedNarration}</span>`)
+            const breaths = ctx.breathSplit ? splitNarrationIntoBreaths(line) : [line]
+            const renderedBreaths = breaths.map((br) => {
+                const bIdx = blockIndex++
+                const decorated = br.includes('<') ? br : renderInlineQuotes(br)
+                return `<span class="spark-edit-narration${breaths.length > 1 ? ' spark-breath-chunk' : ''}" data-spark-block="${bIdx}">${decorated}</span>`
+            })
+            outLines.push(renderedBreaths.join('\n\n'))
         } else {
             const pieces: string[] = []
             for (const part of splitParts) {
                 if (part.kind === 'text') {
                     const t = part.text.trim()
                     if (t) {
-                        pieces.push(`<span class="spark-edit-narration spark-split-part" data-spark-block="${bIdx}">${renderInlineQuotes(t)}</span>`)
+                        const subBreaths = ctx.breathSplit ? splitNarrationIntoBreaths(t) : [t]
+                        for (const sb of subBreaths) {
+                            const bIdx = blockIndex++
+                            pieces.push(`<span class="spark-edit-narration spark-split-part" data-spark-block="${bIdx}">${renderInlineQuotes(sb)}</span>`)
+                        }
                     }
                 } else {
+                    const bIdx = blockIndex++
                     const isThought = part.pair?.kind === 'single'
                     const cueKind = isThought ? 'thought' : 'dialogue'
                     const displayBody = renderBilingualDialogueBody(part.text, cfg.bilingualMode, isThought, '#B8CFF2', 215)
