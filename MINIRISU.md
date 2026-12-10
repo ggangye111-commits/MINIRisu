@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- **미연시 화면 4가지 다듬기**: 에셋메이드 삽화 컨테이너 내부 캡션·대사가 대사창에 새어 나오지 않게 제거, `<img>`뿐 아니라 봇 에셋 정규식의 `background-image: url(...)` 카드도 범용으로 스테이지 CG에 띄우고 내부 태그(`gojo.cozy` 등) 텍스트 제외, `Volume`/`Chapter`/`h1~h4` 제목을 대사창 대신 상단 장면 리본으로 분리, 상단 컨트롤 바에서 장면 표시줄을 아래쪽 가로 스크롤 가능한 별도 리본으로 빼서 `스킵`·`×` 버튼 잘림 해결.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.

@@ -440,6 +440,9 @@ const POV_LINE_RE = /^\s*(?:《\s*([^《》<>\n]{1,60}?)\s*(?:['’]s\s+[A-Za-z0
 const TIP_LINE_RE = /^\s*(?:>\s*\[!TIP\]\s*|\[TIP\]\s*|💡\s*TIP\s*[:：]?\s*)(.+)$/i
 const HEADING_LINE_RE = /^\s*#{1,6}\s+/
 const STORY_HEADING_RE = /^(?:\s|\\?#)*(?:볼륨|Volume|Vol\.?|챕터|Chapter)(?:\s+[^:：\r\n]+)?\s*[:：]/iu
+// Standalone bot asset trigger keys (e.g. `gojo.cozy`, `satoru.smile`, `bg.school.day`) must NEVER be wrapped in
+// `<span class="spark-edit-narration">`, otherwise line-anchored bot asset replacement regexes fail to match them!
+const ASSET_KEY_LINE_RE = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/
 const LIST_OR_TABLE_RE = /^\s*(?:[-*+]\s+|\d+[.)]\s+|\|.*\|)/
 
 function hexToRgbTuple(hex: string): { r: number; g: number; b: number; hue: number } {
@@ -878,6 +881,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             !trimmed ||
             HEADING_LINE_RE.test(line) ||
             STORY_HEADING_RE.test(trimmed) ||
+            ASSET_KEY_LINE_RE.test(trimmed) ||
             LIST_OR_TABLE_RE.test(line) ||
             trimmed.startsWith('<!--') ||
             trimmed.startsWith('[Scene|') ||

@@ -155,4 +155,42 @@ describe('sparkReadingMode, breathSplit & Visual Novel parser', () => {
         expect(script.steps[2].kind).toBe('widget')
         expect(script.steps[2].widgetHtml).toContain('새벽의 기록')
     })
+
+    it('strips AssetMaid illustration captions, supports bot background-image asset regex cards, and routes Volume/Chapter into scene ribbon', () => {
+        const html = `
+            <section class="x-risu-ssp-message x-risu-ssp-skin-gojo-eclipse">
+                <div class="x-risu-ssp-copy">
+                    <h3>Volume 1 · Chapter 3: 아침 햇살</h3>
+                    <p>
+                        <span class="x-risu-am-image" data-am-slot-id="illustration:1:slot:1">
+                            <img class="x-risu-am-image__media" src="blob:am-gojo-tea">
+                            <span class="x-risu-am-quote">고죠 사토루아침 햇살 받으면서 마시는 차가 제일 맛있단 말이지.</span>
+                        </span>
+                    </p>
+                    <div class="x-risu-container">
+                        <div class="x-risu-image-container" style="background-image: url('blob:bot-asset-gojo-cozy');">
+                            <div class="x-risu-asset-tag"><span class="x-risu-tag-text">gojo.cozy</span></div>
+                        </div>
+                    </div>
+                    <p>
+                        <span class="x-risu-spark-edit-cue-label" style="--spark-accent:#F4A6C1"><span x-risu-cue-name="1">弥穏</span></span>
+                        <span class="x-risu-spark-edit-cue-dialogue" x-risu-cue-kind="dialogue" style="--spark-accent:#F4A6C1">
+                            <span class="x-risu-spark-bilingual">
+                                <span class="x-risu-spark-bilingual-original">ふーん、寝癖つけて朝ごはん食べてたのは。</span>
+                                <span class="x-risu-spark-bilingual-translation">흐음, 까치집 짓고 아침밥 먹은 건.</span>
+                            </span>
+                        </span>
+                    </p>
+                </div>
+            </section>
+        `
+
+        const script = extractVnStepsFromRenderedHtml(html, { userName: '정민' })
+        // Only the actual dialogue step remains — no illustration caption, no `gojo.cozy` text, no Volume/Chapter narration!
+        expect(script.steps.length).toBe(1)
+        expect(script.steps[0].kind).toBe('dialogue')
+        expect(script.steps[0].speaker).toBe('弥穏')
+        expect(script.steps[0].imageUrl).toBe('blob:bot-asset-gojo-cozy')
+        expect(script.steps[0].sceneCaption).toBe('Volume 1 · Chapter 3: 아침 햇살')
+    })
 })

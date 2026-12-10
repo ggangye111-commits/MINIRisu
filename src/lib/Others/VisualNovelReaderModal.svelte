@@ -280,32 +280,28 @@
         ></div>
     {/if}
 
-    <!-- Top Slim HUD Bar -->
+    <!-- Top Slim HUD Bar (Controls only — never overflows on narrow phones!) -->
     <header class="vn-hud" onclick={(e) => e.stopPropagation()}>
         <div class="vn-hud-left">
             <button
                 type="button"
-                class="vn-hud-btn"
+                class="vn-hud-btn vn-hud-icon-only"
                 disabled={stepIdx <= 0}
                 onclick={goPrevStep}
                 title="이전 줄"
+                aria-label="이전 줄"
             >
                 <ChevronLeftIcon size={15} />
             </button>
             <span class="vn-step-counter">
-                <b>{steps.length > 0 ? stepIdx + 1 : 0}</b> / {steps.length}
+                <b>{steps.length > 0 ? stepIdx + 1 : 0}</b>/{steps.length}
             </span>
-            {#if currentStep?.sceneCaption}
-                <span class="vn-scene-chip" title={currentStep.sceneCaption}>
-                    {currentStep.sceneCaption}
-                </span>
-            {/if}
         </div>
 
         <div class="vn-hud-right">
             <button type="button" class="vn-hud-btn" onclick={openBacklogOverlay} title="지나간 대사록 (백로그)">
-                <ListIcon size={13} />
-                <span>백로그</span>
+                <ListIcon size={12} />
+                <span>로그</span>
             </button>
             <button
                 type="button"
@@ -315,14 +311,14 @@
                 title="자동 넘김"
             >
                 {#if autoPlay}
-                    <PauseIcon size={12} />
+                    <PauseIcon size={11} />
                 {:else}
-                    <PlayIcon size={12} />
+                    <PlayIcon size={11} />
                 {/if}
                 <span>AUTO</span>
             </button>
             <button type="button" class="vn-hud-btn" onclick={cycleSpeed} title="타자기 출력 속도">
-                <GaugeIcon size={12} />
+                <GaugeIcon size={11} />
                 <span>{speedLabel}</span>
             </button>
             <button
@@ -331,7 +327,7 @@
                 onclick={(e) => { e.stopPropagation(); completeAndClose() }}
                 title="이 응답 다 읽음 처리하고 원래 본문으로 돌아가기"
             >
-                <FastForwardIcon size={12} />
+                <FastForwardIcon size={11} />
                 <span>스킵</span>
             </button>
             <button
@@ -350,6 +346,14 @@
     <div class="vn-progress-track" aria-hidden="true">
         <div class="vn-progress-fill" style="width: {progressPct}%;"></div>
     </div>
+
+    <!-- Dedicated Slim Scene / Chapter Ribbon (scrollable if long, never crowds HUD buttons) -->
+    {#if currentStep?.sceneCaption}
+        <div class="vn-scene-ribbon" onclick={(e) => e.stopPropagation()}>
+            <span class="vn-scene-ribbon-dot" aria-hidden="true">✦</span>
+            <span class="vn-scene-ribbon-text">{currentStep.sceneCaption}</span>
+        </div>
+    {/if}
 
     <!-- Center Visual Stage (CG Illustration / Character Card / Rich Status Widget) -->
     <main class="vn-stage">
@@ -511,33 +515,42 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
-        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
-        background: rgba(10, 12, 17, 0.78);
+        gap: 4px;
+        padding: calc(7px + env(safe-area-inset-top, 0px)) 8px 7px;
+        background: rgba(10, 12, 17, 0.82);
         backdrop-filter: blur(10px);
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         flex-shrink: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .vn-hud::-webkit-scrollbar {
+        display: none;
     }
     .vn-hud-left,
     .vn-hud-right {
         display: flex;
         align-items: center;
-        gap: 5px;
-        min-width: 0;
+        gap: 4px;
+        flex-shrink: 0;
     }
     .vn-hud-btn {
         display: inline-flex;
         align-items: center;
         gap: 3px;
-        height: 28px;
-        padding: 0 8px;
+        height: 27px;
+        padding: 0 7px;
         border-radius: 6px;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 600;
         color: #cbd5e1;
         background: rgba(255, 255, 255, 0.05);
         border: 1px solid rgba(255, 255, 255, 0.1);
         white-space: nowrap;
+        flex-shrink: 0;
+    }
+    .vn-hud-icon-only {
+        padding: 0 5px;
     }
     .vn-hud-btn:disabled {
         opacity: 0.32;
@@ -553,34 +566,49 @@
         background: rgba(125, 211, 252, 0.1);
     }
     .vn-hud-close {
-        width: 28px;
-        height: 28px;
+        width: 27px;
+        height: 27px;
         border-radius: 6px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: #94a3b8;
+        color: #cbd5e1;
+        flex-shrink: 0;
     }
     .vn-step-counter {
-        font-size: 11.5px;
+        font-size: 11px;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         color: #94a3b8;
-        padding: 0 3px;
+        padding: 0 2px;
         white-space: nowrap;
     }
     .vn-step-counter b {
         color: #f8fafc;
     }
-    .vn-scene-chip {
-        font-size: 10.5px;
-        padding: 2px 7px;
-        border-radius: 4px;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.12);
+    .vn-scene-ribbon {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        background: rgba(12, 15, 22, 0.68);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        font-size: 11.5px;
         color: #cbd5e1;
-        max-width: 120px;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        overflow-x: auto;
+        scrollbar-width: none;
+        flex-shrink: 0;
+    }
+    .vn-scene-ribbon::-webkit-scrollbar {
+        display: none;
+    }
+    .vn-scene-ribbon-dot {
+        color: var(--vn-accent, #7dd3fc);
+        font-size: 10px;
+        flex-shrink: 0;
+    }
+    .vn-scene-ribbon-text {
         white-space: nowrap;
     }
 
