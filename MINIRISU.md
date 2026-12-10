@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- **미연시 화면 4가지 다듬기**: 에셋메이드 삽화 컨테이너 내부 캡션·대사가 대사창에 새어 나오지 않게 제거, `<img>`뿐 아니라 봇 에셋 정규식의 `background-image: url(...)` 카드도 범용으로 스테이지 CG에 띄우고 내부 태그(`gojo.cozy` 등) 텍스트 제외, `Volume`/`Chapter`/`h1~h4` 제목을 대사창 대신 상단 장면 리본으로 분리, 상단 컨트롤 바에서 장면 표시줄을 아래쪽 가로 스크롤 가능한 별도 리본으로 빼서 `스킵`·`×` 버튼 잘림 해결.
+- **미연시 화면 4가지 다듬기 & 정통 게임 대사창 리디자인**: 에셋메이드 삽화 컨테이너 내부 캡션·대사가 대사창에 새어 나오지 않게 제거, `<img>`뿐 아니라 봇 에셋 정규식의 `background-image: url(...)` 카드도 범용으로 스테이지 CG에 띄우고 내부 태그(`gojo.cozy` 등) 텍스트 제외, `Volume`/`Chapter`/`h1~h4` 제목을 대사창 대신 상단 장면 리본으로 분리. 대사창을 왼쪽 위 플로팅 화자 이름표 탭 + 오른쪽 위 `AUTO · LOG · 속도 · SKIP` 게임 칩 구성으로 개편하고, 스파크 38개 스킨의 `WorldPack`에 맞춰 6종 아키타입(유리·사선 슬래시·직각 표본·클래식 금선·RPG 게임창·사이버 HUD) + 밝은/어두운 테마 색감으로 자동 변환.
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.

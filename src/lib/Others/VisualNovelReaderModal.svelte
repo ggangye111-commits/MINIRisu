@@ -2,11 +2,6 @@
     import { onDestroy, tick, untrack } from "svelte";
     import {
         ChevronLeftIcon,
-        FastForwardIcon,
-        GaugeIcon,
-        ListIcon,
-        PlayIcon,
-        PauseIcon,
         XIcon,
     } from "@lucide/svelte";
     import BackLayer from "src/lib/UI/BackLayer.svelte";
@@ -22,11 +17,75 @@
         type VnTypewriterSpeed,
     } from "src/ts/spark/sparkReadingMode.svelte";
     import { extractVnStepsFromRenderedHtml, type VnStep } from "src/ts/spark/sparkVnParser";
-    import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
+    import { getSparkWorldPack, type CutinKind } from "src/ts/spark/sparkWorldPacks";
 
     let { session }: { session: ActiveVnSession } = $props()
 
     let worldPack = $derived(getSparkWorldPack(session.skinId))
+
+    /** Maps each of the 38 Spark WorldPacks to a distinct Visual Novel dialogue-box architecture! */
+    type VnBoxStyle = 'glass' | 'slash' | 'specimen' | 'ornate' | 'game' | 'cyber'
+
+    function resolveVnBoxStyle(kind: CutinKind): VnBoxStyle {
+        switch (kind) {
+            case 'slash':
+            case 'trial':
+            case 'windchime':
+            case 'eclipse':
+            case 'blade':
+                return 'slash'
+            case 'specimen':
+            case 'shoji':
+            case 'talisman':
+            case 'crow':
+            case 'ember':
+            case 'window':
+            case 'bento':
+            case 'ledger':
+                return 'specimen'
+            case 'velvet':
+            case 'candles':
+            case 'marble':
+            case 'salon':
+            case 'curtain':
+            case 'rose':
+            case 'fan':
+            case 'seal':
+                return 'ornate'
+            case 'signpost':
+            case 'pokedex':
+            case 'ferris':
+            case 'compass':
+                return 'game'
+            case 'hologram':
+            case 'radar':
+            case 'redlight':
+            case 'spider':
+            case 'crack':
+                return 'cyber'
+            default:
+                return 'glass'
+        }
+    }
+
+    function hexToRgb(hex: string): { r: number; g: number; b: number } {
+        const clean = hex.replace('#', '').trim()
+        const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean
+        const n = parseInt(full.slice(0, 6), 16)
+        if (Number.isNaN(n)) return { r: 16, g: 20, b: 30 }
+        return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
+    }
+
+    function isLightColor(hex: string): boolean {
+        const { r, g, b } = hexToRgb(hex)
+        return (r * 299 + g * 587 + b * 114) / 1000 > 152
+    }
+
+    let boxStyle = $derived(resolveVnBoxStyle(worldPack.cutinKind))
+    let isLightTheme = $derived(isLightColor(worldPack.surface))
+    let surfaceRgb = $derived(hexToRgb(worldPack.surface))
+    let surfaceAltRgb = $derived(hexToRgb(worldPack.surfaceAlt))
+    let accentRgb = $derived(hexToRgb(worldPack.accent))
 
     let parsed = $derived(
         extractVnStepsFromRenderedHtml(session.renderedHtml, {
@@ -109,7 +168,6 @@
         typingDone = false
 
         const intervalMs = speed === 'fast' ? 16 : 28
-        // Scale chars-per-tick slightly for long sentences so typing never feels sluggish
         const stepSize = mainLen + subLen > 140 ? 2 : 1
 
         typeTimer = setInterval(() => {
@@ -222,7 +280,6 @@
         }
     }
 
-    // Initialize or switch when session changes
     $effect(() => {
         const key = `${session.roomKey}::${session.msgKey}`
         const count = steps.length
@@ -240,12 +297,14 @@
     })
 
     let currentStep = $derived(steps[stepIdx])
+    let activeSpeakerColor = $derived(currentStep?.speakerColor || worldPack.accent)
+    let speakerTabInk = $derived(isLightColor(activeSpeakerColor) ? '#111622' : '#ffffff')
     let speedLabel = $derived(
         readingModeState.settings.vnSpeed === 'fast'
-            ? '빠름'
+            ? 'FAST'
             : readingModeState.settings.vnSpeed === 'normal'
-                ? '보통'
-                : '즉시'
+                ? '1×'
+                : 'INST'
     )
     let progressPct = $derived(steps.length > 0 ? Math.round(((stepIdx + 1) / steps.length) * 100) : 100)
 </script>
@@ -260,102 +319,75 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-    class="vn-root"
+    class="vn-root vn-style-{boxStyle}"
+    class:vn-light={isLightTheme}
     style="
         --vn-surface: {worldPack.surface};
         --vn-surface-alt: {worldPack.surfaceAlt};
+        --vn-surface-rgb: {surfaceRgb.r}, {surfaceRgb.g}, {surfaceRgb.b};
+        --vn-surface-alt-rgb: {surfaceAltRgb.r}, {surfaceAltRgb.g}, {surfaceAltRgb.b};
+        --vn-accent-rgb: {accentRgb.r}, {accentRgb.g}, {accentRgb.b};
         --vn-border: {worldPack.border};
         --vn-accent: {worldPack.accent};
+        --vn-accent-text: {worldPack.accentText};
         --vn-text: {worldPack.text};
         --vn-muted: {worldPack.muted};
+        --vn-speaker: {activeSpeakerColor};
+        --vn-speaker-ink: {speakerTabInk};
     "
     onclick={advanceOrFinish}
 >
-    <!-- Subtle ambient blurred backdrop from the active CG / portrait (keeps main image 100% original color & aspect!) -->
+    <!-- Ambient blurred CG backdrop (main CG image stays 100% original color & ratio!) -->
     {#if currentStep?.imageUrl}
         <div
             class="vn-ambient-bg"
             style="background-image: url('{currentStep.imageUrl}');"
             aria-hidden="true"
         ></div>
+    {:else}
+        <div class="vn-theme-bg" aria-hidden="true"></div>
     {/if}
 
-    <!-- Top Slim HUD Bar (Controls only — never overflows on narrow phones!) -->
-    <header class="vn-hud" onclick={(e) => e.stopPropagation()}>
-        <div class="vn-hud-left">
-            <button
-                type="button"
-                class="vn-hud-btn vn-hud-icon-only"
-                disabled={stepIdx <= 0}
-                onclick={goPrevStep}
-                title="이전 줄"
-                aria-label="이전 줄"
-            >
-                <ChevronLeftIcon size={15} />
-            </button>
-            <span class="vn-step-counter">
-                <b>{steps.length > 0 ? stepIdx + 1 : 0}</b>/{steps.length}
-            </span>
-        </div>
+    <!-- Ultra-Clean Top Bar: only Back, Step Counter, Scene Ribbon, and Close -->
+    <header class="vn-topbar" onclick={(e) => e.stopPropagation()}>
+        <button
+            type="button"
+            class="vn-top-pill"
+            disabled={stepIdx <= 0}
+            onclick={goPrevStep}
+            title="이전 줄"
+            aria-label="이전 줄"
+        >
+            <ChevronLeftIcon size={15} />
+            <span class="vn-step-num"><b>{steps.length > 0 ? stepIdx + 1 : 0}</b>/{steps.length}</span>
+        </button>
 
-        <div class="vn-hud-right">
-            <button type="button" class="vn-hud-btn" onclick={openBacklogOverlay} title="지나간 대사록 (백로그)">
-                <ListIcon size={12} />
-                <span>로그</span>
-            </button>
-            <button
-                type="button"
-                class="vn-hud-btn"
-                class:vn-hud-active={autoPlay}
-                onclick={toggleAutoPlay}
-                title="자동 넘김"
-            >
-                {#if autoPlay}
-                    <PauseIcon size={11} />
-                {:else}
-                    <PlayIcon size={11} />
-                {/if}
-                <span>AUTO</span>
-            </button>
-            <button type="button" class="vn-hud-btn" onclick={cycleSpeed} title="타자기 출력 속도">
-                <GaugeIcon size={11} />
-                <span>{speedLabel}</span>
-            </button>
-            <button
-                type="button"
-                class="vn-hud-btn vn-hud-skip"
-                onclick={(e) => { e.stopPropagation(); completeAndClose() }}
-                title="이 응답 다 읽음 처리하고 원래 본문으로 돌아가기"
-            >
-                <FastForwardIcon size={11} />
-                <span>스킵</span>
-            </button>
-            <button
-                type="button"
-                class="vn-hud-close"
-                onclick={(e) => { e.stopPropagation(); pauseAndClose() }}
-                aria-label="읽던 위치 저장하고 닫기"
-                title="읽던 위치 저장하고 닫기"
-            >
-                <XIcon size={17} />
-            </button>
-        </div>
+        {#if currentStep?.sceneCaption}
+            <div class="vn-top-scene" title={currentStep.sceneCaption}>
+                <span class="vn-scene-mark" aria-hidden="true">✦</span>
+                <span>{currentStep.sceneCaption}</span>
+            </div>
+        {:else}
+            <div class="vn-top-spacer"></div>
+        {/if}
+
+        <button
+            type="button"
+            class="vn-top-close"
+            onclick={(e) => { e.stopPropagation(); pauseAndClose() }}
+            aria-label="읽던 위치 저장하고 닫기"
+            title="읽던 위치 저장하고 닫기"
+        >
+            <XIcon size={17} />
+        </button>
     </header>
 
-    <!-- Thin Top Progress Line -->
+    <!-- Hairline Progress Track -->
     <div class="vn-progress-track" aria-hidden="true">
         <div class="vn-progress-fill" style="width: {progressPct}%;"></div>
     </div>
 
-    <!-- Dedicated Slim Scene / Chapter Ribbon (scrollable if long, never crowds HUD buttons) -->
-    {#if currentStep?.sceneCaption}
-        <div class="vn-scene-ribbon" onclick={(e) => e.stopPropagation()}>
-            <span class="vn-scene-ribbon-dot" aria-hidden="true">✦</span>
-            <span class="vn-scene-ribbon-text">{currentStep.sceneCaption}</span>
-        </div>
-    {/if}
-
-    <!-- Center Visual Stage (CG Illustration / Character Card / Rich Status Widget) -->
+    <!-- Center CG / Character Stage -->
     <main class="vn-stage">
         {#if currentStep?.kind === 'widget' && currentStep.widgetHtml}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -380,35 +412,69 @@
         {/if}
     </main>
 
-    <!-- Bottom Visual Novel Dialogue Box (Spark Theme & Speaker Color Synced) -->
-    <section
-        class="vn-textbox-wrap"
-        style="--vn-speaker-color: {currentStep?.speakerColor || worldPack.accent};"
-    >
+    <!-- Authentic Visual Novel Lower Dialogue Assembly: Floating Nameplate Tab + Integrated System Chips + Styled Dialogue Box -->
+    <section class="vn-dock">
         {#if currentStep}
-            <div class="vn-textbox" class:vn-textbox-dialogue={currentStep.kind === 'dialogue' || currentStep.kind === 'thought'}>
-                {#if currentStep.speaker}
-                    <div class="vn-nameplate">
-                        <span class="vn-name-gem"></span>
-                        <span class="vn-name-text">{currentStep.speaker}</span>
-                        {#if currentStep.kind === 'thought'}
-                            <span class="vn-thought-tag">속마음</span>
-                        {/if}
-                    </div>
-                {:else if currentStep.kind === 'widget'}
-                    <div class="vn-nameplate">
-                        <span class="vn-name-gem"></span>
-                        <span class="vn-name-text">상태 · 기록 카드</span>
-                    </div>
-                {/if}
+            <!-- Top Edge Rail sitting ON the dialogue box upper border (just like authentic VN / Otome UI!) -->
+            <div class="vn-edge-rail">
+                <div class="vn-name-slot">
+                    {#if currentStep.speaker}
+                        <div class="vn-name-tab">
+                            <span class="vn-name-tab-text">{currentStep.speaker}</span>
+                            {#if currentStep.kind === 'thought'}
+                                <span class="vn-thought-pill">속마음</span>
+                            {/if}
+                        </div>
+                    {:else if currentStep.kind === 'widget'}
+                        <div class="vn-name-tab">
+                            <span class="vn-name-tab-text">상태 · 기록</span>
+                        </div>
+                    {/if}
+                </div>
 
-                <div class="vn-copy-area">
+                <!-- Right-aligned Game System Mini Chips (LOG / AUTO / SPEED / SKIP) -->
+                <div class="vn-sys-chips" onclick={(e) => e.stopPropagation()}>
+                    <button
+                        type="button"
+                        class="vn-sys-chip"
+                        class:vn-sys-on={autoPlay}
+                        onclick={toggleAutoPlay}
+                    >AUTO</button>
+                    <button
+                        type="button"
+                        class="vn-sys-chip"
+                        onclick={openBacklogOverlay}
+                    >LOG</button>
+                    <button
+                        type="button"
+                        class="vn-sys-chip"
+                        onclick={cycleSpeed}
+                        title="출력 속도 전환"
+                    >{speedLabel}</button>
+                    <button
+                        type="button"
+                        class="vn-sys-chip vn-sys-skip"
+                        onclick={(e) => { e.stopPropagation(); completeAndClose() }}
+                        title="끝까지 스킵 (다 읽음 처리)"
+                    >SKIP</button>
+                </div>
+            </div>
+
+            <!-- Themed Dialogue Box Body -->
+            <div
+                class="vn-box"
+                class:vn-box-narration={currentStep.kind === 'narration'}
+                class:vn-box-thought={currentStep.kind === 'thought'}
+            >
+                <div class="vn-box-deco" aria-hidden="true"></div>
+
+                <div class="vn-copy">
                     {#if currentStep.kind === 'widget'}
-                        <p class="vn-narration-text vn-widget-hint">
-                            위쪽 카드를 확인한 뒤 아래 대사창을 탭하면 다음으로 넘어가요.
+                        <p class="vn-narration-p vn-widget-hint">
+                            위쪽 상태 · 기록 카드를 확인한 뒤 대사창을 탭하면 다음으로 넘어가요.
                         </p>
                     {:else if currentStep.kind === 'dialogue' || currentStep.kind === 'thought'}
-                        <p class="vn-dialogue-main" class:vn-thought-main={currentStep.kind === 'thought'}>
+                        <p class="vn-dialogue-main" class:vn-thought-p={currentStep.kind === 'thought'}>
                             {currentStep.mainText.slice(0, revealedMainChars)}
                         </p>
                         {#if currentStep.subText && revealedSubChars > 0}
@@ -417,22 +483,20 @@
                             </p>
                         {/if}
                     {:else}
-                        <p class="vn-narration-text">
+                        <p class="vn-narration-p">
                             {currentStep.mainText.slice(0, revealedMainChars)}
                         </p>
                     {/if}
                 </div>
 
-                <div class="vn-textbox-foot">
-                    <span class="vn-tap-hint">
-                        {#if !typingDone}
-                            탭하여 문장 완성
-                        {:else if stepIdx + 1 < steps.length}
-                            탭하여 다음 ▾
-                        {:else}
-                            탭하여 읽기 완료 ✓
-                        {/if}
-                    </span>
+                <div class="vn-box-caret" aria-hidden="true">
+                    {#if !typingDone}
+                        <span class="vn-caret-typing">…</span>
+                    {:else if stepIdx + 1 < steps.length}
+                        <span class="vn-caret-next">▼</span>
+                    {:else}
+                        <span class="vn-caret-done">✦ END</span>
+                    {/if}
                 </div>
             </div>
         {/if}
@@ -445,8 +509,8 @@
         <div class="vn-backlog-backdrop" onclick={(e) => { e.stopPropagation(); showBacklog = false }}>
             <div class="vn-backlog-sheet" onclick={(e) => e.stopPropagation()}>
                 <div class="vn-backlog-head">
-                    <h4>백로그 (지나간 장면 · 탭하면 그 줄로 이동)</h4>
-                    <button type="button" class="vn-hud-close" onclick={() => { showBacklog = false }}>
+                    <h4>백로그 · 탭하면 그 장면으로 이동</h4>
+                    <button type="button" class="vn-top-close" onclick={() => { showBacklog = false }}>
                         <XIcon size={17} />
                     </button>
                 </div>
@@ -468,7 +532,7 @@
                                         {item.speaker}
                                     </span>
                                 {:else if item.kind === 'widget'}
-                                    <span class="vn-backlog-who">[상태 · 요약 카드]</span>
+                                    <span class="vn-backlog-who">[상태 · 기록 카드]</span>
                                 {/if}
                             </div>
                             <p class="vn-backlog-main">{item.mainText}</p>
@@ -488,7 +552,7 @@
         position: fixed;
         inset: 0;
         z-index: 9100;
-        background: #0a0c10;
+        background: var(--vn-surface, #0c0f16);
         color: var(--vn-text, #f1f5f9);
         display: flex;
         flex-direction: column;
@@ -501,115 +565,97 @@
         inset: -24px;
         background-size: cover;
         background-position: center;
-        filter: blur(30px) brightness(0.28) saturate(0.9);
-        opacity: 0.85;
+        filter: blur(28px) brightness(0.32) saturate(0.95);
+        opacity: 0.9;
         pointer-events: none;
         z-index: 0;
         transition: background-image 0.35s ease;
     }
+    .vn-light .vn-ambient-bg {
+        filter: blur(30px) brightness(0.75) saturate(0.85);
+        opacity: 0.55;
+    }
+    .vn-theme-bg {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 25%, rgba(var(--vn-accent-rgb), 0.14), transparent 65%),
+                    linear-gradient(180deg, var(--vn-surface), var(--vn-surface-alt));
+        pointer-events: none;
+        z-index: 0;
+    }
 
-    /* Top HUD */
-    .vn-hud {
+    /* Clean Top Bar */
+    .vn-topbar {
         position: relative;
         z-index: 2;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 4px;
-        padding: calc(7px + env(safe-area-inset-top, 0px)) 8px 7px;
-        background: rgba(10, 12, 17, 0.82);
+        gap: 8px;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 7px;
+        background: rgba(var(--vn-surface-rgb), 0.72);
         backdrop-filter: blur(10px);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        flex-shrink: 0;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-    .vn-hud::-webkit-scrollbar {
-        display: none;
-    }
-    .vn-hud-left,
-    .vn-hud-right {
-        display: flex;
-        align-items: center;
-        gap: 4px;
         flex-shrink: 0;
     }
-    .vn-hud-btn {
+    .vn-top-pill {
         display: inline-flex;
         align-items: center;
         gap: 3px;
-        height: 27px;
-        padding: 0 7px;
-        border-radius: 6px;
-        font-size: 10.5px;
-        font-weight: 600;
-        color: #cbd5e1;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        white-space: nowrap;
-        flex-shrink: 0;
-    }
-    .vn-hud-icon-only {
-        padding: 0 5px;
-    }
-    .vn-hud-btn:disabled {
-        opacity: 0.32;
-    }
-    .vn-hud-active {
-        color: #fef08a;
-        border-color: rgba(250, 204, 21, 0.5);
-        background: rgba(250, 204, 21, 0.14);
-    }
-    .vn-hud-skip {
-        color: #bae6fd;
-        border-color: rgba(125, 211, 252, 0.3);
-        background: rgba(125, 211, 252, 0.1);
-    }
-    .vn-hud-close {
-        width: 27px;
-        height: 27px;
-        border-radius: 6px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        color: #cbd5e1;
-        flex-shrink: 0;
-    }
-    .vn-step-counter {
+        height: 28px;
+        padding: 0 9px 0 6px;
+        border-radius: 999px;
+        background: rgba(var(--vn-surface-alt-rgb), 0.78);
+        border: 1px solid var(--vn-border);
+        color: var(--vn-text);
         font-size: 11px;
+        flex-shrink: 0;
+    }
+    .vn-top-pill:disabled {
+        opacity: 0.45;
+    }
+    .vn-step-num {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        color: #94a3b8;
-        padding: 0 2px;
-        white-space: nowrap;
+        color: var(--vn-muted);
     }
-    .vn-step-counter b {
-        color: #f8fafc;
+    .vn-step-num b {
+        color: var(--vn-text);
     }
-    .vn-scene-ribbon {
-        position: relative;
-        z-index: 2;
+    .vn-top-scene {
+        flex: 1;
+        min-width: 0;
         display: flex;
         align-items: center;
-        gap: 6px;
-        padding: 5px 12px;
-        background: rgba(12, 15, 22, 0.68);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-        font-size: 11.5px;
-        color: #cbd5e1;
+        gap: 5px;
         overflow-x: auto;
         scrollbar-width: none;
-        flex-shrink: 0;
+        font-size: 11.5px;
+        color: var(--vn-text);
+        opacity: 0.86;
+        white-space: nowrap;
+        padding: 0 4px;
     }
-    .vn-scene-ribbon::-webkit-scrollbar {
+    .vn-top-scene::-webkit-scrollbar {
         display: none;
     }
-    .vn-scene-ribbon-dot {
-        color: var(--vn-accent, #7dd3fc);
+    .vn-scene-mark {
+        color: var(--vn-accent);
         font-size: 10px;
         flex-shrink: 0;
     }
-    .vn-scene-ribbon-text {
-        white-space: nowrap;
+    .vn-top-spacer {
+        flex: 1;
+    }
+    .vn-top-close {
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(var(--vn-surface-alt-rgb), 0.78);
+        border: 1px solid var(--vn-border);
+        color: var(--vn-text);
+        flex-shrink: 0;
     }
 
     .vn-progress-track {
@@ -617,16 +663,16 @@
         z-index: 2;
         width: 100%;
         height: 2px;
-        background: rgba(255, 255, 255, 0.06);
+        background: rgba(var(--vn-accent-rgb), 0.14);
         flex-shrink: 0;
     }
     .vn-progress-fill {
         height: 100%;
-        background: var(--vn-accent, #7dd3fc);
+        background: var(--vn-accent);
         transition: width 0.22s ease;
     }
 
-    /* Center Visual Stage */
+    /* Center CG Stage */
     .vn-stage {
         position: relative;
         z-index: 1;
@@ -635,22 +681,22 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 12px 14px 6px;
+        padding: 10px 12px 4px;
         overflow: hidden;
     }
     .vn-cg-frame {
         margin: 0;
         width: 100%;
         height: 100%;
-        max-width: 760px;
+        max-width: 780px;
         display: flex;
         align-items: center;
         justify-content: center;
     }
     .vn-cg-fresh {
-        animation: vnCgFadeIn 0.32s ease-out;
+        animation: vnCgFade 0.3s ease-out;
     }
-    @keyframes vnCgFadeIn {
+    @keyframes vnCgFade {
         from { opacity: 0.35; transform: scale(0.985); }
         to { opacity: 1; transform: scale(1); }
     }
@@ -661,9 +707,7 @@
         height: auto;
         object-fit: contain;
         border-radius: 6px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-        /* Strictly preserve original colors & aspect ratio — zero grayscale or crop! */
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.48);
         filter: none;
     }
     .vn-no-cg {
@@ -671,16 +715,15 @@
         flex-direction: column;
         align-items: center;
         gap: 8px;
-        opacity: 0.32;
+        opacity: 0.35;
     }
     .vn-no-cg-mark {
-        font-size: 22px;
-        color: var(--vn-accent, #7dd3fc);
+        font-size: 24px;
+        color: var(--vn-accent);
     }
     .vn-no-cg-name {
         font-size: 13px;
         letter-spacing: 0.16em;
-        text-transform: uppercase;
     }
     .vn-widget-card {
         width: 100%;
@@ -688,132 +731,328 @@
         max-height: 100%;
         overflow-y: auto;
         padding: 12px;
-        border-radius: 10px;
-        background: rgba(16, 19, 26, 0.92);
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        background: rgba(var(--vn-surface-rgb), 0.94);
+        border: 1px solid var(--vn-border);
         user-select: text;
     }
 
-    /* Bottom VN Dialogue Box */
-    .vn-textbox-wrap {
+    /* =====================================================================
+       Authentic Visual Novel Lower Dialogue Assembly (Name Tab + Sys Chips + Box)
+       ===================================================================== */
+    .vn-dock {
+        position: relative;
+        z-index: 3;
+        width: 100%;
+        max-width: 780px;
+        margin: 0 auto;
+        padding: 4px 10px calc(12px + env(safe-area-inset-bottom, 0px));
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .vn-edge-rail {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 10px;
+        margin-bottom: -1px;
         position: relative;
         z-index: 2;
-        width: 100%;
-        max-width: 760px;
-        margin: 0 auto;
-        padding: 6px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+        min-height: 28px;
+    }
+    .vn-name-slot {
+        display: flex;
+        align-items: flex-end;
+        min-width: 0;
+    }
+
+    /* Floating Speaker Nameplate Tab sitting directly on top of the dialogue box border */
+    .vn-name-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 16px 5px 14px;
+        background: var(--vn-speaker);
+        color: var(--vn-speaker-ink);
+        font-size: 13.5px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        line-height: 1.2;
+        border-radius: 8px 8px 0 0;
+        box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.25);
+        max-width: 185px;
+    }
+    .vn-name-tab-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .vn-thought-pill {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: rgba(0, 0, 0, 0.22);
+        color: inherit;
         flex-shrink: 0;
     }
-    .vn-textbox {
+
+    /* Integrated Game System Mini Chips (AUTO · LOG · FAST · SKIP) on the right upper border */
+    .vn-sys-chips {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding-bottom: 3px;
+        flex-shrink: 0;
+    }
+    .vn-sys-chip {
+        height: 21px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        background: rgba(var(--vn-surface-rgb), 0.88);
+        border: 1px solid rgba(var(--vn-accent-rgb), 0.45);
+        color: var(--vn-text);
+        white-space: nowrap;
+        transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .vn-sys-on {
+        background: var(--vn-accent);
+        border-color: var(--vn-accent);
+        color: var(--vn-accent-text);
+    }
+    .vn-sys-skip {
+        border-color: var(--vn-speaker);
+    }
+
+    /* Base Dialogue Box */
+    .vn-box {
         position: relative;
-        min-height: 162px;
-        max-height: 38dvh;
+        min-height: 148px;
+        max-height: 36dvh;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        padding: 16px 16px 11px;
+        padding: 15px 16px 10px;
+        border-radius: 12px;
+        background: linear-gradient(
+            180deg,
+            rgba(var(--vn-surface-rgb), 0.9),
+            rgba(var(--vn-surface-alt-rgb), 0.95)
+        );
+        backdrop-filter: blur(16px);
+        border: 1.5px solid rgba(var(--vn-accent-rgb), 0.45);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+    }
+    .vn-box-narration {
+        border-color: var(--vn-border);
+    }
+    .vn-box-deco {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+    }
+
+    /* =====================================================================
+       6 Theme-Specific Visual Novel Box Architectures (Driven by Spark WorldPack!)
+       ===================================================================== */
+
+    /* 1. GLASS (별 · 꽃 · 펜시브 · 달빛 · 별자리) — luminous translucent glass + soft diagonal sheen */
+    .vn-style-glass .vn-box {
+        border-radius: 14px;
+        border: 1.5px solid rgba(var(--vn-accent-rgb), 0.52);
+        box-shadow: 0 10px 32px rgba(0, 0, 0, 0.36), 0 0 18px rgba(var(--vn-accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    .vn-style-glass .vn-box-deco {
+        background: linear-gradient(125deg, rgba(var(--vn-accent-rgb), 0.12) 0%, transparent 45%, rgba(var(--vn-accent-rgb), 0.08) 100%);
+    }
+    .vn-style-glass .vn-name-tab {
+        border-radius: 10px 10px 0 0;
+        box-shadow: 0 -2px 14px rgba(var(--vn-accent-rgb), 0.3);
+    }
+
+    /* 2. SLASH (페르소나 · 코마에다 · 고죠 일식 · 주술 옥절 · 블레이드) — angled dynamic VN nameplate + diagonal stripes */
+    .vn-style-slash .vn-name-tab {
+        border-radius: 3px 3px 0 0;
+        transform: skewX(-14deg);
+        margin-left: 4px;
+        padding: 5px 18px;
+    }
+    .vn-style-slash .vn-name-tab > * {
+        transform: skewX(14deg);
+        display: inline-block;
+    }
+    .vn-style-slash .vn-box {
+        border-radius: 4px 14px 4px 14px;
+        border: 2px solid var(--vn-accent);
+        box-shadow: 4px 4px 0 rgba(var(--vn-accent-rgb), 0.28), 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
+    .vn-style-slash .vn-box-deco {
+        background: repeating-linear-gradient(
+            -45deg,
+            rgba(var(--vn-accent-rgb), 0.055) 0 10px,
+            transparent 10px 22px
+        );
+    }
+    .vn-style-slash .vn-sys-chip {
+        border-radius: 3px;
+        transform: skewX(-12deg);
+    }
+
+    /* 3. SPECIMEN (카즈키 수집함 · 젠인 · 사신흉 · 우치하 · 긴토키 · 이오리) — razor right-angled specimen frame */
+    .vn-style-specimen .vn-name-tab {
+        border-radius: 0;
+        border: 1px solid var(--vn-accent);
+        border-bottom: 0;
+        padding: 5px 16px;
+        letter-spacing: 0.08em;
+    }
+    .vn-style-specimen .vn-box {
+        border-radius: 0;
+        border: 1px solid rgba(var(--vn-accent-rgb), 0.55);
+        outline: 1px solid rgba(var(--vn-accent-rgb), 0.2);
+        outline-offset: -5px;
+    }
+    .vn-style-specimen .vn-sys-chip {
+        border-radius: 0;
+    }
+
+    /* 4. ORNATE (조엘 벨벳 · 호그와트 대연회장 · 올림포스 · 살롱 · 로즈) — classic otome double-gilded frame */
+    .vn-style-ornate .vn-name-tab {
+        border-radius: 12px 12px 0 0;
+        border: 1.5px solid var(--vn-accent);
+        border-bottom: 0;
+        padding: 5px 20px;
+    }
+    .vn-style-ornate .vn-box {
         border-radius: 10px;
-        background: linear-gradient(180deg, rgba(15, 18, 25, 0.92), rgba(11, 13, 19, 0.96));
-        backdrop-filter: blur(14px);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-top: 2px solid var(--vn-speaker-color, #7dd3fc);
-        box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
+        border: 1.5px solid var(--vn-accent);
+        box-shadow: inset 0 0 0 3px rgba(var(--vn-surface-rgb), 0.8), inset 0 0 0 4px rgba(var(--vn-accent-rgb), 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
     }
-    .vn-nameplate {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        margin-bottom: 8px;
+    .vn-style-ornate .vn-box-deco {
+        background: radial-gradient(ellipse at top, rgba(var(--vn-accent-rgb), 0.14), transparent 70%);
     }
-    .vn-name-gem {
-        width: 7px;
-        height: 7px;
-        background: var(--vn-speaker-color, #7dd3fc);
-        transform: rotate(45deg);
-        flex-shrink: 0;
-        box-shadow: 0 0 8px var(--vn-speaker-color, #7dd3fc);
+
+    /* 5. GAME (포켓몬 모험의 길 · 포켓몬 도감 · N · 원신 테이바트) — crisp handheld RPG / visual novel dialog frame */
+    .vn-style-game .vn-name-tab {
+        border-radius: 10px 10px 0 0;
+        border: 2px solid var(--vn-border);
+        border-bottom: 0;
+        padding: 5px 16px;
     }
-    .vn-name-text {
-        font-size: 14px;
-        font-weight: 800;
-        letter-spacing: 0.03em;
-        color: var(--vn-speaker-color, #e2e8f0);
+    .vn-style-game .vn-box {
+        border-radius: 14px;
+        border: 2.5px solid var(--vn-accent);
+        box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.28), 0 8px 24px rgba(0, 0, 0, 0.38);
     }
-    .vn-thought-tag {
-        font-size: 10px;
-        padding: 1px 6px;
-        border-radius: 4px;
-        background: rgba(255, 255, 255, 0.07);
-        color: #94a3b8;
+    .vn-style-game .vn-sys-chip {
+        border-width: 1.5px;
     }
-    .vn-copy-area {
+
+    /* 6. CYBER (홀로그램 · 레이더 · 레드라이트 · 거미줄) — chamfered HUD terminal frame */
+    .vn-style-cyber .vn-name-tab {
+        border-radius: 0;
+        clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+        padding: 5px 20px 5px 14px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .vn-style-cyber .vn-box {
+        border-radius: 2px;
+        border: 1.5px solid var(--vn-accent);
+        box-shadow: 0 0 20px rgba(var(--vn-accent-rgb), 0.22), inset 0 0 18px rgba(var(--vn-accent-rgb), 0.08);
+    }
+    .vn-style-cyber .vn-sys-chip {
+        border-radius: 2px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Dialogue Copy Typography */
+    .vn-copy {
+        position: relative;
+        z-index: 1;
         flex: 1;
         overflow-y: auto;
         display: flex;
         flex-direction: column;
-        gap: 7px;
+        gap: 6px;
     }
-    /* Jeongmin's rule: original language large & crisp, Korean translation smaller & refined underneath, zero italics */
     .vn-dialogue-main {
         margin: 0;
         font-size: 16px;
-        line-height: 1.64;
+        line-height: 1.62;
         font-weight: 500;
-        color: #f8fafc;
+        color: var(--vn-text);
         word-break: keep-all;
         overflow-wrap: anywhere;
         white-space: pre-wrap;
     }
-    .vn-thought-main {
-        color: #cbd5e1;
+    .vn-thought-p {
+        opacity: 0.86;
     }
     .vn-dialogue-sub {
         margin: 0;
         padding-top: 6px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        border-top: 1px solid rgba(var(--vn-accent-rgb), 0.2);
         font-size: 13.5px;
-        line-height: 1.56;
-        color: #cbd5e1;
+        line-height: 1.54;
+        color: var(--vn-muted);
         word-break: keep-all;
         overflow-wrap: anywhere;
         white-space: pre-wrap;
     }
-    .vn-narration-text {
+    .vn-narration-p {
         margin: 0;
         font-size: 15px;
-        line-height: 1.7;
-        color: #e2e8f0;
+        line-height: 1.68;
+        color: var(--vn-text);
         word-break: keep-all;
         overflow-wrap: anywhere;
         white-space: pre-wrap;
     }
     .vn-widget-hint {
         font-size: 13px;
-        color: #94a3b8;
-    }
-    .vn-textbox-foot {
-        display: flex;
-        justify-content: flex-end;
-        margin-top: 8px;
-    }
-    .vn-tap-hint {
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--vn-speaker-color, #94a3b8);
-        opacity: 0.85;
-        animation: vnCursorBlink 1.3s ease-in-out infinite;
-    }
-    @keyframes vnCursorBlink {
-        0%, 100% { opacity: 0.45; }
-        50% { opacity: 1; }
+        color: var(--vn-muted);
     }
 
-    /* Backlog Sheet */
+    .vn-box-caret {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 6px;
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--vn-speaker);
+    }
+    .vn-caret-next {
+        display: inline-block;
+        animation: vnCaretBob 0.9s ease-in-out infinite;
+    }
+    @keyframes vnCaretBob {
+        0%, 100% { transform: translateY(0); opacity: 0.55; }
+        50% { transform: translateY(2.5px); opacity: 1; }
+    }
+    .vn-caret-typing {
+        opacity: 0.6;
+    }
+    .vn-caret-done {
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+    }
+
+    /* Backlog Overlay */
     .vn-backlog-backdrop {
         position: absolute;
         inset: 0;
         z-index: 10;
-        background: rgba(4, 6, 10, 0.78);
+        background: rgba(4, 6, 10, 0.76);
         backdrop-filter: blur(6px);
         display: flex;
         align-items: flex-end;
@@ -823,8 +1062,9 @@
         width: 100%;
         max-width: 680px;
         height: 78dvh;
-        background: #11141c;
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: var(--vn-surface);
+        color: var(--vn-text);
+        border: 1px solid var(--vn-border);
         border-radius: 14px 14px 0 0;
         display: flex;
         flex-direction: column;
@@ -835,14 +1075,13 @@
         align-items: center;
         justify-content: space-between;
         padding: 11px 14px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        background: #161a24;
+        border-bottom: 1px solid var(--vn-border);
+        background: var(--vn-surface-alt);
     }
     .vn-backlog-head h4 {
         margin: 0;
         font-size: 13.5px;
         font-weight: 700;
-        color: #f1f5f9;
     }
     .vn-backlog-list {
         flex: 1;
@@ -856,15 +1095,15 @@
         text-align: left;
         padding: 9px 11px;
         border-radius: 8px;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(var(--vn-surface-alt-rgb), 0.75);
+        border: 1px solid var(--vn-border);
         display: flex;
         flex-direction: column;
         gap: 4px;
     }
     .vn-backlog-current {
-        border-color: var(--vn-accent, #7dd3fc);
-        background: rgba(125, 211, 252, 0.08);
+        border-color: var(--vn-accent);
+        background: rgba(var(--vn-accent-rgb), 0.12);
     }
     .vn-backlog-meta {
         display: flex;
@@ -874,7 +1113,7 @@
     }
     .vn-backlog-num {
         font-family: ui-monospace, monospace;
-        color: #64748b;
+        color: var(--vn-muted);
         font-size: 10.5px;
     }
     .vn-backlog-who {
@@ -884,14 +1123,14 @@
         margin: 0;
         font-size: 13.5px;
         line-height: 1.52;
-        color: #e2e8f0;
+        color: var(--vn-text);
         white-space: pre-wrap;
     }
     .vn-backlog-sub {
         margin: 0;
         font-size: 12px;
         line-height: 1.45;
-        color: #94a3b8;
+        color: var(--vn-muted);
         white-space: pre-wrap;
     }
 </style>
