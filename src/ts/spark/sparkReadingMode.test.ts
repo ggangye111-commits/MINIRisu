@@ -193,4 +193,19 @@ describe('sparkReadingMode, breathSplit & Visual Novel parser', () => {
         expect(script.steps[0].imageUrl).toBe('blob:bot-asset-gojo-cozy')
         expect(script.steps[0].sceneCaption).toBe('Volume 1 · Chapter 3: 아침 햇살')
     })
+
+    it('creates a single CG viewing step when a message contains only an illustration without dialogue', () => {
+        const html = `
+            <section class="x-risu-ssp-message">
+                <div class="x-risu-ssp-copy">
+                    <span class="x-risu-am-image"><img class="x-risu-am-image__media" src="blob:only-cg"></span>
+                </div>
+            </section>
+        `
+        const script = extractVnStepsFromRenderedHtml(html, { defaultCharName: '사토루' })
+        expect(script.steps.length).toBe(1)
+        expect(script.steps[0].imageUrl).toBe('blob:only-cg')
+        expect(script.steps[0].isNewIllustration).toBe(true)
+        expect(script.steps[0].mainText).toBe('사토루')
+    })
 })

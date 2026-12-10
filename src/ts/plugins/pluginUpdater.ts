@@ -87,6 +87,7 @@ export const DEFAULT_KNOWN_PLUGIN_SOURCES: Readonly<Record<string, string>> = {
     SNSGod: 'https://github.com/ggangye111-commits/snsgod/blob/main/risu-plugin/SNSGod.js',
     risu_usage_tracker: 'https://github.com/ggangye111-commits/husband_tracker/blob/main/usage_tracker.js',
     'Waifu & Husbando Tracker': 'https://github.com/ggangye111-commits/husband_tracker/blob/main/usage_tracker.js',
+    anchan_cache_guard: 'https://github.com/ggangye111-commits/an-chan-mini/blob/main/anchan-cache-guard.js',
 }
 
 export type ResolvedPluginSource =

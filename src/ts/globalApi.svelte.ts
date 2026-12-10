@@ -987,6 +987,34 @@ interface GlobalFetchResult {
  * @param {string} [arg.chatId] - The chat ID associated with the request.
  * @returns {number} - The index of the added fetch log entry.
  */
+function createFetchLogEntry(arg: {
+    body: any,
+    headers?: { [key: string]: string },
+    response: any,
+    success: boolean,
+    url: string,
+    resType?: string,
+    chatId?: string,
+    status?: number
+}): fetchLog {
+    const entry: fetchLog = {
+        body: typeof (arg.body) === 'string' ? arg.body : JSON.stringify(arg.body, null, 2),
+        header: JSON.stringify(arg.headers ?? {}, null, 2),
+        response: typeof (arg.response) === 'string' ? arg.response : JSON.stringify(arg.response, null, 2),
+        responseType: arg.resType ?? 'json',
+        success: arg.success,
+        date: (new Date()).toLocaleTimeString(),
+        url: arg.url,
+        chatId: arg.chatId,
+        status: arg.status
+    };
+    fetchLog.unshift(entry);
+    if (fetchLog.length > 200) {
+        fetchLog.length = 200;
+    }
+    return entry;
+}
+
 export function addFetchLog(arg: {
     body: any,
     headers?: { [key: string]: string },
@@ -997,17 +1025,7 @@ export function addFetchLog(arg: {
     chatId?: string,
     status?: number
 }): number {
-    fetchLog.unshift({
-        body: typeof (arg.body) === 'string' ? arg.body : JSON.stringify(arg.body, null, 2),
-        header: JSON.stringify(arg.headers ?? {}, null, 2),
-        response: typeof (arg.response) === 'string' ? arg.response : JSON.stringify(arg.response, null, 2),
-        responseType: arg.resType ?? 'json',
-        success: arg.success,
-        date: (new Date()).toLocaleTimeString(),
-        url: arg.url,
-        chatId: arg.chatId,
-        status: arg.status
-    });
+    createFetchLogEntry(arg);
     return 0;
 }
 
@@ -1863,20 +1881,22 @@ export class AppendableBuffer {
 }
 
 /**
- * Pipes the fetch log to a readable stream.
- * @param {number} fetchLogIndex - The index of the fetch log.
- * @param {ReadableStream<Uint8Array>} readableStream - The readable stream to pipe.
- * @returns {ReadableStream<Uint8Array>} - The new readable stream.
+ * Pipes the fetch log to a readable stream, mutating the exact fetchLog entry reference
+ * so concurrent requests unshifted while streaming never overwrite the wrong slot.
  */
-const pipeFetchLog = (fetchLogIndex: number, readableStream: ReadableStream<Uint8Array>) => {
-    
+const pipeFetchLog = (targetEntry: fetchLog, readableStream: ReadableStream<Uint8Array>) => {
     const splited = readableStream.tee();
-    
+
     (async () => {
-        const text = await (new Response(splited[0])).text()
-        fetchLog[fetchLogIndex].response = text
+        try {
+            const text = await (new Response(splited[0])).text()
+            targetEntry.response = text
+        } catch (err) {
+            targetEntry.response = err instanceof Error ? (err.message || String(err)) : String(err)
+            targetEntry.success = false
+        }
     })()
-    
+
     return splited[1]
 }
 
@@ -1887,7 +1907,7 @@ async function fetchViaProxyJobWs(url: string, arg: {
     signal?: AbortSignal,
     requestTimeoutMs?: number,
     chatId?: string,
-    fetchLogIndex?: number | null
+    fetchLogEntry?: fetchLog | null
 }): Promise<Response> {
     const auth = await getNodeServerProxyAuth();
 
@@ -1950,7 +1970,7 @@ async function fetchViaProxyJobWs(url: string, arg: {
             }
         }
     });
-    const pipedReadable = arg.fetchLogIndex != null ? pipeFetchLog(arg.fetchLogIndex, readable) : readable;
+    const pipedReadable = arg.fetchLogEntry ? pipeFetchLog(arg.fetchLogEntry, readable) : readable;
 
     const ensureHeadersReady = () => {
         if (!headersReady) {
@@ -2055,6 +2075,10 @@ async function fetchViaProxyJobWs(url: string, arg: {
     }
 
     await waitHeaders;
+    if (arg.fetchLogEntry) {
+        arg.fetchLogEntry.status = status;
+        arg.fetchLogEntry.success = status >= 200 && status < 300;
+    }
     requestSignal?.removeEventListener('abort', abortHandler);
     return new Response(pipedReadable, {
         status,
@@ -2153,10 +2177,10 @@ async function fetchNativeInner(url: string, arg: FetchNativeArgs): Promise<Resp
     const timeoutSignal = buildTimeoutSignal(arg.signal, arg.requestTimeoutMs)
     const requestSignal = timeoutSignal.signal
     const shouldLogFetch = arg.logFetch ?? true
-    let fetchLogIndex: number | null = null
+    let fetchLogEntry: fetchLog | null = null
     if (shouldLogFetch) {
-        fetchLogIndex = addFetchLog({
-            body: new TextDecoder().decode(realBody),
+        fetchLogEntry = createFetchLogEntry({
+            body: realBody ? new TextDecoder().decode(realBody) : '',
             headers: arg.headers,
             response: 'Streamed Fetch',
             success: true,
@@ -2295,8 +2319,8 @@ async function fetchNativeInner(url: string, arg: FetchNativeArgs): Promise<Resp
         })
 
         let readableStream = tauriReadableStream
-        if (shouldLogFetch && fetchLogIndex !== null) {
-            readableStream = pipeFetchLog(fetchLogIndex, tauriReadableStream)
+        if (shouldLogFetch && fetchLogEntry !== null) {
+            readableStream = pipeFetchLog(fetchLogEntry, tauriReadableStream)
         }
 
         while (resHeaders === null && !resolved) {
@@ -2305,6 +2329,14 @@ async function fetchNativeInner(url: string, arg: FetchNativeArgs): Promise<Resp
 
         if (resHeaders === null) {
             resHeaders = {}
+        }
+
+        if (fetchLogEntry !== null) {
+            fetchLogEntry.status = status
+            fetchLogEntry.success = error === '' && status >= 200 && status < 300
+            if (error !== '') {
+                fetchLogEntry.response = error
+            }
         }
 
         if (error !== '') {
@@ -2334,7 +2366,7 @@ async function fetchNativeInner(url: string, arg: FetchNativeArgs): Promise<Resp
                     signal: requestSignal,
                     requestTimeoutMs: arg.requestTimeoutMs,
                     chatId: arg.chatId,
-                    fetchLogIndex
+                    fetchLogEntry
                 });
             } catch (wsErr) {
                 console.warn('[ProxyJobWS] fallback to /proxy2 due to error:', wsErr);

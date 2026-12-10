@@ -306,8 +306,19 @@ export function extractVnStepsFromRenderedHtml(
                     kind: 'narration',
                     mainText: chunk,
                     imageUrl: currentImageUrl,
+                    sceneCaption: currentSceneCaption,
                 })
             }
+        }
+        if (steps.length === 0 && currentImageUrl) {
+            steps.push({
+                kind: 'narration',
+                mainText: currentSceneCaption || opts?.defaultCharName || '…',
+                imageUrl: currentImageUrl,
+                isNewIllustration: true,
+                sceneCaption: currentSceneCaption,
+            })
+            pendingNewImage = false
         }
     }
 

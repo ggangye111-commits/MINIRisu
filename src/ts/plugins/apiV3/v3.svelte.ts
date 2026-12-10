@@ -1614,10 +1614,15 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 return null;
             }
             return unsafeFetchLog.map(log => {
-
-                const url = new URL(log.url);
+                let safeUrl = '';
+                try {
+                    const url = new URL(log.url);
+                    safeUrl = url.origin + url.pathname;
+                } catch {
+                    safeUrl = String(log.url ?? '').split(/[?#]/)[0];
+                }
                 return {
-                    url: url.origin + url.pathname,
+                    url: safeUrl,
                     body: log.body,
                     status: log.status,
                     response: log.response,

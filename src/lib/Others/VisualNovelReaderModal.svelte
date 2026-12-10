@@ -81,6 +81,21 @@
         return (r * 299 + g * 587 + b * 114) / 1000 > 152
     }
 
+    function escapeCssUrl(url: string): string {
+        return url.replace(/["\\\r\n]/g, '\\$&')
+    }
+
+    function advanceSurrogateSafe(text: string, cur: number, delta: number): number {
+        let next = Math.min(text.length, cur + delta)
+        if (next < text.length) {
+            const code = text.charCodeAt(next - 1)
+            if (code >= 0xd800 && code <= 0xdbff) {
+                next += 1
+            }
+        }
+        return next
+    }
+
     let boxStyle = $derived(resolveVnBoxStyle(worldPack.cutinKind))
     let isLightTheme = $derived(isLightColor(worldPack.surface))
     let surfaceRgb = $derived(hexToRgb(worldPack.surface))
@@ -172,9 +187,9 @@
 
         typeTimer = setInterval(() => {
             if (revealedMainChars < mainLen) {
-                revealedMainChars = Math.min(mainLen, revealedMainChars + stepSize)
-            } else if (revealedSubChars < subLen) {
-                revealedSubChars = Math.min(subLen, revealedSubChars + stepSize + 1)
+                revealedMainChars = advanceSurrogateSafe(step.mainText, revealedMainChars, stepSize)
+            } else if (revealedSubChars < subLen && step.subText) {
+                revealedSubChars = advanceSurrogateSafe(step.subText, revealedSubChars, stepSize + 1)
             } else {
                 if (typeTimer) {
                     clearInterval(typeTimer)
@@ -341,7 +356,7 @@
     {#if currentStep?.imageUrl}
         <div
             class="vn-ambient-bg"
-            style="background-image: url('{currentStep.imageUrl}');"
+            style="background-image: url(&quot;{escapeCssUrl(currentStep.imageUrl)}&quot;);"
             aria-hidden="true"
         ></div>
     {:else}
@@ -439,24 +454,24 @@
                         class="vn-sys-chip"
                         class:vn-sys-on={autoPlay}
                         onclick={toggleAutoPlay}
-                    >AUTO</button>
+                    ><span>AUTO</span></button>
                     <button
                         type="button"
                         class="vn-sys-chip"
                         onclick={openBacklogOverlay}
-                    >LOG</button>
+                    ><span>LOG</span></button>
                     <button
                         type="button"
                         class="vn-sys-chip"
                         onclick={cycleSpeed}
                         title="출력 속도 전환"
-                    >{speedLabel}</button>
+                    ><span>{speedLabel}</span></button>
                     <button
                         type="button"
                         class="vn-sys-chip vn-sys-skip"
                         onclick={(e) => { e.stopPropagation(); completeAndClose() }}
                         title="끝까지 스킵 (다 읽음 처리)"
-                    >SKIP</button>
+                    ><span>SKIP</span></button>
                 </div>
             </div>
 
@@ -904,6 +919,10 @@
     .vn-style-slash .vn-sys-chip {
         border-radius: 3px;
         transform: skewX(-12deg);
+    }
+    .vn-style-slash .vn-sys-chip > span {
+        display: inline-block;
+        transform: skewX(12deg);
     }
 
     /* 3. SPECIMEN (카즈키 수집함 · 젠인 · 사신흉 · 우치하 · 긴토키 · 이오리) — razor right-angled specimen frame */
