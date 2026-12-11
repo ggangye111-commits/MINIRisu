@@ -10,6 +10,8 @@ import {
     returnLines,
     specialDateLines,
     STREAK_LINES,
+    backupReminderLines,
+    BACKUP_REMIND_DAYS,
     STREAK_RESET_AT,
 } from './alphaLines'
 
@@ -74,5 +76,12 @@ describe('alpha lines', () => {
         expect(text).toContain('3')
         const calm = buildAlphaIntroText({ now: new Date(2026, 5, 10, 14), who: '정민', roomName: null, unseenErrors: 0 }, () => 0.99)
         expect(calm).not.toContain("''")
+    })
+
+    it('reminds about backups only after a while', () => {
+        expect(backupReminderLines(BACKUP_REMIND_DAYS - 1)).toHaveLength(0)
+        expect(backupReminderLines(null)).toHaveLength(0)
+        expect(backupReminderLines(20).some((l) => l.includes('20일'))).toBe(true)
+        expect(buildAlphaLinePool(ctx({ daysSinceBackup: 20 }))).toEqual(expect.arrayContaining(backupReminderLines(20)))
     })
 })

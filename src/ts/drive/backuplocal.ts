@@ -2,6 +2,7 @@ import { BaseDirectory, readFile, readDir, writeFile } from "@tauri-apps/plugin-
 import { readAppData, writeAppData } from '../storage/appDataFs';
 import localforage from "localforage";
 import { alertError, alertNormal, alertStore, alertWait, alertMd, alertConfirm } from "../alert";
+import { recordBackupDone } from "./backupRecord";
 import { LocalWriter, forageStorage, requiresFullEncoderReload } from "../globalApi.svelte";
 import { isTauri } from "src/ts/platform"
 import { decodeRisuSave, encodeRisuSave } from "../storage/risuSave";
@@ -185,6 +186,7 @@ export async function SaveLocalBackup(){
 
     await writer.writeBackup('database.risudat', dbData)
     await writer.close()
+    recordBackupDone()
 
     if (missingAssets.length > 0) {
         let message = 'Backup Successful, but the following assets were missing and skipped:\n\n'
@@ -398,6 +400,7 @@ export async function SavePartialLocalBackup(){
 
     await writer.writeBackup('database.risudat', dbData)
     await writer.close()
+    recordBackupDone()
 
     if (missingAssets.length > 0) {
         let message = 'Partial backup successful, but the following profile images were missing and skipped:\n\n'

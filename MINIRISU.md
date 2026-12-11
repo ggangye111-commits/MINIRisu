@@ -50,6 +50,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - 봇 내보내기 파일 이름이 "invalid", "invalid_2"로 저장되던 문제 고침: 이제 봇 이름(예: RFA.charx)으로 다운로드 폴더에 바로 저장. 백업 파일도 "MINIRisu_backup_날짜_시각.bin"처럼 날짜 이름으로 저장. 내보내기가 중간에 실패하면 반쯤 써진 파일은 지움.
 - 스파크 진입 컷인이 애프터톤 진짜 컷인으로: 봇 방에 하루 처음 들어갈 때 그 테마의 애프터톤 컷인(36개 테마)이 나오고 애니메이션이 끝나면 저절로 사라짐(화면 터치는 막지 않음). 이제 기본으로 켜짐. 스파크 설정 → 미니리스 화면 · 연출에 "▶ 진입 컷인 미리 보기" 단추(미리 보기는 오늘 본 것으로 세지 않음). 별·꽃 테마는 애프터톤 컷인이 없어서 글자 띠.
 - 데이터 아끼기: 모바일 데이터일 때 빠진 에셋 채우기·앱 업데이트를 받기 전에 먼저 물어봄(와이파이면 그냥 받음). 설정 → MINIRisu → 시스템 · 진단 아래에 이번 달 미니리스가 쓴 모바일 데이터/와이파이 양 표시(앱 업데이트 다운로드는 안드로이드가 받아서 빠짐). 새 권한: 네트워크 상태 보기(묻지 않는 일반 권한).
+- 알파가 먼저 챙겨 주기: 백업(빠른·완전) 안 한 지 14일이 넘으면 알파가 말풍선으로 가끔 알려 줌. 자동 백업은 하지 않음(정민 결정: 폰 용량).
 - 알파 이스터에그: 30번 연타하면 사진 틀 구석으로 숨었다가 빼꼼 → 누르면 "찾았네", 사진 꾹 누르면 쓰다듬기(골골 흔들림), 바로 물어보기 칸 비밀 단어(야옹·츄르·sudo·ping 등), 특별한 시각(4:04, 12:34 등) 대사, 1% 레어 대사 (`src/ts/alpha/alphaEasterEggs.ts`).
 
 ## Not done yet (Jeongmin decides when)
@@ -180,6 +181,10 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
     poke), secret words in the quick-ask bar get her reply instead of a model question (`matchAlphaSecretWord`, exact
     short words only), special clock minutes (00:00, 04:04, 11:11, 12:34, 13:37, 22:22) and 1% rare lines.
     Animations are CSS classes on `.alpha-frame` in `AlphaGreeting.svelte` (both layouts clip the portrait).
+  - Checking in on her own: backup reminder after `BACKUP_REMIND_DAYS` (14) days without a local backup
+    (`src/ts/drive/backupRecord.ts`, recorded by `SaveLocalBackup`/`SavePartialLocalBackup`; with no record yet it
+    counts from the first look, so an update does not say "never backed up"). New errors already show on her card.
+    No automatic backups: Jeongmin decided against them (phone storage).
   - Her answer tone (per situation: errors, success, how-to, unknown, tired user, chit-chat; cat habits and dev
     mutterings only now and then) is in `buildAlphaSystemPrompt`.
 - Spark bracket rules (`sparkEngine.ts`): identifier-style paired blocks (`[SKIP_RECORD]`, `[skip_record]`,

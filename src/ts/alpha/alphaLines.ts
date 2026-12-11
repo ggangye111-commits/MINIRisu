@@ -15,6 +15,8 @@ export interface AlphaLineContext {
     awayMs: number | null
     /** Names of bots whose replies are being written right now. */
     replyingNames: string[]
+    /** Days since the last local backup (drive/backupRecord.ts); null or absent when unknown. */
+    daysSinceBackup?: number | null
 }
 
 import { clockEggLines } from './alphaEasterEggs'
@@ -242,6 +244,21 @@ export function replyingLines(names: string[]): string[] {
     ]
 }
 
+// ------------------------------------------------------------------ Checking in on her own
+
+/** From this many days without a backup, A brings it up now and then. */
+export const BACKUP_REMIND_DAYS = 14
+
+export function backupReminderLines(days: number | null | undefined): string[] {
+    if (days == null || days < BACKUP_REMIND_DAYS) return []
+    const weeks = Math.floor(days / 7)
+    return [
+        `백업 안 한 지 ${days}일 됐어. …시간 날 때 빠른 백업 한 번만 눌러 줘.`,
+        `${weeks}주 넘게 백업이 없어. 별일 없겠지만… 내가 좀 불안해서.`,
+        '설정 → MINIRisu에 빠른 전체 백업 있어. 그림 빼고 가볍게 묶어 줘.',
+    ]
+}
+
 // ------------------------------------------------------------------ Always available
 
 /** Quiet, cat-like habits. */
@@ -335,6 +352,7 @@ export function buildAlphaLinePool(ctx: AlphaLineContext): string[] {
         ...specialDateLines(ctx.now),
         ...clockEggLines(ctx.now),
         ...replyingLines(ctx.replyingNames),
+        ...backupReminderLines(ctx.daysSinceBackup),
         ...CAT_LINES,
         ...DEV_LINES,
         ...TIP_LINES,
@@ -345,7 +363,7 @@ export function buildAlphaLinePool(ctx: AlphaLineContext): string[] {
 /**
  * The first line when the card appears. The most telling situation speaks first: coming back after
  * days away, then a special clock time (only a minute or so long), then a special date, then a reply in
- * progress; otherwise any line of the pool.
+ * progress, then (sometimes) a backup reminder; otherwise any line of the pool.
  * `random` is injectable for tests.
  */
 export function pickAlphaOpeningLine(ctx: AlphaLineContext, random: () => number = Math.random): string {
@@ -358,6 +376,8 @@ export function pickAlphaOpeningLine(ctx: AlphaLineContext, random: () => number
     if (special.length && random() < 0.6) return pickFrom(special)
     const replying = replyingLines(ctx.replyingNames)
     if (replying.length && random() < 0.5) return pickFrom(replying)
+    const backup = backupReminderLines(ctx.daysSinceBackup)
+    if (backup.length && random() < 0.4) return pickFrom(backup)
     return pickFrom(buildAlphaLinePool(ctx))
 }
 

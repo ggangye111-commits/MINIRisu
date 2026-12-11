@@ -33,6 +33,7 @@
         rareLines,
     } from "src/ts/alpha/alphaEasterEggs";
     import { activeReplies, onReplyProgress } from "src/ts/process/replyProgress";
+    import { daysSinceBackup } from "src/ts/drive/backupRecord";
     import alpha1 from "src/etc/alpha_1.webp";
     import alpha2 from "src/etc/alpha_2.webp";
     import alpha3 from "src/etc/alpha_3.webp";
@@ -63,7 +64,7 @@
     $effect(() => onReplyProgress(() => { replyingNames = replyingNamesNow() }))
 
     function lineContext(): AlphaLineContext {
-        return { now: new Date(), who, awayMs, replyingNames }
+        return { now: new Date(), who, awayMs, replyingNames, daysSinceBackup: daysSinceBackup() }
     }
 
     function getPool(): string[] {
