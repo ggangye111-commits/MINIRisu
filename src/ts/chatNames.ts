@@ -56,8 +56,20 @@ export function partName(base: string, part: number): string {
 export function nextPartName(original: string, existingNames: Iterable<string | undefined>, fallbackBase = 'Chat'): string {
     const base = parseChatName(original).base || fallbackBase
     const taken = new Set<string>()
-    for (const n of existingNames) if (n) taken.add(String(n).trim())
-    for (let part = 2; ; part++) {
+    // Start after both the number of chats of this story and its highest arrow part: a chat still named the old way
+    // ("도쿄 (이어서)") is a part too, so the next one is ▸ 3, and tidying later gives the old one ▸ 2.
+    let count = 0
+    let highest = 1
+    for (const n of existingNames) {
+        if (!n) continue
+        const name = String(n).trim()
+        taken.add(name)
+        const parsed = parseChatName(name)
+        if (parsed.base !== base) continue
+        count++
+        if (!parsed.hadOldTail) highest = Math.max(highest, parsed.part)
+    }
+    for (let part = Math.max(count, highest) + 1; ; part++) {
         const name = partName(base, part)
         if (!taken.has(name)) return name
     }

@@ -12,7 +12,8 @@ describe('chat names', () => {
     it('names the next part after the highest taken one', () => {
         expect(nextPartName('도쿄', ['도쿄'])).toBe('도쿄 ▸ 2')
         expect(nextPartName('도쿄 ▸ 2', ['도쿄', '도쿄 ▸ 2'])).toBe('도쿄 ▸ 3')
-        expect(nextPartName('도쿄 (이어서)', ['도쿄', '도쿄 (이어서)', '도쿄 ▸ 2'])).toBe('도쿄 ▸ 3')
+        expect(nextPartName('도쿄 (이어서)', ['도쿄', '도쿄 (이어서)', '도쿄 ▸ 2'])).toBe('도쿄 ▸ 4')
+        expect(nextPartName('New Chat 3 (이어서)', ['New Chat 3', 'New Chat 3 (이어서)'])).toBe('New Chat 3 ▸ 3')
         expect(nextPartName('', [])).toBe('Chat ▸ 2')
     })
 

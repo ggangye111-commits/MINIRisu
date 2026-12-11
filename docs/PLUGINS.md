@@ -20,6 +20,7 @@
 ## 바꿀 때 주의
 - `setCharacterAssets`는 `additionalAssets`만 바꾼다. 항목은 `[이름, 경로, 확장자?]` 배열이고 이름·경로는 글자여야 한다(뒤 칸은 그대로 보관). 에셋메이드는 저장 뒤 `getCharacterAssetsLite`로 다시 읽어 같은지 확인한다 — 이 모양 검사나 반환값을 바꾸면 에셋메이드 삽화 저장이 실패로 보인다.
 - `addCharacter`는 `createBlankChar` 기본값을 채우고 겹치는 chaId를 새로 만든다. 그룹은 null. 에셋의 신은 돌려받은 `index`로 봇 목록 요약을 넣는다.
+- 기억 노트 2.1의 새 채팅 이름(`movedName`, "이야기 ▸ n")은 미니리스 `src/ts/chatNames.ts`의 `nextPartName`과 같은 규칙이다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.
 - `setChatLorebook`은 채팅의 `localLore`만 바꾼다. 기억 노트는 여기에 "기억 노트 (자동)" 폴더와 카드를 둔다.
 - `replyEnded`는 답장마다 정확히 한 번 와야 한다 (기억 노트가 이걸로 "대답 중"을 푼다). `src/ts/process/replyProgress.ts`의 `endReply`가 빠지면 기억 노트가 멈춘다.
 - 에셋메이드 삽화 이름 규칙을 바꾸면 `src/ts/assetMaidAssets.ts`와 에셋메이드를 함께 고친다.
