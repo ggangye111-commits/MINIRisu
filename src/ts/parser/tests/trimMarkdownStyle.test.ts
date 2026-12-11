@@ -113,6 +113,23 @@ describe('trimMarkdown style handling', () => {
         expectScopedStyles(body, 0)
     })
 
+    it('says where a CSS mistake is when CSS errors are shown', async () => {
+        const db = (await import('../../stores.svelte')).DBState.db as { returnCSSError?: boolean }
+        const before = db.returnCSSError
+        db.returnCSSError = true
+        try {
+            const out = await ParseMarkdown(`<style>.ok{color:blue}\n// 이름표\n.name{color:red}</style>`, null, 'back')
+            const body = parse(out)
+            const text = body.textContent ?? ''
+            expect(text).toContain('CSS ERROR')
+            expect(text).toContain('2번째 줄: // 이름표')
+            expect(text).toContain('/* 메모 */')
+            expect(body.querySelector('style')).toBeNull()
+        } finally {
+            db.returnCSSError = before
+        }
+    })
+
     it('sanitizes markup smuggled through risu-style hex', async () => {
         const hex = Buffer.from('.a{content:"</style><img src=x onerror=alert(1)>";}').toString('hex')
         const body = parse(await ParseMarkdown(`<risu-style>${hex}</risu-style>`, null, 'back'))

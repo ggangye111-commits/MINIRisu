@@ -49,6 +49,8 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - 내보내기 "이미지 압축"이 움직이는 GIF·APNG를 첫 장면만 남은 WEBP로 만들던 것 고침: `compressImage`가 `isAnimatedImage`(`src/ts/media/imageType.ts`, GIF 장 수 세기 / APNG `acTL`)로 움직이는 그림은 그대로 둠. 2026-12-11 RFA 봇 이모티콘이 멈춰 있던 원인. 테스트 `media/tests/imageType.test.ts`, `compressImage.test.ts`.
 - 진입 컷인이 봇을 열 때 버벅이고 잔상(시가라키 금 간 선)이 남던 문제 고침: 봇 화면이 다 그려져 한숨 돌린 뒤에 컷인을 틀고, 컷인 글꼴은 미리 한 번만 받아 두고(다음부터는 저장된 것 사용), 어떤 경우에도 컷인이 닫히지 않고 남는 틈을 막음. 컷인이 너무 오래 떠 있었으면 개발자 진단 창에 `[Spark cut-in] … stayed …ms`로 남음.
 
+- CSS ERROR에 틀린 곳이 같이 나옴: <style> 안 몇 번째 줄인지, 그 줄 내용, 문제 규칙, 자주 하는 실수 도움말(// 메모, 이름 속 /, 괄호 짝).
+
 ## Not done yet (Jeongmin decides when)
 - (none)
 
@@ -217,6 +219,9 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - Chat CSS errors stay visible on purpose: with `returnCSSError` on, one unreadable selector (`// comment` in a bot's
   <style>, `/` in a class) shows "CSS ERROR: …" in place of that <style>. Jeongmin wants it that way (she makes bots and
   finds mistakes by it); a browser-like "drop only that rule" change was tried and reverted on 2026-12-11.
+  The error text says where (`src/ts/parser/cssErrorReport.ts`): line inside the <style> and its text, the rule's
+  selector (`decodeStyleRule` rethrows selector-parser errors as `CssSelectorError`) and a hint for `//` comments, `/`
+  in a class and missing braces; shown as a pre-wrap text <div> (never markup). Tests `parser/tests/cssErrorReport.test.ts`.
 - Image compression on export (`src/ts/media/compressImage`): with `imageCompression` on, `compressImage` redraws
   JPEG/PNG/GIF/BMP on a canvas as WEBP, which keeps only one frame, so `isAnimatedImage` (`src/ts/media/imageType.ts`)
   lets animated GIF and APNG through unchanged. WEBP/AVIF were never touched. Bots exported before this fix carry

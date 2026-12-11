@@ -21,6 +21,7 @@ import katex from 'katex'
 import { getModelInfo } from '../model/modellist';
 import { registerCBS, type matcherArg, type RegisterCallback } from '../cbs';
 import cssSelectorParser from 'postcss-selector-parser'
+import { CssSelectorError, describeCssError, formatCssErrorReport } from './cssErrorReport'
 import { preprocessModernChatCss } from './modernChatCss';
 
 const markdownItOptions = {
@@ -872,7 +873,15 @@ export function trimMarkdown(data:string, purifyConfig:typeof trimPurifyConfig =
     for(const el of Array.from(root.querySelectorAll('risu-style'))){
         const decoded = decodeStyleContent(el.textContent ?? '')
         if(decoded.css === undefined){
-            el.replaceWith(root.ownerDocument.createTextNode(decoded.fallback ?? ''))
+            if(!decoded.fallback){
+                el.remove()
+                continue
+            }
+            // Text only (never markup); pre-wrap keeps the report's lines apart.
+            const report = root.ownerDocument.createElement('div')
+            report.setAttribute('style', 'white-space:pre-wrap;font-size:.85em;opacity:.9')
+            report.textContent = decoded.fallback
+            el.replaceWith(report)
             continue
         }
         const style = root.ownerDocument.createElement('style')
@@ -1007,7 +1016,12 @@ function decodeStyleRule(rule:CssAtRuleAST){
                         })
                     })
 
-                    slt = parser.processSync(slt)
+                    try {
+                        slt = parser.processSync(slt)
+                    } catch (error) {
+                        // Carry the selector up so the CSS ERROR text can say which rule it was.
+                        throw new CssSelectorError(slt, error)
+                    }
 
                     rule.selectors[i] = ".chattext " + slt
                 }
@@ -1035,10 +1049,13 @@ function decodeStyleRule(rule:CssAtRuleAST){
  */
 function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
     let text = ''
+    // The text the CSS parser saw, so a reported line number points at the right line.
+    let parsedSource = ''
     try {
         text = Buffer.from(hexText, 'hex').toString('utf-8')
         text = risuChatParser(text)
         const { cssForParser, preservedAtRules } = preprocessModernChatCss(text)
+        parsedSource = cssForParser
         const ast = css.parse(cssForParser)
         const rules = ast?.stylesheet?.rules
         if(rules){
@@ -1056,7 +1073,7 @@ function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
         }
     } catch (error) {
         if(DBState.db.returnCSSError){
-            return { fallback: `CSS ERROR: ${error}` }
+            return { fallback: formatCssErrorReport(describeCssError(error, parsedSource || text)) }
         }
         // On MINIRisu, preserve modern CSS (e.g. CSS nesting / @layer) instead of silently dropping it.
         if (isTauri && text.trim()) {
