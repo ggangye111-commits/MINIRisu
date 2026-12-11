@@ -1317,10 +1317,14 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
     }
     let img = await readCardExportImage(char.image)
     const spec:'v2'|'v3' = arg.spec ?? 'v2' //backward compatibility
+    let ownedWriter: LocalWriter | null = null
     try{
         char.image = ''
         img = type === 'png' ? (await reencodeImage(img)) : img
         const localWriter = arg.writer ?? (new LocalWriter())
+        if(!arg.writer && localWriter instanceof LocalWriter){
+            ownedWriter = localWriter
+        }
         if(!arg.writer && type !== 'json'){
             const nameExt = {
                 'png': ['Image File', 'png'],
@@ -1329,7 +1333,11 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                 'charxJpeg': ['CharX Embeded Jpeg', 'jpeg']
             }
             const ext = nameExt[type]
-            await (localWriter as LocalWriter).init(ext[0], [ext[1]])
+            // The bot's name, not the file-type label, so the file is not saved as "CharX File" or nameless.
+            if(!await (localWriter as LocalWriter).init(ext[0], [ext[1]], char.name || 'character')){
+                // Save dialog cancelled, or the Download folder refused the file: nothing to write into.
+                return
+            }
         }
         const writer = (type === 'charx' || type === 'charxJpeg') ? (new CharXWriter(localWriter)) : type === 'json' ? (new BlankWriter()) : (new PngChunk.streamWriter(img, localWriter))
         await writer.init()
@@ -1590,6 +1598,7 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
 
     }
     catch(e){
+        ownedWriter?.abort()
         alertError(e)
     }
 }

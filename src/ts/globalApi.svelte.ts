@@ -1,4 +1,4 @@
-import { hasNativeDownloads, saveToDownloads } from './android/nativeFiles';
+import { hasNativeDownloads, NativeDownloadWriter, saveToDownloads } from './android/nativeFiles';
 import { isCharacterGenerating, notifyViewedChatChanged, outsideChatForSignal } from './process/chatTarget';
 import { readAppData, writeAppData } from './storage/appDataFs';
 import {
@@ -1612,18 +1612,31 @@ export class TauriWriter {
  * Class representing a local writer.
  */
 export class LocalWriter {
-    writer: WritableStreamDefaultWriter | TauriWriter
+    writer: WritableStreamDefaultWriter | TauriWriter | NativeDownloadWriter
 
     /**
      * Initializes the writer.
-     * 
-     * @param {string} [name='Binary'] - The name of the file.
+     *
+     * @param {string} [name='Binary'] - Label of the file type in the save dialog; also the file name when no fileName is given.
      * @param {string[]} [ext=['bin']] - The file extensions.
+     * @param {string} [fileName] - The file name to save as, without extension (for example the bot's name).
      * @returns {Promise<boolean>} - A promise that resolves to a boolean indicating success.
      */
-    async init(name = 'Binary', ext = ['bin']): Promise<boolean> {
+    async init(name = 'Binary', ext = ['bin'], fileName?: string): Promise<boolean> {
+        const fullName = `${(fileName ?? name).trim() || name}.${ext[0]}`
+        if (hasNativeDownloads()) {
+            // MINIRisu Android: the system save dialog got no name and saved as "invalid", "invalid_2"...
+            // Write straight into the Download folder like every other download in the app.
+            const native = new NativeDownloadWriter(fullName)
+            if (!native.open()) {
+                return false
+            }
+            this.writer = native
+            return true
+        }
         if (isTauri) {
             const filePath = await save({
+                defaultPath: fullName,
                 filters: [{
                     name: name,
                     extensions: ext
@@ -1635,7 +1648,7 @@ export class LocalWriter {
             this.writer = new TauriWriter(filePath)
             return true
         }
-        const writableStream = streamSaver.createWriteStream(name + '.' + ext[0])
+        const writableStream = streamSaver.createWriteStream(fullName)
         this.writer = writableStream.getWriter()
         return true
     }
@@ -1670,6 +1683,15 @@ export class LocalWriter {
      */
     async close(): Promise<void> {
         await this.writer.close()
+    }
+
+    /** Throws away a file that failed halfway, so no broken export is left in the Download folder. */
+    abort(): void {
+        if (this.writer instanceof NativeDownloadWriter) {
+            this.writer.abort()
+        } else if (this.writer && !(this.writer instanceof TauriWriter)) {
+            this.writer.abort().catch(() => {})
+        }
     }
 }
 

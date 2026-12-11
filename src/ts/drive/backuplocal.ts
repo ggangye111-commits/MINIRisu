@@ -23,6 +23,13 @@ function getBasename(data:string){
     return lasts
 }
 
+/** "MINIRisu_backup_2026-12-11_1830": backups sort by date in the Download folder instead of all being "Binary". */
+function backupFileName(prefix: string): string {
+    const d = new Date()
+    const two = (n: number) => String(n).padStart(2, '0')
+    return `${prefix}_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}`
+}
+
 export async function SaveLocalBackup(){
     alertWait("Saving local backup...")
     const db = getDatabase()
@@ -34,7 +41,7 @@ export async function SaveLocalBackup(){
     }
 
     const writer = new LocalWriter()
-    const r = await writer.init()
+    const r = await writer.init('Binary', ['bin'], backupFileName('MINIRisu_backup'))
     if(!r){
         alertError('Failed')
         return
@@ -230,7 +237,7 @@ export async function SavePartialLocalBackup(){
     }
 
     const writer = new LocalWriter()
-    const r = await writer.init()
+    const r = await writer.init('Binary', ['bin'], backupFileName('MINIRisu_quick_backup'))
     if(!r){
         alertError('Failed')
         return

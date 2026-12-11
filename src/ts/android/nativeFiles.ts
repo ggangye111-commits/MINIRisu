@@ -58,6 +58,61 @@ export async function saveToDownloads(fileName: string, data: Blob | Uint8Array 
 }
 
 /**
+ * A file in the Download folder that is written in parts (Risu's LocalWriter: bot exports, backups,
+ * module exports). Small writes are gathered into PIECE_BYTES pieces so a backup made of thousands of
+ * tiny length headers does not turn into thousands of bridge calls.
+ */
+export class NativeDownloadWriter {
+    private id = ''
+    private pending: Uint8Array[] = []
+    private pendingBytes = 0
+    savedName = ''
+
+    constructor(private fileName: string, private mimeType = '') {}
+
+    open(): boolean {
+        const bridge = window.MINIRisuFiles
+        if (!bridge) return false
+        this.id = bridge.begin(this.fileName || 'download', this.mimeType)
+        return !!this.id
+    }
+
+    async write(data: Uint8Array): Promise<void> {
+        this.pending.push(data)
+        this.pendingBytes += data.byteLength
+        if (this.pendingBytes >= PIECE_BYTES) this.flush()
+    }
+
+    private flush() {
+        if (this.pendingBytes === 0) return
+        const merged = new Uint8Array(this.pendingBytes)
+        let offset = 0
+        for (const part of this.pending) {
+            merged.set(part, offset)
+            offset += part.byteLength
+        }
+        this.pending = []
+        this.pendingBytes = 0
+        for (let at = 0; at < merged.byteLength; at += PIECE_BYTES) {
+            if (!window.MINIRisuFiles!.append(this.id, toBase64(merged.subarray(at, at + PIECE_BYTES)))) {
+                window.MINIRisuFiles!.abort(this.id)
+                throw new Error(`Writing ${this.fileName} failed`)
+            }
+        }
+    }
+
+    async close(): Promise<void> {
+        this.flush()
+        this.savedName = window.MINIRisuFiles!.finish(this.id)
+        if (!this.savedName) throw new Error(`Finishing ${this.fileName} failed`)
+    }
+
+    abort() {
+        if (this.id) window.MINIRisuFiles?.abort(this.id)
+    }
+}
+
+/**
  * Catches <a download> in a window and hands the file to `deliver` instead.
  * Covers both a.click() from code (also on links never added to the page) and taps on links.
  * Blobs are remembered when their URL is made, because a sandboxed plugin frame may not fetch
