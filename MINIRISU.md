@@ -46,12 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 내보내기 "이미지 압축"이 움직이는 GIF·APNG를 첫 장면만 남은 WEBP로 만들던 것 고침: `compressImage`가 `isAnimatedImage`(`src/ts/media/imageType.ts`, GIF 장 수 세기 / APNG `acTL`)로 움직이는 그림은 그대로 둠. 2026-12-11 RFA 봇 이모티콘이 멈춰 있던 원인. 테스트 `media/tests/imageType.test.ts`, `compressImage.test.ts`.
-- 진입 컷인이 봇을 열 때 버벅이고 잔상(시가라키 금 간 선)이 남던 문제 고침: 봇 화면이 다 그려져 한숨 돌린 뒤에 컷인을 틀고, 컷인 글꼴은 미리 한 번만 받아 두고(다음부터는 저장된 것 사용), 어떤 경우에도 컷인이 닫히지 않고 남는 틈을 막음. 컷인이 너무 오래 떠 있었으면 개발자 진단 창에 `[Spark cut-in] … stayed …ms`로 남음.
-
-- CSS ERROR에 틀린 곳이 같이 나옴: <style> 안 몇 번째 줄인지, 그 줄 내용, 문제 규칙, 자주 하는 실수 도움말(// 메모, 이름 속 /, 괄호 짝).
-- 스파크 터치 수정: 문장에 짝 없는 닫는 태그(`</span>` 같은 깨진 조각)가 끼어 있으면 그 뒤가 눌리지 않거나, 깨진 조각이 있는 줄은 고치기·지우기가 아예 안 되던 것 고침. 다른 줄과 짝을 이루는 태그가 있는 줄은 화면이 깨지지 않게 여전히 막음.
-- 채팅방 이름 규칙: 이어지는 채팅은 "도쿄 생활 ▸ 2", "▸ 3"처럼 화살표로 이어짐. 리스 채팅 복사도 "(Copy)" 대신 이 모양. 정리의 신 → 채팅방 탭에 채팅 고르기 + 복사 / 다른 봇에 붙여넣기 / 이름 꼬리표 정리("(이어서)"·"(copy)"·"📋" 꼬리표를 미리 보여 주고 한 번에 화살표 모양으로).
+- (none — 1.3.0 released 2026-12-12)
 
 ## Not done yet (Jeongmin decides when)
 - (none)
