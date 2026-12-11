@@ -18,6 +18,7 @@ import {
     undoAlphaAction,
     type AlphaChatMessage,
 } from './alphaAssistant'
+import { buildAlphaIntroText } from './alphaLines'
 
 const PERSIST_HISTORY_KEY = 'minirisu_alpha_chat_history_v2'
 const LEGACY_SESSION_KEY = 'minirisu_alpha_chat_session_v1'
@@ -55,16 +56,10 @@ export function makeAlphaIntroMessage(markSeen = false): AlphaChatMessage {
     if (markSeen && unseen > 0) {
         markAllErrorsSeenByAlpha()
     }
-    const roomName = getActiveRoomName()
-    const roomNote = roomName ? `지금 열려 있는 방은 '${roomName}'이고, ` : ''
-    const errNote = unseen > 0
-        ? `새로 찍힌 오류 로그가 ${unseen}개 보여. 바로 원인 봐 줄까?`
-        : '오류 로그, 설정 위치, 플러그인·정규식, 봇 로어북이랑 시트까지 다 보고 있으니까 편하게 말 걸어.'
-
     return {
         id: 'alpha-intro',
         role: 'assistant',
-        text: `…불렀어, ${who}? ${roomNote}${errNote}`,
+        text: buildAlphaIntroText({ now: new Date(), who, roomName: getActiveRoomName(), unseenErrors: unseen }),
         timestamp: Date.now(),
     }
 }

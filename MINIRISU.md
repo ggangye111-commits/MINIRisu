@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- 알파 대사 늘리기: 말풍선 한마디가 약 30줄 → 100줄 넘게 (계절·기념일·오랜만에 왔을 때·봇 답장 기다릴 때·고양이 버릇·개발자 혼잣말·친한 말), 톡톡 연타 대사 2개 추가, 대화창 첫 인사가 상황별로 여러 가지, 대화창 답변 말투를 상황별로 더 자세하게 (`src/ts/alpha/alphaLines.ts`).
 
 ## Not done yet (Jeongmin decides when)
 Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
@@ -160,6 +160,14 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   (`hydrateChat`) before reading/editing; heavy context (regex details, bot sheet/lore bodies, Spark skin/part id
   catalog) is included only when the question (+ last 2 user turns) is about it (`detectAlphaQueryIntent`) or its
   keywords hit; `maxTokens` 4096–8192 for reasoning models; `[[ACTION:{...}]]` parsed with a brace-depth scanner.
+  - What A says on her own lives in `src/ts/alpha/alphaLines.ts` (tests `alphaLines.test.ts`): the speech-bubble
+    lines grouped by situation (time of day, weekday, season, solar special dates, coming back after 1/3/7+ days,
+    bots replying right now via `onReplyProgress`, cat habits, dev mutterings, tips, closeness, tap streaks) and the
+    chat window's first message (`buildAlphaIntroText`). `AlphaGreeting.svelte` and `alphaChatStore` only pass the
+    facts in. Add new lines to their group there, not in the UI. Last visit: localStorage
+    `minirisu_alpha_last_visit_v1` (visits within 30 min count as one, since home and settings both show the card).
+  - Her answer tone (per situation: errors, success, how-to, unknown, tired user, chit-chat; cat habits and dev
+    mutterings only now and then) is in `buildAlphaSystemPrompt`.
 - Spark bracket rules (`sparkEngine.ts`): identifier-style paired blocks (`[SKIP_RECORD]`, `[skip_record]`,
   `**[TAG]**`) with a `[/TAG]` ahead are left untouched; human-readable headers (`[인상 깊은 장면]`) only skip
   their marker lines so the inside still gets Spark styling; bracketed sentences ending in punctuation
