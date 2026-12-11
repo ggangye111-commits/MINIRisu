@@ -19,6 +19,19 @@
         STREAK_RESET_AT,
         type AlphaLineContext,
     } from "src/ts/alpha/alphaLines";
+    import {
+        CAME_BACK_LINES,
+        FOUND_LINES,
+        HIDE_MS,
+        matchAlphaSecretWord,
+        PEEK_LINES,
+        PEEK_MS,
+        PET_HOLD_MS,
+        PET_REPEAT_MS,
+        petLine,
+        RARE_CHANCE,
+        rareLines,
+    } from "src/ts/alpha/alphaEasterEggs";
     import { activeReplies, onReplyProgress } from "src/ts/process/replyProgress";
     import alpha1 from "src/etc/alpha_1.webp";
     import alpha2 from "src/etc/alpha_2.webp";
@@ -58,6 +71,7 @@
     }
 
     function pickFreshLine(): string {
+        if (Math.random() < RARE_CHANCE) return pick(rareLines(who))
         const pool = getPool()
         let candidates = pool.filter((l) => !recentLines.includes(l))
         if (candidates.length === 0) {
@@ -76,6 +90,8 @@
     let quickInput = $state('')
 
     let displayLine = $derived.by(() => {
+        // While she hides or is being petted the bubble is hers; status lines wait until she is back.
+        if (mood !== 'idle') return line
         if (alphaChatState.sending) {
             return `…방금 물어본 거 확인하고 있어 (${(alphaChatState.elapsedTenths / 10).toFixed(1)}초). 잠깐만.`
         }
@@ -84,13 +100,16 @@
             const preview = lastMsg?.text?.replace(/\s+/g, ' ').trim()
             return preview ? `답 적어 뒀어 — "${preview.slice(0, 56)}${preview.length > 56 ? '…' : ''}"` : '…방금 물어본 거 답 적어 뒀어. 눌러서 봐.'
         }
-        if (newErrors > 0 && tapStreak === 0) {
+        if (newErrors > 0 && tapStreak === 0 && !lineIsEgg) {
             return `…새로 찍힌 오류 로그가 ${newErrors}개 보여. 같이 확인해 볼래?`
         }
         return line
     })
 
     let statusLabel = $derived.by(() => {
+        if (mood === 'hiding') return '숨는 중…'
+        if (mood === 'peeking') return '빼꼼'
+        if (mood === 'petted') return '골골…'
         if (alphaChatState.sending) return '답변 작성 중…'
         if (alphaChatState.unreadReply) return '새 답변 도착'
         if (newErrors > 0) return `새 오류 ${newErrors}건`
@@ -110,22 +129,108 @@
             return
         }
         quickInput = ''
+        // Secret words get her own reply instead of a question to the model.
+        const secret = matchAlphaSecretWord(q, who)
+        if (secret) {
+            sayEgg(secret)
+            return
+        }
         openAlphaChatWithQuery(q, true)
     }
 
+    // ---------------- Easter eggs: hide and seek, petting (lines in alphaEasterEggs.ts)
+    type Mood = 'idle' | 'hiding' | 'peeking' | 'petted'
+    let mood = $state<Mood>('idle')
+    /** The line on screen came from an easter egg; status lines (new errors) wait until the next normal line. */
+    let lineIsEgg = $state(false)
+    let moodTimer: ReturnType<typeof setTimeout> | null = null
+    let petTimer: ReturnType<typeof setTimeout> | null = null
+    let petCount = 0
+    let suppressNextClick = false
+
+    function clearMoodTimer() {
+        if (moodTimer) clearTimeout(moodTimer)
+        moodTimer = null
+    }
+    function sayEgg(text: string) {
+        line = text
+        lineIsEgg = true
+    }
+    function sayNormal(text: string) {
+        line = text
+        lineIsEgg = false
+    }
+
+    function startHiding(hideLine: string) {
+        clearMoodTimer()
+        mood = 'hiding'
+        sayEgg(hideLine)
+        moodTimer = setTimeout(() => {
+            mood = 'peeking'
+            sayEgg(pick(PEEK_LINES))
+            moodTimer = setTimeout(() => comeBack(pick(CAME_BACK_LINES)), PEEK_MS)
+        }, HIDE_MS)
+    }
+    function comeBack(text: string) {
+        clearMoodTimer()
+        mood = 'idle'
+        tapStreak = 0
+        sayEgg(text)
+    }
+
+    $effect(() => () => {
+        clearMoodTimer()
+        if (petTimer) clearTimeout(petTimer)
+    })
+
     function pokeLine(e: MouseEvent) {
         e.stopPropagation()
+        if (suppressNextClick) {
+            // The tap that ended a long press is not a poke.
+            suppressNextClick = false
+            return
+        }
+        if (mood === 'hiding' || mood === 'peeking') {
+            comeBack(pick(FOUND_LINES))
+            return
+        }
         const now = Date.now()
         tapStreak = now - lastTapAt < 2500 ? tapStreak + 1 : 1
         lastTapAt = now
 
         portraitIdx = (portraitIdx + 1) % PORTRAITS.length
         if (STREAK_LINES[tapStreak]) {
-            line = STREAK_LINES[tapStreak]
-            if (tapStreak >= STREAK_RESET_AT) tapStreak = 0
+            if (tapStreak >= STREAK_RESET_AT) {
+                startHiding(STREAK_LINES[tapStreak])
+                return
+            }
+            sayEgg(STREAK_LINES[tapStreak])
             return
         }
-        line = pickFreshLine()
+        sayNormal(pickFreshLine())
+    }
+
+    function petStart(e: PointerEvent) {
+        if (mood === 'hiding' || mood === 'peeking') return
+        if (e.pointerType === 'mouse' && e.button !== 0) return
+        if (petTimer) clearTimeout(petTimer)
+        // A long press that ended outside the portrait sends no click, so the flag must not wait for one.
+        suppressNextClick = false
+        const pet = () => {
+            petCount += 1
+            mood = 'petted'
+            suppressNextClick = true
+            sayEgg(petLine(petCount))
+            petTimer = setTimeout(pet, PET_REPEAT_MS)
+        }
+        petTimer = setTimeout(pet, PET_HOLD_MS)
+    }
+    function petEnd() {
+        if (petTimer) clearTimeout(petTimer)
+        petTimer = null
+        if (mood === 'petted') mood = 'idle'
+        // Each long press counts again from the start; "enough" means enough in one go.
+        petCount = 0
     }
 </script>
 
@@ -134,8 +239,16 @@
         <div class="alpha-home-top">
             <button
                 type="button"
-                class="alpha-home-portrait"
+                class="alpha-home-portrait alpha-frame"
+                class:alpha-hiding={mood === 'hiding'}
+                class:alpha-peeking={mood === 'peeking'}
+                class:alpha-petted={mood === 'petted'}
                 onclick={pokeLine}
+                onpointerdown={petStart}
+                onpointerup={petEnd}
+                onpointerleave={petEnd}
+                onpointercancel={petEnd}
+                oncontextmenu={(e) => e.preventDefault()}
                 title="톡톡 눌러 표정·대사 바꾸기"
             >
                 <img src={PORTRAITS[portraitIdx]} alt="A" draggable="false" />
@@ -187,7 +300,20 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="alpha-greeting" role="button" tabindex="0" onclick={openChat} aria-label="A에게 질문하기">
-        <button type="button" class="alpha-portrait-tap" onclick={pokeLine} title="A 톡톡 건드리기">
+        <button
+            type="button"
+            class="alpha-portrait-tap alpha-frame"
+            class:alpha-hiding={mood === 'hiding'}
+            class:alpha-peeking={mood === 'peeking'}
+            class:alpha-petted={mood === 'petted'}
+            onclick={pokeLine}
+            onpointerdown={petStart}
+            onpointerup={petEnd}
+            onpointerleave={petEnd}
+            onpointercancel={petEnd}
+            oncontextmenu={(e) => e.preventDefault()}
+            title="A 톡톡 건드리기"
+        >
             <img src={PORTRAITS[portraitIdx]} alt="A" draggable="false" />
         </button>
         <span class="bubble" class:bubble-unread={alphaChatState.unreadReply}>
@@ -225,6 +351,50 @@
     @keyframes alphaPulse {
         0%, 100% { opacity: 0.45; transform: scale(0.9); }
         50% { opacity: 1; transform: scale(1.15); }
+    }
+
+    /* ---------------- Easter eggs (both layouts): hide and seek, petting ---------------- */
+    .alpha-frame {
+        position: relative;
+        -webkit-touch-callout: none;
+        user-select: none;
+        touch-action: manipulation;
+    }
+    .alpha-frame img {
+        transform-origin: 50% 100%;
+        transition: transform 0.5s cubic-bezier(0.34, 1.3, 0.5, 1);
+        pointer-events: none;
+    }
+    /* Slides down and sideways into the bottom-right corner of her frame: gone except a sliver of hair. */
+    .alpha-frame.alpha-hiding img {
+        transform: translate(38%, 92%) rotate(-14deg);
+        transition-duration: 0.42s;
+        transition-timing-function: cubic-bezier(0.6, -0.2, 0.7, 0.4);
+    }
+    /* Peeks back up: only the top of her head and eyes show over the edge. */
+    .alpha-frame.alpha-peeking img {
+        transform: translate(24%, 58%) rotate(-8deg);
+        animation: alphaPeek 1.8s ease-in-out infinite;
+    }
+    @keyframes alphaPeek {
+        0%, 100% { translate: 0 0; }
+        50% { translate: 0 -5%; }
+    }
+    .alpha-frame.alpha-petted img {
+        animation: alphaPurr 0.9s ease-in-out infinite;
+    }
+    @keyframes alphaPurr {
+        0%, 100% { transform: rotate(0deg) scale(1); }
+        25% { transform: rotate(-2.5deg) scale(1.015); }
+        75% { transform: rotate(2.5deg) scale(1.015); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .alpha-frame img,
+        .alpha-frame.alpha-peeking img,
+        .alpha-frame.alpha-petted img {
+            transition: none;
+            animation: none;
+        }
     }
 
     /* ---------------- Home Screen Card (Large Unobstructed Portrait) ---------------- */
@@ -398,17 +568,18 @@
     .alpha-portrait-tap {
         padding: 0;
         flex-shrink: 0;
-        background: transparent;
-        border: 0;
-    }
-    .alpha-greeting img {
+        background: #0d1016;
+        border: 1px solid rgba(196, 232, 248, 0.22);
+        border-radius: 12px;
+        overflow: hidden;
         width: 56px;
         height: 56px;
-        border-radius: 12px;
+    }
+    .alpha-greeting img {
+        width: 100%;
+        height: 100%;
         object-fit: cover;
         object-position: center 20%;
-        flex-shrink: 0;
-        border: 1px solid rgba(196, 232, 248, 0.22);
         display: block;
     }
     .bubble {

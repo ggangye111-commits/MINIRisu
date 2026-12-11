@@ -17,6 +17,8 @@ export interface AlphaLineContext {
     replyingNames: string[]
 }
 
+import { clockEggLines } from './alphaEasterEggs'
+
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 
@@ -331,6 +333,7 @@ export function buildAlphaLinePool(ctx: AlphaLineContext): string[] {
         ...dayOfWeekLines(ctx.now.getDay(), hour),
         ...seasonLines(ctx.now.getMonth()),
         ...specialDateLines(ctx.now),
+        ...clockEggLines(ctx.now),
         ...replyingLines(ctx.replyingNames),
         ...CAT_LINES,
         ...DEV_LINES,
@@ -341,13 +344,16 @@ export function buildAlphaLinePool(ctx: AlphaLineContext): string[] {
 
 /**
  * The first line when the card appears. The most telling situation speaks first: coming back after
- * days away, then a special date, then a reply in progress; otherwise any line of the pool.
+ * days away, then a special clock time (only a minute or so long), then a special date, then a reply in
+ * progress; otherwise any line of the pool.
  * `random` is injectable for tests.
  */
 export function pickAlphaOpeningLine(ctx: AlphaLineContext, random: () => number = Math.random): string {
     const pickFrom = (list: string[]) => list[Math.floor(random() * list.length)]
     const back = returnLines(ctx.awayMs, ctx.who)
     if (back.length) return pickFrom(back)
+    const clock = clockEggLines(ctx.now)
+    if (clock.length) return pickFrom(clock)
     const special = specialDateLines(ctx.now)
     if (special.length && random() < 0.6) return pickFrom(special)
     const replying = replyingLines(ctx.replyingNames)
