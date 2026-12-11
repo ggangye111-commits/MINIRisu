@@ -33,6 +33,62 @@ export async function loadAftertoneCutin(skinId: string): Promise<SparkCutinFile
     }
 }
 
+// ------------------------------------------------------------------ Getting ready to play
+
+/**
+ * The generated CSS starts with AFTERTONE's Google Fonts `@import`. Inside the cut-in's own <style> that import
+ * ran again on every play, and the fonts arrived while the cut-in was already moving. The imports are taken out
+ * here and loaded once as <link>s in the page head (cached afterwards), before the cut-in starts.
+ */
+export function splitCssImports(css: string): { imports: string[]; css: string } {
+    const imports: string[] = []
+    const rest = css.replace(/@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?[^;]*;\s*/g, (_all, url: string) => {
+        imports.push(url)
+        return ''
+    })
+    return { imports, css: rest }
+}
+
+const linkedFontSheets = new Map<string, Promise<void>>()
+
+/** Loads the cut-in's web fonts once (at most `maxMs`; a cut-in plays with fallback fonts rather than waiting long). */
+export async function ensureCutinFonts(urls: string[], maxMs = 1500): Promise<void> {
+    if (typeof document === 'undefined' || urls.length === 0) return
+    const loads = urls.map((url) => {
+        let load = linkedFontSheets.get(url)
+        if (!load) {
+            load = new Promise<void>((resolve) => {
+                const link = document.createElement('link')
+                link.rel = 'stylesheet'
+                link.href = url
+                link.dataset.sparkCutinFonts = ''
+                link.onload = () => resolve()
+                link.onerror = () => resolve()
+                document.head.appendChild(link)
+            }).then(() => document.fonts?.ready.then(() => undefined))
+            linkedFontSheets.set(url, load)
+        }
+        return load
+    })
+    await Promise.race([Promise.all(loads), new Promise<void>((resolve) => setTimeout(resolve, maxMs))])
+}
+
+/**
+ * Waits until the page is quiet. A cut-in is shown when a bot opens, exactly while the chat is being built;
+ * animations of SVG strokes run on that same busy thread, so they froze half-way and their lines stayed on
+ * screen (Shigaraki's cracks). Starting after the busy part lets the whole cut-in run smoothly.
+ */
+export function waitForQuietMoment(maxMs = 2500): Promise<void> {
+    return new Promise((resolve) => {
+        const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
+        if (typeof idle === 'function') {
+            idle(() => resolve(), { timeout: maxMs })
+        } else {
+            setTimeout(resolve, 300)
+        }
+    })
+}
+
 /** Longest a cut-in may stay on screen, for animations that never end on their own. */
 export const CUTIN_MAX_MS = 4500
 

@@ -47,6 +47,7 @@ Maven Central sometimes answers 429; just retry.
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
 - 내보내기 "이미지 압축"이 움직이는 GIF·APNG를 첫 장면만 남은 WEBP로 만들던 것 고침: `compressImage`가 `isAnimatedImage`(`src/ts/media/imageType.ts`, GIF 장 수 세기 / APNG `acTL`)로 움직이는 그림은 그대로 둠. 2026-12-11 RFA 봇 이모티콘이 멈춰 있던 원인. 테스트 `media/tests/imageType.test.ts`, `compressImage.test.ts`.
+- 진입 컷인이 봇을 열 때 버벅이고 잔상(시가라키 금 간 선)이 남던 문제 고침: 봇 화면이 다 그려져 한숨 돌린 뒤에 컷인을 틀고, 컷인 글꼴은 미리 한 번만 받아 두고(다음부터는 저장된 것 사용), 어떤 경우에도 컷인이 닫히지 않고 남는 틈을 막음. 컷인이 너무 오래 떠 있었으면 개발자 진단 창에 `[Spark cut-in] … stayed …ms`로 남음.
 
 ## Not done yet (Jeongmin decides when)
 - (none)
@@ -202,7 +203,11 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
     cut-in for the bot's cut-in skin (`partSkinMap.dailyCutin ?? skinId`): `src/ts/spark/sparkCutins.svelte.ts` lazy-loads
     `src/ts/spark/cutins/<skinId>.json` (HTML + only the CSS it uses, images in `public/spark-cutins/`) into a fixed,
     click-through stage (z 9995) and closes when its finite animations finish (`waitForCutinAnimations`, cap 4.5 s;
-    infinite loops ignored). Spark's own skins without an AFTERTONE pack (star, flower) show the text ribbon. The day is
+    infinite loops ignored). It starts only when the page is quiet (`waitForQuietMoment`, requestIdleCallback ≤ 2.5 s) after the
+    bot screen is built, because SVG stroke animations run on the main thread and froze half-way while the chat was
+    being built (Shigaraki's cracks stayed as an afterimage, 2026-12-12). The Google Fonts `@import`s are split off
+    (`splitCssImports`) and loaded once as head <link>s (`ensureCutinFonts`, ≤ 1.5 s) before it plays; a cut-in that
+    stays > 4 s logs `[Spark cut-in] … stayed …ms`. Spark's own skins without an AFTERTONE pack (star, flower) show the text ribbon. The day is
     recorded only after the first painted frame. Spark settings → 미니리스 화면 · 연출 has "▶ 진입 컷인 미리 보기"
     (`previewSparkCutin`, App.svelte plays it with `preview: true`, nothing recorded).
     The JSON files are generated: re-run `tools/aftertone-cutins` (`npm install`, `node render-cutins.mjs <aftertone

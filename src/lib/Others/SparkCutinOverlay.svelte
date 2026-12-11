@@ -7,7 +7,15 @@
     //   (App.svelte records the day there; a preview from Spark settings records nothing).
     import { onMount } from "svelte";
     import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
-    import { hasAftertoneCutin, loadAftertoneCutin, waitForCutinAnimations, type SparkCutinFile } from "src/ts/spark/sparkCutins.svelte";
+    import {
+        ensureCutinFonts,
+        hasAftertoneCutin,
+        loadAftertoneCutin,
+        splitCssImports,
+        waitForCutinAnimations,
+        waitForQuietMoment,
+        type SparkCutinFile,
+    } from "src/ts/spark/sparkCutins.svelte";
 
     let {
         skinId = 'star',
@@ -48,19 +56,37 @@
         if (useAftertone) {
             let cancelled = false
             let cancelPaint = () => {}
-            loadAftertoneCutin(skinId).then((file) => {
+            const play = async () => {
+                const file = await loadAftertoneCutin(skinId)
                 if (cancelled) return
                 if (!file) {
                     onClose()
                     return
                 }
-                cutin = file
+                // Fonts first (once, cached) and only when the bot screen is done building: see sparkCutins.
+                const { imports, css } = splitCssImports(file.css)
+                await Promise.all([ensureCutinFonts(imports), waitForQuietMoment()])
+                if (cancelled) return
+                cutin = { ...file, css }
                 cancelPaint = afterFirstPaint(() => {
-                    if (cancelled || !stage) return
+                    if (cancelled) return
+                    if (!stage) {
+                        // Never leave a cut-in on screen that cannot be watched to its end.
+                        onClose()
+                        return
+                    }
                     onShown()
-                    waitForCutinAnimations(stage).then(() => { if (!cancelled) onClose() })
+                    const startedAt = performance.now()
+                    waitForCutinAnimations(stage).then(() => {
+                        const ms = Math.round(performance.now() - startedAt)
+                        // Shows in the developer window: a cut-in that ran far longer than its animations means the
+                        // phone was too busy to draw it (the lag/afterimage Jeongmin saw on Shigaraki).
+                        if (ms > 4000) console.warn(`[Spark cut-in] ${skinId} stayed ${ms}ms on screen`)
+                        if (!cancelled) onClose()
+                    })
                 })
-            })
+            }
+            play()
             return () => {
                 cancelled = true
                 cancelPaint()
