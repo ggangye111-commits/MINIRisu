@@ -6,6 +6,7 @@
 // missing on disk and fetches them in parallel straight into `assets/`, preserving exact paths.
 
 import { BaseDirectory, exists, mkdir, readDir } from '@tauri-apps/plugin-fs'
+import { confirmBigDownloadOnMobileData } from './netUsage'
 import { appDataDir } from '@tauri-apps/api/path'
 import { hubURL } from '../characterCards'
 import { fetchNative, getUncleanables } from '../globalApi.svelte'
@@ -252,6 +253,11 @@ export async function startAccountAssetSync(retryOnlyFailed = false) {
         assetSyncState.failed = 0
         assetSyncState.failedKeys = []
         assetSyncState.message = `빠진 에셋이 없어요! (총 ${assetSyncState.totalReferenced.toLocaleString()}장 모두 폰에 있어요)`
+        return
+    }
+
+    if (!await confirmBigDownloadOnMobileData(`빠진 에셋 ${missing.length.toLocaleString()}장`)) {
+        assetSyncState.message = '와이파이에 연결한 뒤 다시 눌러 주세요.'
         return
     }
 

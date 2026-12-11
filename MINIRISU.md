@@ -49,6 +49,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - 알파 대사 늘리기: 말풍선 한마디가 약 30줄 → 100줄 넘게 (계절·기념일·오랜만에 왔을 때·봇 답장 기다릴 때·고양이 버릇·개발자 혼잣말·친한 말), 톡톡 연타 대사 2개 추가, 대화창 첫 인사가 상황별로 여러 가지, 대화창 답변 말투를 상황별로 더 자세하게 (`src/ts/alpha/alphaLines.ts`).
 - 봇 내보내기 파일 이름이 "invalid", "invalid_2"로 저장되던 문제 고침: 이제 봇 이름(예: RFA.charx)으로 다운로드 폴더에 바로 저장. 백업 파일도 "MINIRisu_backup_날짜_시각.bin"처럼 날짜 이름으로 저장. 내보내기가 중간에 실패하면 반쯤 써진 파일은 지움.
 - 스파크 진입 컷인이 애프터톤 진짜 컷인으로: 봇 방에 하루 처음 들어갈 때 그 테마의 애프터톤 컷인(36개 테마)이 나오고 애니메이션이 끝나면 저절로 사라짐(화면 터치는 막지 않음). 이제 기본으로 켜짐. 스파크 설정 → 미니리스 화면 · 연출에 "▶ 진입 컷인 미리 보기" 단추(미리 보기는 오늘 본 것으로 세지 않음). 별·꽃 테마는 애프터톤 컷인이 없어서 글자 띠.
+- 데이터 아끼기: 모바일 데이터일 때 빠진 에셋 채우기·앱 업데이트를 받기 전에 먼저 물어봄(와이파이면 그냥 받음). 설정 → MINIRisu → 시스템 · 진단 아래에 이번 달 미니리스가 쓴 모바일 데이터/와이파이 양 표시(앱 업데이트 다운로드는 안드로이드가 받아서 빠짐). 새 권한: 네트워크 상태 보기(묻지 않는 일반 권한).
 - 알파 이스터에그: 30번 연타하면 사진 틀 구석으로 숨었다가 빼꼼 → 누르면 "찾았네", 사진 꾹 누르면 쓰다듬기(골골 흔들림), 바로 물어보기 칸 비밀 단어(야옹·츄르·sudo·ping 등), 특별한 시각(4:04, 12:34 등) 대사, 1% 레어 대사 (`src/ts/alpha/alphaEasterEggs.ts`).
 
 ## Not done yet (Jeongmin decides when)
@@ -68,6 +69,12 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   `NativeDownloadWriter` (gathers small writes into pieces); the Tauri save dialog got no name on Android and saved
   files as "invalid", "invalid_2". `LocalWriter.init(label, ext, fileName)`: pass the real name (bot name,
   `MINIRisu_backup_<date>`); `abort()` removes a half-written file.
+- Mobile data: `NetUsage.kt` (`window.MINIRisuNetUsage`, needs `ACCESS_NETWORK_STATE`) + `src/ts/android/netUsage.ts`.
+  `isMetered()` = Android's "metered" (mobile data, hotspot). Monthly usage: the app uid's TrafficStats bytes are read on
+  every network change, on pause and when asked, and the bytes since the last reading go to the network kind in use
+  until then (`SharedPreferences` `minirisu_net_usage`, keys `mobile:YYYY-MM` / `wifi:YYYY-MM`). Download-manager
+  downloads (APK updates) are Android's, not counted. `confirmBigDownloadOnMobileData(what)` asks before big downloads
+  on mobile data (asset fill, app update); add it to any new big download. Shown in Settings → MINIRisu → 시스템 · 진단.
 - System bars: `src/ts/android/systemBars.ts` reads the color at the page's top/bottom edge and sends it to
   `MainActivity.SystemBars` (`window.MINIRisuSystemBars`).
 - Big text editor: `src/ts/gui/bigEditor.svelte.ts` + `src/lib/Others/BigTextEditor.svelte`; any focused textarea

@@ -42,6 +42,7 @@ class MainActivity : TauriActivity() {
     override val handleBackNavigation: Boolean = false
 
     private lateinit var webView: WebView
+    private val netUsage by lazy { NetUsage(this) }
 
     override fun onWebViewCreate(webView: WebView) {
         this.webView = webView
@@ -79,6 +80,8 @@ class MainActivity : TauriActivity() {
         webView.addJavascriptInterface(AppFiles(), "MINIRisuAppFiles")
         webView.addJavascriptInterface(keepAlive, "MINIRisuKeepAlive")
         webView.addJavascriptInterface(assetSync, "MINIRisuAssetSync")
+        webView.addJavascriptInterface(netUsage, "MINIRisuNetUsage")
+        netUsage.start()
     }
 
     private val keepAlive = KeepAlive()
@@ -157,6 +160,7 @@ class MainActivity : TauriActivity() {
             } catch (_: Exception) {}
         }
         super.onPause()
+        netUsage.sample()
         if (keepAlive.hasActiveWork()) {
             keepWebViewAwakeInBackground()
         }
@@ -171,6 +175,7 @@ class MainActivity : TauriActivity() {
 
     override fun onDestroy() {
         stopBgTicker()
+        netUsage.stop()
         super.onDestroy()
     }
 
