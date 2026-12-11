@@ -113,6 +113,20 @@ describe('trimMarkdown style handling', () => {
         expectScopedStyles(body, 0)
     })
 
+    // A `// comment` written like code, or `/` in a class name, is a selector the selector parser
+    // cannot read. Like a browser, only that rule is dropped; the rest of the style still applies.
+    it('drops only the rule with an unreadable selector', async () => {
+        const input = `<style>// 이름표\n.name{color:red}\n.w-1/2{width:50%}\n.ok{color:blue}</style>`
+        const out = await ParseMarkdown(input, null, 'back')
+        expect(out).not.toContain('CSS ERROR')
+        const body = parse(out)
+        expectScopedStyles(body, 1)
+        const styleText = body.querySelector('style')?.textContent ?? ''
+        expect(styleText).toContain('.x-risu-ok')
+        expect(styleText).not.toContain('x-risu-name')
+        expect(styleText).not.toContain('width:50%')
+    })
+
     it('sanitizes markup smuggled through risu-style hex', async () => {
         const hex = Buffer.from('.a{content:"</style><img src=x onerror=alert(1)>";}').toString('hex')
         const body = parse(await ParseMarkdown(`<risu-style>${hex}</risu-style>`, null, 'back'))
