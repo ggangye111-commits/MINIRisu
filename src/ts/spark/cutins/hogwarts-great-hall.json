@@ -1,0 +1,6 @@
+{
+ "skinId": "hogwarts-great-hall",
+ "source": "aftertone/app/themes/packs/hogwarts-great-hall · EntryCutin",
+ "html": "<div class=\"spark-ac-hogwarts-great-hall-entryCutin\" data-theme-entry-cutin=\"hogwarts-great-hall\" aria-hidden=\"true\"></div>",
+ "css": "@import \"https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Cinzel:wght@400;600&display=swap\";\n.spark-ac-hogwarts-great-hall-entryCutin {\n  position: absolute;\n  z-index: 3;\n  inset: 0;\n  background: #171a2c;\n  opacity: 0;\n  pointer-events: none;\n  animation: spark-ac-hogwarts-great-hall-ghFade .6s ease-out backwards;\n}\n@keyframes spark-ac-hogwarts-great-hall-ghFade {\n  from {\n    opacity: 1;\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .spark-ac-hogwarts-great-hall-entryCutin {\n    display: none;\n  }\n}\n[data-theme-motion=off] .spark-ac-hogwarts-great-hall-entryCutin {\n  display: none;\n}"
+}

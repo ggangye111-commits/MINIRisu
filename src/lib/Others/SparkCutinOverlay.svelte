@@ -1,10 +1,13 @@
 <script lang="ts">
-    // MINIRisu Theme-Specific Daily 1x Entry Cut-in Ribbon (opt-in, non-blocking)
-    // - Sleek full-width horizontal atmospheric ribbon at the top of the chat (no square popup card, no blackout)
-    // - pointer-events: none so chat scrolling and taps are never blocked
-    // - Records lastCutinDate inside requestAnimationFrame AFTER mount
+    // MINIRisu Spark entry cut-in.
+    // - Themes with an AFTERTONE pack play AFTERTONE's own cut-in (src/ts/spark/cutins/<skinId>.json, made by
+    //   tools/aftertone-cutins). It closes when its animations have finished (sparkCutins.svelte.ts).
+    // - Spark's own skins (star, flower) have no AFTERTONE cut-in and show the thin text ribbon instead.
+    // - pointer-events: none, so taps and scrolling are never blocked. onShown runs after the first painted frame
+    //   (App.svelte records the day there; a preview from Spark settings records nothing).
     import { onMount } from "svelte";
     import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
+    import { hasAftertoneCutin, loadAftertoneCutin, waitForCutinAnimations, type SparkCutinFile } from "src/ts/spark/sparkCutins.svelte";
 
     let {
         skinId = 'star',
@@ -24,26 +27,64 @@
 
     let pack = $derived(getSparkWorldPack(skinId))
     let fading = $state(false)
+    // Decided once when the overlay opens: a new overlay is mounted for every cut-in.
+    const useAftertone = hasAftertoneCutin(skinId)
+    let cutin = $state<SparkCutinFile | null>(null)
+    let stage = $state<HTMLDivElement | null>(null)
+
+    function afterFirstPaint(run: () => void): () => void {
+        let second = 0
+        const first = requestAnimationFrame(() => { second = requestAnimationFrame(run) })
+        return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
+    }
 
     onMount(() => {
-        if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        if (reduced) {
             onShown()
             onClose()
             return
         }
-        const raf = requestAnimationFrame(() => {
-            onShown()
-        })
+        if (useAftertone) {
+            let cancelled = false
+            let cancelPaint = () => {}
+            loadAftertoneCutin(skinId).then((file) => {
+                if (cancelled) return
+                if (!file) {
+                    onClose()
+                    return
+                }
+                cutin = file
+                cancelPaint = afterFirstPaint(() => {
+                    if (cancelled || !stage) return
+                    onShown()
+                    waitForCutinAnimations(stage).then(() => { if (!cancelled) onClose() })
+                })
+            })
+            return () => {
+                cancelled = true
+                cancelPaint()
+            }
+        }
+        const cancelPaint = afterFirstPaint(() => onShown())
         const fadeTimer = setTimeout(() => { fading = true }, 720)
         const closeTimer = setTimeout(() => { onClose() }, 980)
         return () => {
-            cancelAnimationFrame(raf)
+            cancelPaint()
             clearTimeout(fadeTimer)
             clearTimeout(closeTimer)
         }
     })
 </script>
 
+{#if useAftertone}
+    {#if cutin}
+        <div class="spark-cutin-stage" data-spark-cutin={cutin.skinId} aria-hidden="true" bind:this={stage}>
+            <!-- Generated from AFTERTONE's own theme pack by tools/aftertone-cutins (trusted, committed files). -->
+            {@html `<style>${cutin.css}</style>${cutin.html}`}
+        </div>
+    {/if}
+{:else}
 <div
     class="spark-cutin-ribbon"
     class:fading
@@ -68,14 +109,24 @@
     </div>
     <div class="spark-cutin-line bottom"></div>
 </div>
+{/if}
 
 <style>
+    .spark-cutin-stage {
+        position: fixed;
+        inset: 0;
+        /* Above MINIRisu's full-screen windows (9990) so a preview from Spark settings shows; below alerts (10000). */
+        z-index: 9995;
+        pointer-events: none;
+        overflow: hidden;
+        contain: layout paint;
+    }
     .spark-cutin-ribbon {
         position: fixed;
         top: 14%;
         left: 0;
         right: 0;
-        z-index: 90;
+        z-index: 9995;
         pointer-events: none;
         display: flex;
         flex-direction: column;

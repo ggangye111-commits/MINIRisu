@@ -48,16 +48,11 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 `src-tauri/android-release-notes.md` and empties this list.
 - 알파 대사 늘리기: 말풍선 한마디가 약 30줄 → 100줄 넘게 (계절·기념일·오랜만에 왔을 때·봇 답장 기다릴 때·고양이 버릇·개발자 혼잣말·친한 말), 톡톡 연타 대사 2개 추가, 대화창 첫 인사가 상황별로 여러 가지, 대화창 답변 말투를 상황별로 더 자세하게 (`src/ts/alpha/alphaLines.ts`).
 - 봇 내보내기 파일 이름이 "invalid", "invalid_2"로 저장되던 문제 고침: 이제 봇 이름(예: RFA.charx)으로 다운로드 폴더에 바로 저장. 백업 파일도 "MINIRisu_backup_날짜_시각.bin"처럼 날짜 이름으로 저장. 내보내기가 중간에 실패하면 반쯤 써진 파일은 지움.
+- 스파크 진입 컷인이 애프터톤 진짜 컷인으로: 봇 방에 하루 처음 들어갈 때 그 테마의 애프터톤 컷인(36개 테마)이 나오고 애니메이션이 끝나면 저절로 사라짐(화면 터치는 막지 않음). 이제 기본으로 켜짐. 스파크 설정 → 미니리스 화면 · 연출에 "▶ 진입 컷인 미리 보기" 단추(미리 보기는 오늘 본 것으로 세지 않음). 별·꽃 테마는 애프터톤 컷인이 없어서 글자 띠.
 - 알파 이스터에그: 30번 연타하면 사진 틀 구석으로 숨었다가 빼꼼 → 누르면 "찾았네", 사진 꾹 누르면 쓰다듬기(골골 흔들림), 바로 물어보기 칸 비밀 단어(야옹·츄르·sudo·ping 등), 특별한 시각(4:04, 12:34 등) 대사, 1% 레어 대사 (`src/ts/alpha/alphaEasterEggs.ts`).
 
 ## Not done yet (Jeongmin decides when)
-Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
-- The daily cut-in is still a generic text ribbon and `dailyCutin` defaults to off (`resolveSparkConfigForBot`).
-  The real fix is porting AFTERTONE's own cut-ins: `tools/aftertone-cutins/render-cutins.mjs` already renders every
-  AFTERTONE pack's CharacterCutin/EntryCutin to HTML + only the CSS it uses (`src/ts/spark/cutins/<skinId>.json`,
-  images to `public/spark-cutins/`; star/flower have no AFTERTONE pack). Still to do: play those files in
-  `SparkCutinOverlay.svelte` (wait for `getAnimations({subtree:true})` to finish), a per-theme preview button in Spark
-  settings that does not record the date, and `dailyCutin` back to on by default.
+- (none)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -196,7 +191,16 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   - Supports `스파크 사진 카드` module assets without disabling photo-card modules.
   - While Spark is on, `moduleUpdate()` folds `sparkStore.runtime.enabled` into `HideIconStore`, so Risu's own icon +
     name row is hidden (Spark draws its own head and photo card). App.svelte re-runs it only when on/off changes.
-  - Daily cut-in: see "Not done yet" — the current `SparkCutinOverlay.svelte` is a temporary text ribbon, not AFTERTONE's.
+  - Entry cut-in (part `dailyCutin`, on by default since 2026-12-11): `SparkCutinOverlay.svelte` plays AFTERTONE's own
+    cut-in for the bot's cut-in skin (`partSkinMap.dailyCutin ?? skinId`): `src/ts/spark/sparkCutins.svelte.ts` lazy-loads
+    `src/ts/spark/cutins/<skinId>.json` (HTML + only the CSS it uses, images in `public/spark-cutins/`) into a fixed,
+    click-through stage (z 9995) and closes when its finite animations finish (`waitForCutinAnimations`, cap 4.5 s;
+    infinite loops ignored). Spark's own skins without an AFTERTONE pack (star, flower) show the text ribbon. The day is
+    recorded only after the first painted frame. Spark settings → 미니리스 화면 · 연출 has "▶ 진입 컷인 미리 보기"
+    (`previewSparkCutin`, App.svelte plays it with `preview: true`, nothing recorded).
+    The JSON files are generated: re-run `tools/aftertone-cutins` (`npm install`, `node render-cutins.mjs <aftertone
+    checkout>`) when an AFTERTONE cut-in changes or a theme is added, and commit the output. Last run 2026-12-11 from
+    aftertone `cb4740e`: 36 skins (longest 3.5 s).
   - 38 lazy-loaded compiled skins with 3-way color split (`bg` / `ncolor` / `dcolor`), 18 granular global+per-bot part toggles, raw-slice-verified tap-to-edit (`msg.data`), and 38 theme-specific world packs (topBar, inputBar, inlayFrame, tipBox, botSettings, dailyCutin recorded after mount, touchEffects).
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).

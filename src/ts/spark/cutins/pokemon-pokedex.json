@@ -1,0 +1,6 @@
+{
+ "skinId": "pokemon-pokedex",
+ "source": "aftertone/app/themes/packs/pokemon-pokedex · EntryCutin",
+ "html": "<div class=\"spark-ac-pokemon-pokedex-entryCutin\" data-theme-entry-cutin=\"pokemon-pokedex\" aria-hidden=\"true\"><i></i></div>",
+ "css": "[data-spark-cutin=\"pokemon-pokedex\"]{--red:#dc3b2f}\n.spark-ac-pokemon-pokedex-entryCutin {\n  position: fixed;\n  inset: 0;\n  z-index: 60;\n  pointer-events: none;\n}\n.spark-ac-pokemon-pokedex-entryCutin i {\n  display: block;\n  width: 100%;\n  height: 100%;\n  opacity: 0;\n  background: var(--red);\n  transform: scaleY(0);\n  animation: spark-ac-pokemon-pokedex-pkCutin 0.52s ease-out forwards;\n}\n@keyframes spark-ac-pokemon-pokedex-pkCutin {\n  from {\n    transform: scaleY(1);\n  }\n  to {\n    transform: scaleY(0);\n    opacity: 0;\n  }\n}\n[data-theme-motion=off] .spark-ac-pokemon-pokedex-entryCutin i {\n  animation: none;\n}\n@media (prefers-reduced-motion: reduce) {\n  .spark-ac-pokemon-pokedex-entryCutin i {\n    animation: none;\n  }\n}"
+}

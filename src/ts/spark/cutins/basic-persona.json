@@ -1,0 +1,6 @@
+{
+ "skinId": "basic-persona",
+ "source": "aftertone/app/themes/packs/none · EntryCutin",
+ "html": "<div class=\"spark-ac-basic-persona-entryCutin\" data-theme-entry-cutin=\"basic\" aria-hidden=\"true\"></div>",
+ "css": "[data-spark-cutin=\"basic-persona\"]{--basic-deep:var(--ink);--basic-cut:cubic-bezier(.7, 0, .2, 1)}\n@import \"https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;800;900&family=Gowun+Batang:wght@400;700&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Shippori+Mincho:wght@500&display=swap\";\n.spark-ac-basic-persona-entryCutin {\n  position: fixed;\n  z-index: 3;\n  inset: 0;\n  background: var(--basic-deep);\n  pointer-events: none;\n  clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%);\n  animation: spark-ac-basic-persona-basicWipe .34s var(--basic-cut) backwards;\n}\n@keyframes spark-ac-basic-persona-basicWipe {\n  from {\n    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .spark-ac-basic-persona-entryCutin {\n    animation: none;\n  }\n}\n[data-theme-motion=off] .spark-ac-basic-persona-entryCutin {\n  animation: none;\n}"
+}

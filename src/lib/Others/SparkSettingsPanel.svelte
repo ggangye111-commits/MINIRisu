@@ -27,6 +27,7 @@
         setVnTypewriterSpeed,
     } from "src/ts/spark/sparkReadingMode.svelte";
     import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
+    import { hasAftertoneCutin, previewSparkCutin } from "src/ts/spark/sparkCutins.svelte";
     import PersonaBindBar from "./PersonaBindBar.svelte";
     import {
         clearAllBotSkins,
@@ -93,6 +94,13 @@
         sparkStore.revision
         if (scope === 'bot' && currentChar) return resolvedBotCfg.skinId
         return sparkStore.runtime.defaultSkinId || 'star'
+    })
+
+    // The cut-in this scope would play: the bot's own cut-in part skin if it has one, else the preview skin.
+    let cutinSkinId = $derived.by(() => {
+        sparkStore.revision
+        if (scope === 'bot' && currentChar) return resolvedBotCfg.partSkinMap.dailyCutin ?? resolvedBotCfg.skinId
+        return previewSkinId
     })
 
     let previewParts = $derived.by((): Record<SparkPartId, boolean> => {
@@ -795,6 +803,18 @@
                             </button>
                         {/each}
                     </div>
+                    {#if grp.key === 'world'}
+                        <div class="sp-cutin-preview">
+                            <button
+                                type="button"
+                                class="sp-part-chip"
+                                onclick={() => previewSparkCutin(cutinSkinId, currentCharName || skinLabelOf(cutinSkinId))}
+                            >▶ 진입 컷인 미리 보기</button>
+                            <span class="text-[11px] text-[#6d788d]">
+                                {skinLabelOf(cutinSkinId)} · {hasAftertoneCutin(cutinSkinId) ? '애프터톤 컷인' : '애프터톤 컷인이 없는 테마라 글자 띠'} · 미리 보기는 "오늘 봤음"으로 세지 않아요
+                            </span>
+                        </div>
+                    {/if}
                 </div>
             {/each}
 
@@ -1415,6 +1435,13 @@
         background: #edf3fc;
         border: 1px solid #cbdaf2;
         color: #39517c;
+    }
+    .sp-cutin-preview {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 8px;
+        margin-top: 8px;
     }
     .sp-part-chip.off {
         background: rgba(255, 255, 255, 0.65);

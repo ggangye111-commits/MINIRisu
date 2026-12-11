@@ -1,0 +1,6 @@
+{
+ "skinId": "kazuki-collection",
+ "source": "aftertone/app/themes/packs/kazuki-collection · EntryCutin",
+ "html": "<div class=\"spark-ac-kazuki-collection-entryCutin\" data-theme-entry-cutin=\"kazuki-collection\" aria-hidden=\"true\"></div>",
+ "css": "@import \"https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&family=Shippori+Mincho:wght@500;700&family=Cormorant+Garamond:ital,wght@1,500&display=swap\";\n.spark-ac-kazuki-collection-entryCutin {\n  position: absolute;\n  z-index: 3;\n  inset: 0;\n  background: #0a0a0b;\n  pointer-events: none;\n  opacity: 0;\n  animation: spark-ac-kazuki-collection-kcVeil .45s ease-out backwards;\n}\n@keyframes spark-ac-kazuki-collection-kcVeil {\n  from {\n    opacity: 1;\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .spark-ac-kazuki-collection-entryCutin {\n    display: none;\n  }\n}\n[data-theme-motion=off] .spark-ac-kazuki-collection-entryCutin {\n  display: none;\n}"
+}
