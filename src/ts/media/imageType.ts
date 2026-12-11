@@ -44,3 +44,91 @@ export function getImageType(arr: Uint8Array): ImageType {
 
     return 'Unknown'
 }
+
+/**
+ * Whether the image has more than one frame (animated GIF, or APNG).
+ *
+ * Lossy compression draws the image once on a canvas, which keeps only the first frame, so an animated image
+ * must not go through it (exporting a bot used to freeze every GIF emoticon into a still picture).
+ * WEBP and AVIF never reach that path, so only GIF and PNG are read here.
+ */
+export function isAnimatedImage(arr: Uint8Array): boolean {
+    const type = getImageType(arr)
+    if (type === 'GIF') {
+        return countGifFrames(arr, 2) > 1
+    }
+    if (type === 'PNG') {
+        return hasApngControlChunk(arr)
+    }
+    return false
+}
+
+/** Counts image descriptors in a GIF, stopping once `stopAt` is reached. A malformed file counts what was read. */
+function countGifFrames(arr: Uint8Array, stopAt: number): number {
+    let pos = 13 // header (6) + logical screen descriptor (7)
+    if (arr.length < pos) {
+        return 0
+    }
+    const screenFlags = arr[10]
+    if (screenFlags & 0x80) {
+        pos += 3 * (1 << ((screenFlags & 0x07) + 1)) // global color table
+    }
+    const skipSubBlocks = () => {
+        while (pos < arr.length) {
+            const size = arr[pos]
+            pos += 1
+            if (size === 0) {
+                return
+            }
+            pos += size
+        }
+    }
+    let frames = 0
+    while (pos < arr.length) {
+        const marker = arr[pos]
+        if (marker === 0x3b) {
+            break // trailer
+        }
+        if (marker === 0x21) {
+            pos += 2 // extension introducer + label
+            skipSubBlocks()
+            continue
+        }
+        if (marker === 0x2c) {
+            frames += 1
+            if (frames >= stopAt) {
+                return frames
+            }
+            if (pos + 10 > arr.length) {
+                break
+            }
+            const imageFlags = arr[pos + 9]
+            pos += 10 // image descriptor
+            if (imageFlags & 0x80) {
+                pos += 3 * (1 << ((imageFlags & 0x07) + 1)) // local color table
+            }
+            pos += 1 // LZW minimum code size
+            skipSubBlocks()
+            continue
+        }
+        break // unknown block: stop reading
+    }
+    return frames
+}
+
+/** APNG marks itself with an `acTL` chunk before the first `IDAT`. */
+function hasApngControlChunk(arr: Uint8Array): boolean {
+    let pos = 8 // PNG signature
+    while (pos + 8 <= arr.length) {
+        const length = ((arr[pos] << 24) | (arr[pos + 1] << 16) | (arr[pos + 2] << 8) | arr[pos + 3]) >>> 0
+        const chunkType = String.fromCharCode(arr[pos + 4], arr[pos + 5], arr[pos + 6], arr[pos + 7])
+        if (chunkType === 'acTL') {
+            return true
+        }
+        if (chunkType === 'IDAT' || chunkType === 'IEND') {
+            return false
+        }
+        pos += 12 + length // length + type + data + crc
+    }
+    return false
+}

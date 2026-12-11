@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none — 1.2.0 released 2026-12-11)
+- 내보내기 "이미지 압축"이 움직이는 GIF·APNG를 첫 장면만 남은 WEBP로 만들던 것 고침: `compressImage`가 `isAnimatedImage`(`src/ts/media/imageType.ts`, GIF 장 수 세기 / APNG `acTL`)로 움직이는 그림은 그대로 둠. 2026-12-11 RFA 봇 이모티콘이 멈춰 있던 원인. 테스트 `media/tests/imageType.test.ts`, `compressImage.test.ts`.
 
 ## Not done yet (Jeongmin decides when)
 - (none)
@@ -212,6 +212,10 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - Chat CSS errors stay visible on purpose: with `returnCSSError` on, one unreadable selector (`// comment` in a bot's
   <style>, `/` in a class) shows "CSS ERROR: …" in place of that <style>. Jeongmin wants it that way (she makes bots and
   finds mistakes by it); a browser-like "drop only that rule" change was tried and reverted on 2026-12-11.
+- Image compression on export (`src/ts/media/compressImage`): with `imageCompression` on, `compressImage` redraws
+  JPEG/PNG/GIF/BMP on a canvas as WEBP, which keeps only one frame, so `isAnimatedImage` (`src/ts/media/imageType.ts`)
+  lets animated GIF and APNG through unchanged. WEBP/AVIF were never touched. Bots exported before this fix carry
+  frozen emoticons and must be exported again from the original.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
   `vite.config.ts` keeps `console.warn`/`console.error` in production builds so `devlog.svelte.ts` captures them.
