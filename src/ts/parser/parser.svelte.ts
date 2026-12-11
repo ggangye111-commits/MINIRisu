@@ -992,43 +992,32 @@ function encodeStyle(txt:string){
     })
 }
 
-/**
- * Scopes one rule to the chat text. Returns null when the rule has to go.
- *
- * A selector the selector parser cannot read (a `// comment` written like code, an unescaped `/` in a
- * class name such as `.w-1/2`) used to throw, and that threw away the whole <style> block and showed
- * "CSS ERROR" instead. Browsers drop only such a rule and keep the rest, so this does the same: the
- * unreadable selector is dropped (with a warning in the developer log) and the other rules still apply.
- */
-function decodeStyleRule(rule:CssAtRuleAST):CssAtRuleAST|null{
+function decodeStyleRule(rule:CssAtRuleAST){
     if(rule.type === 'rule'){
         if(rule.selectors){
-            const scoped:string[] = []
-            for(const original of rule.selectors){
-                if(!original){
-                    continue
-                }
-                const parser = cssSelectorParser((root) => {
-                    root.walkClasses((classes) => {
-                        if(classes.type === 'class' && !classes.value.startsWith('x-risu-')){
-                            classes.value = 'x-risu-' + classes.value
-                        }
+            for(let i=0;i<rule.selectors.length;i++){
+                let slt:string = rule.selectors[i]
+                if(slt){
+
+                    const parser = cssSelectorParser((root) => {
+                        root.walkClasses((classes) => {
+                            if(classes.type === 'class' && !classes.value.startsWith('x-risu-')){
+                                classes.value = 'x-risu-' + classes.value
+                            }
+                        })
                     })
-                })
-                try {
-                    scoped.push(".chattext " + parser.processSync(original))
-                } catch (error) {
-                    console.warn(`[CSS] Skipped a rule with an unreadable selector ${JSON.stringify(original.slice(0, 120))}: ${error}`)
+
+                    slt = parser.processSync(slt)
+
+                    rule.selectors[i] = ".chattext " + slt
                 }
             }
-            if(scoped.length === 0){
-                return null
-            }
-            rule.selectors = scoped
         }
     }
     if(rule.type === 'media' || rule.type === 'supports' || rule.type === 'document' || rule.type === 'host' || rule.type === 'container' ){
-        rule.rules = decodeStyleRules(rule.rules)
+        for(let i=0;i<rule.rules.length;i++){
+            rule.rules[i] = decodeStyleRule(rule.rules[i])
+        }
     }
     if(rule.type === 'import'){
        if(rule.import.startsWith('data:')){
@@ -1036,17 +1025,6 @@ function decodeStyleRule(rule:CssAtRuleAST):CssAtRuleAST|null{
        }
     }
     return rule
-}
-
-function decodeStyleRules(rules:CssAtRuleAST[]):CssAtRuleAST[]{
-    const kept:CssAtRuleAST[] = []
-    for(const rule of rules){
-        const decoded = decodeStyleRule(rule)
-        if(decoded){
-            kept.push(decoded)
-        }
-    }
-    return kept
 }
 
 /**
@@ -1064,7 +1042,10 @@ function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
         const ast = css.parse(cssForParser)
         const rules = ast?.stylesheet?.rules
         if(rules){
-            ast.stylesheet.rules = decodeStyleRules(rules)
+            for(let i=0;i<rules.length;i++){
+                rules[i] = decodeStyleRule(rules[i])
+            }
+            ast.stylesheet.rules = rules
         }
         const scoped = css.stringify(ast, {
             indent: '',

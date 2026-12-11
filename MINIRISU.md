@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 채팅 속 CSS 하나가 틀리면 "CSS ERROR"가 뜨고 그 <style> 전체가 사라지던 문제 고침: `// 주석`처럼 쓴 줄이나 이름에 `/`가 든 규칙만 빼고 나머지 스타일은 그대로 적용(브라우저와 같은 방식). 뺀 규칙은 개발자 진단 창에 `[CSS] Skipped a rule…`로 남음.
+- (none — 1.2.0 released 2026-12-11)
 
 ## Not done yet (Jeongmin decides when)
 - (none)
@@ -209,9 +209,9 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
     checkout>`) when an AFTERTONE cut-in changes or a theme is added, and commit the output. Last run 2026-12-11 from
     aftertone `cb4740e`: 36 skins (longest 3.5 s).
   - 38 lazy-loaded compiled skins with 3-way color split (`bg` / `ncolor` / `dcolor`), 18 granular global+per-bot part toggles, raw-slice-verified tap-to-edit (`msg.data`), and 38 theme-specific world packs (topBar, inputBar, inlayFrame, tipBox, botSettings, dailyCutin recorded after mount, touchEffects).
-- Chat CSS scoping (`decodeStyleRule`/`decodeStyleRules` in `parser/parser.svelte.ts`): a selector postcss-selector-parser
-  cannot read (`// comment` written like code, unescaped `/` in a class) drops only that rule, with a console warning,
-  like a browser; it used to throw and lose the whole <style> ("CSS ERROR: Unexpected '/'" with returnCSSError on).
+- Chat CSS errors stay visible on purpose: with `returnCSSError` on, one unreadable selector (`// comment` in a bot's
+  <style>, `/` in a class) shows "CSS ERROR: …" in place of that <style>. Jeongmin wants it that way (she makes bots and
+  finds mistakes by it); a browser-like "drop only that rule" change was tried and reverted on 2026-12-11.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
   `vite.config.ts` keeps `console.warn`/`console.error` in production builds so `devlog.svelte.ts` captures them.
