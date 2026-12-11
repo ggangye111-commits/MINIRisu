@@ -50,6 +50,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - 진입 컷인이 봇을 열 때 버벅이고 잔상(시가라키 금 간 선)이 남던 문제 고침: 봇 화면이 다 그려져 한숨 돌린 뒤에 컷인을 틀고, 컷인 글꼴은 미리 한 번만 받아 두고(다음부터는 저장된 것 사용), 어떤 경우에도 컷인이 닫히지 않고 남는 틈을 막음. 컷인이 너무 오래 떠 있었으면 개발자 진단 창에 `[Spark cut-in] … stayed …ms`로 남음.
 
 - CSS ERROR에 틀린 곳이 같이 나옴: <style> 안 몇 번째 줄인지, 그 줄 내용, 문제 규칙, 자주 하는 실수 도움말(// 메모, 이름 속 /, 괄호 짝).
+- 스파크 터치 수정: 문장에 짝 없는 닫는 태그(`</span>` 같은 깨진 조각)가 끼어 있으면 그 뒤가 눌리지 않거나, 깨진 조각이 있는 줄은 고치기·지우기가 아예 안 되던 것 고침. 다른 줄과 짝을 이루는 태그가 있는 줄은 화면이 깨지지 않게 여전히 막음.
 
 ## Not done yet (Jeongmin decides when)
 - (none)
@@ -185,6 +186,12 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
     No automatic backups: Jeongmin decided against them (phone storage).
   - Her answer tone (per situation: errors, success, how-to, unknown, tired user, chit-chat; cat habits and dev
     mutterings only now and then) is in `buildAlphaSystemPrompt`.
+- Spark tap-to-edit and broken HTML (`sparkEngine.ts`, 2026-12-12): narration lines and dialogue bodies are drawn with
+  `dropStrayClosingTags` so a stray `</span>`/`</b>` in the bot's text no longer closes Spark's tappable span early
+  (the rest of the line used to fall outside and could not be tapped). `resolveRawTapEditBlock` allows a range when
+  `isSafeEditRange` holds: every tag inside that pairs with something in the whole message pairs inside the range;
+  tags that pair with nothing (broken fragments) may be edited or deleted. It replaced the old "range alone must be
+  balanced" check, which refused every broken fragment.
 - Spark bracket rules (`sparkEngine.ts`): identifier-style paired blocks (`[SKIP_RECORD]`, `[skip_record]`,
   `**[TAG]**`) with a `[/TAG]` ahead are left untouched; human-readable headers (`[인상 깊은 장면]`) only skip
   their marker lines so the inside still gets Spark styling; bracketed sentences ending in punctuation
