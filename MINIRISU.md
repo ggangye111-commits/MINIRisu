@@ -51,6 +51,7 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 
 - CSS ERROR에 틀린 곳이 같이 나옴: <style> 안 몇 번째 줄인지, 그 줄 내용, 문제 규칙, 자주 하는 실수 도움말(// 메모, 이름 속 /, 괄호 짝).
 - 스파크 터치 수정: 문장에 짝 없는 닫는 태그(`</span>` 같은 깨진 조각)가 끼어 있으면 그 뒤가 눌리지 않거나, 깨진 조각이 있는 줄은 고치기·지우기가 아예 안 되던 것 고침. 다른 줄과 짝을 이루는 태그가 있는 줄은 화면이 깨지지 않게 여전히 막음.
+- 채팅방 이름 규칙: 이어지는 채팅은 "도쿄 생활 ▸ 2", "▸ 3"처럼 화살표로 이어짐. 리스 채팅 복사도 "(Copy)" 대신 이 모양. 정리의 신 → 채팅방 탭에 채팅 고르기 + 복사 / 다른 봇에 붙여넣기 / 이름 꼬리표 정리("(이어서)"·"(copy)"·"📋" 꼬리표를 미리 보여 주고 한 번에 화살표 모양으로).
 
 ## Not done yet (Jeongmin decides when)
 - (none)
@@ -159,6 +160,16 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
 - Built-in AssetGod (`src/ts/assetGod/assetGodCore.ts`, `assetGodZip.ts`, `AssetGodPanel.svelte`):
   - Stores folders directly on character/module `extensions.assetGod.folders` (100% compatible with AssetGod plugin r017 and backups).
   - Central-Directory + ZIP64 single-entry streaming import/export with `_assetgod_manifest.json`, SHA-256 content-hash duplicate detection, AssetMaid 2-step deletion guard, inline rename + reference updater, unused finder, emotion slimming, and metadata cleaner.
+- Chat room names (`src/ts/chatNames.ts`, 2026-12-12, Jeongmin's rule): parts of the same story are linked with an
+  arrow — "도쿄 생활", "도쿄 생활 ▸ 2", "도쿄 생활 ▸ 3". `nextPartName` gives the next free part; Risu's chat copy
+  (`createChatCopyName(…, 'Copy')`) uses it instead of "(Copy)"/"(Copy 2)" ("(Branch)" is left as it was). Old tails
+  "(이어서)", "(이어서 n)", "(copy)", "(복사본)", "📋" are what `planChatNameTidy` turns into the arrow form (only tailed
+  names change; existing parts keep their numbers). The memory_note plugin's `movedName` follows the same rule in its own
+  code (repo ggangye111-commits/memory_notes): change both together.
+- Built-in OrganizeGod chat room tab: check chats → 복사 (clipboard = bot chaId + chat id in localStorage
+  `minirisu_og_chat_clipboard_v1`, `src/ts/organizeGod/chatClipboard.ts`; the chat is read at paste time and a lazy
+  chat is hydrated first), 붙여넣기 in another bot (independent copies: new id, no folder, same name or the next part if
+  taken), 이름 꼬리표 정리 (preview, then `planChatNameTidy`).
 - Built-in OrganizeGod (`src/ts/organizeGod/organizeGodCore.ts`, `OrganizeGodPanel.svelte`):
   - Hydrates single lazy chats via `hydrateChat` before editing chat lore (never `hydrateAllLazyChats`), exposes full Risu `loreBook` fields with instant dirty tracking, Risu `{ type: 'regex', data }` import/export, visible-list-aware ↑/↓ movement, folder-key-remapping copy/paste, real `processScriptFull` step-trace hook (`onStepTrace`), module conflict inspector, and `[정리의 신 뷰 | 리스 기본 뷰]` toggle in `CharConfig` scripts tab.
   - Regex on/off goes through `setRegexScriptEnabled` (organizeGodCore): disabling stores the original type in

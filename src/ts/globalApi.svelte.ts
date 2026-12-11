@@ -1,4 +1,5 @@
 import { hasNativeDownloads, NativeDownloadWriter, saveToDownloads } from './android/nativeFiles';
+import { nextPartName } from './chatNames';
 import { isCharacterGenerating, notifyViewedChatChanged, outsideChatForSignal } from './process/chatTarget';
 import { readAppData, writeAppData } from './storage/appDataFs';
 import {
@@ -2908,6 +2909,11 @@ export function changeChatTo(IdOrIndex: string | number) {
 }
 
 export function createChatCopyName(originalName: string,type:'Copy'|'Branch'): string {
+    if(type === 'Copy'){
+        // MINIRisu: a copy is the next part of the same story, named by the shared rule ("도쿄 생활 ▸ 2", src/ts/chatNames.ts)
+        // instead of Risu's "(Copy)", "(Copy 2)" tails.
+        return nextPartName(originalName, getCurrentCharacter().chats.map((v) => v.name))
+    }
     let name = originalName.replaceAll(/\(((Copy|Branch)( \d+)?)\)$/g, '').trim()
     let copyIndex = 1
     let newName = `${name} (${type})`

@@ -46,6 +46,8 @@
     import { moduleUpdate, type RisuModule } from "src/ts/process/modules";
     import { markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
     import { hydrateChat } from "src/ts/storage/lazyChats.svelte";
+    import { copyChatsToClipboard, pasteChatsInto, readChatClipboard } from "src/ts/organizeGod/chatClipboard";
+    import { planChatNameTidy } from "src/ts/chatNames";
     import { processScriptFull, type ScriptMode } from "src/ts/process/scripts";
     import { downloadFile } from "src/ts/globalApi.svelte";
     import { alertConfirm, alertError } from "src/ts/alert";
@@ -931,6 +933,44 @@
         showToast('채팅 페르소나를 바꿨어요')
     }
 
+    // Chat copy / paste and tidying names (the OrganizeGod plugin's chat tab, built in).
+    let chatPicked = $state<number[]>([])
+    let chatClipCount = $state(readChatClipboard().length)
+
+    function toggleChatPicked(chatIdx: number) {
+        chatPicked = chatPicked.includes(chatIdx) ? chatPicked.filter((i) => i !== chatIdx) : [...chatPicked, chatIdx]
+    }
+
+    function handleCopyChats() {
+        if (!targetChar || chatPicked.length === 0) return
+        const copied = copyChatsToClipboard(targetChar, chatPicked)
+        markCharacterDirtyByIndex(DBState.db.characters, pickedCharIdx)
+        chatClipCount = copied.length
+        chatPicked = []
+        showToast(`채팅 ${copied.length}개를 복사했어요. 다른 봇의 채팅방 탭에서 붙여넣을 수 있어요`)
+    }
+
+    async function handlePasteChats() {
+        if (!targetChar || chatClipCount === 0) return
+        if (!(await alertConfirm(`복사한 채팅 ${chatClipCount}개를 "${targetChar.name}"에 붙여넣을까요?`))) return
+        const { pasted, missing } = await pasteChatsInto(targetChar, DBState.db.characters)
+        if (pasted > 0) markCharacterDirtyByIndex(DBState.db.characters, pickedCharIdx)
+        showToast(missing > 0 ? `${pasted}개 붙여넣었어요 (원본이 지워진 ${missing}개는 건너뜀)` : `채팅 ${pasted}개를 붙여넣었어요`)
+    }
+
+    let chatNameTidy = $derived(targetChar ? planChatNameTidy(targetChar.chats.map((c) => c.name)) : [])
+
+    async function handleTidyChatNames() {
+        if (!targetChar || chatNameTidy.length === 0) return
+        const preview = chatNameTidy.map((r) => `${r.from}  →  ${r.to}`).join('\n')
+        if (!(await alertConfirm(`이렇게 이름을 바꿀까요?\n\n${preview}`))) return
+        for (const r of chatNameTidy) {
+            if (targetChar.chats[r.index]) targetChar.chats[r.index].name = r.to
+        }
+        markCharacterDirtyByIndex(DBState.db.characters, pickedCharIdx)
+        showToast(`채팅 이름 ${chatNameTidy.length}개를 정리했어요`)
+    }
+
     async function handleDeleteChat(chatIdx: number) {
         if (!targetChar || targetChar.chats.length <= 1) {
             showToast('마지막 남은 채팅은 지울 수 없어요')
@@ -1002,9 +1042,27 @@
     {#if activeMode === 'chatManager'}
         <div class="og-list">
             {#if targetChar}
+                <div class="og-chat-tools">
+                    <button type="button" class="og-chat-tool" disabled={chatPicked.length === 0} onclick={handleCopyChats}>
+                        복사{chatPicked.length ? ` ${chatPicked.length}` : ''}
+                    </button>
+                    <button type="button" class="og-chat-tool" disabled={chatClipCount === 0} onclick={handlePasteChats}>
+                        붙여넣기{chatClipCount ? ` ${chatClipCount}` : ''}
+                    </button>
+                    <button type="button" class="og-chat-tool" disabled={chatNameTidy.length === 0} onclick={handleTidyChatNames}>
+                        이름 꼬리표 정리{chatNameTidy.length ? ` ${chatNameTidy.length}` : ''}
+                    </button>
+                </div>
                 {#each targetChar.chats as chat, cIdx ((chat.id || 'chat') + ':' + cIdx)}
-                    <div class="og-chat-row">
+                    <div class="og-chat-row" class:og-chat-picked={chatPicked.includes(cIdx)}>
                         <div class="flex items-center justify-between gap-2">
+                            <input
+                                type="checkbox"
+                                class="og-chat-check shrink-0"
+                                checked={chatPicked.includes(cIdx)}
+                                onchange={() => toggleChatPicked(cIdx)}
+                                aria-label="복사할 채팅으로 고르기"
+                            />
                             <input
                                 class="og-line-input font-semibold"
                                 type="text"
@@ -2119,6 +2177,19 @@
     }
 
     .og-chat-row { padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+    .og-chat-row.og-chat-picked { background: rgba(155, 184, 255, 0.07); }
+    .og-chat-check { width: 16px; height: 16px; accent-color: #9bb8ff; }
+    .og-chat-tools {
+        position: sticky; top: 0; z-index: 5;
+        display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 12px;
+        background: rgba(16, 19, 27, 0.94); border-bottom: 1px solid rgba(155, 184, 255, 0.22);
+    }
+    .og-chat-tool {
+        padding: 4px 0; background: none; border: 0; border-bottom: 1px solid transparent;
+        color: #c9d6ff; font-size: 12.5px;
+    }
+    .og-chat-tool:not(:disabled):active { border-bottom-color: #9bb8ff; }
+    .og-chat-tool:disabled { color: rgba(201, 214, 255, 0.35); }
 
     .og-thumb-dock {
         position: sticky; bottom: 0; left: 0; right: 0; z-index: 25;
