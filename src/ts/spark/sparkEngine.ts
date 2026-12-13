@@ -982,7 +982,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             const bodyClass = isThought
                 ? 'spark-edit-cue spark-edit-cue-dialogue spark-edit-thought'
                 : 'spark-edit-cue spark-edit-cue-dialogue spark-edit-spoken'
-            const displayBody = renderBilingualDialogueBody(body, cfg.bilingualMode, isThought, color, hue)
+            const displayBody = renderBilingualDialogueBody(dropStrayClosingTags(body), cfg.bilingualMode, isThought, color, hue)
             const tts = !isThought ? makeTtsDotHtml(speaker, fullRawBlock, cfg.ttsDots) : ''
             const bIdx = blockIndex++
 
@@ -1044,9 +1044,11 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             continue
         }
 
-        const splitParts = cfg.splitInlineDialogue ? splitInlineDialogueInLine(line) : null
+        // Keep the whole line inside Spark's tappable span (see dropStrayClosingTags).
+        const shownLine = dropStrayClosingTags(line)
+        const splitParts = cfg.splitInlineDialogue ? splitInlineDialogueInLine(shownLine) : null
         if (!splitParts) {
-            const breaths = ctx.breathSplit ? splitNarrationIntoBreaths(line) : [line]
+            const breaths = ctx.breathSplit ? splitNarrationIntoBreaths(shownLine) : [shownLine]
             const renderedBreaths = breaths.map((br) => {
                 const bIdx = blockIndex++
                 const decorated = br.includes('<') ? br : renderInlineQuotes(br)
@@ -1295,23 +1297,74 @@ function findNormalizedRangeInRaw(
     return null
 }
 
-function isHtmlTagBalanced(segment: string): boolean {
-    if (!segment.includes('<')) return true
-    const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^<>]*?)?\/?>/g
-    const stack: string[] = []
+const HTML_TAG_RE = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^<>]*?)?\/?>/g
+
+/**
+ * Removes closing tags that have no opener in `fragment`. Spark wraps every narration line and dialogue body in its
+ * own tappable <span>; a stray `</span>` (or `</b>`, `</div>`) left in the bot's text used to close Spark's span
+ * early, so everything after it fell outside the box and could not be tapped, edited or deleted. Without Spark the
+ * browser ignores such a closer, so dropping it from the wrapped copy shows the line the way it looks anyway.
+ * Only the drawn copy changes; msg.data keeps the fragment, so tap-to-edit still finds and can delete it.
+ */
+export function dropStrayClosingTags(fragment: string): string {
+    if (!fragment.includes('</')) return fragment
+    const open: string[] = []
+    return fragment.replace(HTML_TAG_RE, (full, name: string) => {
+        const tag = name.toLowerCase()
+        if (HTML_VOID_TAG_SET.has(tag) || full.endsWith('/>')) return full
+        if (!full.startsWith('</')) {
+            open.push(tag)
+            return full
+        }
+        const at = open.lastIndexOf(tag)
+        if (at < 0) return ''
+        open.splice(at)
+        return full
+    })
+}
+
+/** Which tags of the whole message pair up: index of a tag's start -> index of its partner's start. */
+function pairMessageTags(raw: string): { tags: Array<{ start: number; end: number }>; partner: Map<number, number> } {
+    const tags: Array<{ start: number; end: number }> = []
+    const partner = new Map<number, number>()
+    const stack: Array<{ tag: string; start: number }> = []
+    const re = new RegExp(HTML_TAG_RE.source, 'g')
     let m: RegExpExecArray | null
-    while ((m = tagRe.exec(segment)) !== null) {
+    while ((m = re.exec(raw)) !== null) {
         const full = m[0]
         const tag = m[1].toLowerCase()
         if (HTML_VOID_TAG_SET.has(tag) || full.endsWith('/>')) continue
-        if (full.startsWith('</')) {
-            if (stack.length === 0 || stack[stack.length - 1] !== tag) return false
-            stack.pop()
-        } else {
-            stack.push(tag)
+        tags.push({ start: m.index, end: m.index + full.length })
+        if (!full.startsWith('</')) {
+            stack.push({ tag, start: m.index })
+            continue
+        }
+        for (let s = stack.length - 1; s >= 0; s--) {
+            if (stack[s].tag === tag) {
+                partner.set(stack[s].start, m.index)
+                partner.set(m.index, stack[s].start)
+                stack.splice(s)
+                break
+            }
         }
     }
-    return stack.length === 0
+    return { tags, partner }
+}
+
+/**
+ * Whether `[start, end)` of the message can be replaced or deleted on its own without breaking HTML elsewhere:
+ * every tag inside that pairs with something must pair with a tag inside too. Tags that pair with nothing in the
+ * whole message (broken fragments) are fine to edit or delete; refusing them used to make broken fragments
+ * impossible to fix. Replaces the old "the range alone must be balanced" check.
+ */
+function isSafeEditRange(raw: string, start: number, end: number, pairing = pairMessageTags(raw)): boolean {
+    for (const t of pairing.tags) {
+        if (t.start < start || t.end > end) continue
+        const other = pairing.partner.get(t.start)
+        if (other !== undefined && (other < start || other >= end)) return false
+    }
+    // A tag that straddles the edge (starts before, ends inside, or the reverse) would be cut in half.
+    return !pairing.tags.some((t) => (t.start < start && t.end > start) || (t.start < end && t.end > end))
 }
 
 /**
@@ -1460,6 +1513,7 @@ export function resolveRawTapEditBlock(
     if (!cleanTarget || cleanTarget.length < 2) return null
     const normTarget = normalizeForTapMatch(cleanTarget)
     const assetSpans = findAssetImageSlotSpans(rawMsgData)
+    const tagPairing = pairMessageTags(rawMsgData)
 
     const lines = rawMsgData.split('\n')
     const lineOffsets: Array<{ start: number; end: number; text: string }> = []
@@ -1554,7 +1608,7 @@ export function resolveRawTapEditBlock(
                 if (htmlBlock && !assetSpans.some((a) => a.start < htmlBlock.end && a.end > htmlBlock.start)) {
                     return htmlBlock
                 }
-                if (!isHtmlTagBalanced(m.rawText)) return null
+                if (!isSafeEditRange(rawMsgData, m.start, m.end, tagPairing)) return null
             }
             return m
         }
@@ -1586,7 +1640,7 @@ export function resolveRawTapEditBlock(
             lineText.length > 0 &&
             lineText.length <= 3200 &&
             !assetSpans.some((a) => a.start < cleanLine.end && a.end > cleanLine.start) &&
-            isHtmlTagBalanced(lineText)
+            isSafeEditRange(rawMsgData, cleanLine.start, cleanLine.end, tagPairing)
         ) {
             // Also include an immediate next-line standalone `(한국어 번역)` if this line is a speaker cue!
             if (nextNl >= 0) {
@@ -1594,7 +1648,7 @@ export function resolveRawTapEditBlock(
                 const nextLineEnd = afterNlEnd < 0 ? rawMsgData.length : afterNlEnd
                 const nextLineClean = trimAdjacentAssetSlots(rawMsgData, rawLineEnd + 1, nextLineEnd, assetSpans)
                 const nextLineStr = rawMsgData.slice(nextLineClean.start, nextLineClean.end)
-                if (CUE_LINE_RE.test(lineText) && isStandaloneParentheticalLine(nextLineStr) && isHtmlTagBalanced(nextLineStr)) {
+                if (CUE_LINE_RE.test(lineText) && isStandaloneParentheticalLine(nextLineStr) && isSafeEditRange(rawMsgData, nextLineClean.start, nextLineClean.end, tagPairing)) {
                     const combined = rawMsgData.slice(cleanLine.start, nextLineClean.end)
                     return { start: cleanLine.start, end: nextLineClean.end, rawText: combined, kind: 'line' }
                 }
@@ -1608,7 +1662,7 @@ export function resolveRawTapEditBlock(
             spanText.length >= 2 &&
             spanText.length <= 3200 &&
             !assetSpans.some((a) => a.start < anchor.end && a.end > anchor.start) &&
-            isHtmlTagBalanced(spanText)
+            isSafeEditRange(rawMsgData, anchor.start, anchor.end, tagPairing)
         ) {
             return {
                 start: anchor.start,

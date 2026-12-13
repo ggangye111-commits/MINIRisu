@@ -28,6 +28,7 @@ import {
     findAssetImageSlotSpans,
     renderBilingualDialogueBody,
     resolveRawTapEditBlock,
+    dropStrayClosingTags,
     SKIN_TOKEN_CLOSE,
     SKIN_TOKEN_OPEN,
     ttsLineFingerprint,
@@ -222,6 +223,30 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
         expect(out).toContain(`spark-tts-who-${expectedWhoHash}`)
         expect(out).toContain(`spark-tts-line-${expectedLineHash}`)
         expect(out).toContain('spark-tts-rows-1')
+    })
+
+
+    // 2026-12-12 (정민): broken fragments could not be tapped, edited or deleted.
+    it('keeps a line with a stray closing tag inside one tappable block and lets it be edited', () => {
+        const raw = '그녀는 고개를 끄덕였다.</span> 그리고 말을 이었다.'
+        const out = decorateSparkDisplay(raw, { chaId: 'cha-kazuki', charName: '카즈키', userName: '정민' })
+        expect(out).toContain('data-spark-block="0">그녀는 고개를 끄덕였다. 그리고 말을 이었다.</span>')
+        const block = resolveRawTapEditBlock(raw, '그녀는 고개를 끄덕였다. 그리고 말을 이었다.')
+        expect(block?.rawText).toBe(raw)
+        expect(applyVerifiedRawPatch(raw, block!, null)).toBe('')
+    })
+
+    it('lets a line with a tag that never closes be edited', () => {
+        const raw = '앞 문장.\n<b>굵게 시작하는 나레이션이 이어진다\n뒤 문장.'
+        const block = resolveRawTapEditBlock(raw, '굵게 시작하는 나레이션이 이어진다')
+        expect(block?.rawText).toBe('<b>굵게 시작하는 나레이션이 이어진다')
+    })
+
+    it('still refuses a line whose tag pairs with another line', () => {
+        const raw = '<span style="color:red">빨간 첫 줄\n빨간 둘째 줄</span>\n보통 줄'
+        expect(resolveRawTapEditBlock(raw, '빨간 첫 줄')).toBeNull()
+        expect(dropStrayClosingTags('빨간 둘째 줄</span>')).toBe('빨간 둘째 줄')
+        expect(dropStrayClosingTags('<b>굵게</b> 그리고</i>')).toBe('<b>굵게</b> 그리고')
     })
 
     it('resolves tap-to-edit strictly against raw msg.data even when CBS precedes the clicked block', () => {

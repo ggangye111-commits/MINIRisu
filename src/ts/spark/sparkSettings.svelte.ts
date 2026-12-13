@@ -139,8 +139,9 @@ export function getBotIdentity(char: any): SparkBotIdentity {
     }
 }
 
-export function getDefaultGlobalPartMode(partId: SparkPartId): GlobalPartMode {
-    return partId === 'dailyCutin' ? 'off' : 'bot'
+export function getDefaultGlobalPartMode(_partId: SparkPartId): GlobalPartMode {
+    // Every part, the entry cut-in included, is on by default now that it plays AFTERTONE's real cut-ins.
+    return 'bot'
 }
 
 export interface ResolvedSparkBotConfig {
@@ -569,9 +570,8 @@ export function isGlobalPartEnabled(partId: SparkPartId): boolean {
     const direct = sparkStore.skins.parts.global?.[partId]
     if (typeof direct === 'boolean') return direct
     const explicitMode = sparkStore.runtime.globalPartMode?.[partId]
-    if (explicitMode === 'off') return false
-    if (explicitMode === 'global' || explicitMode === 'bot') return true
-    return partId !== 'dailyCutin'
+    // 'global', 'bot' and no choice yet are all on (see getDefaultGlobalPartMode).
+    return explicitMode !== 'off'
 }
 
 export function getGlobalPartMode(partId: SparkPartId): GlobalPartMode {

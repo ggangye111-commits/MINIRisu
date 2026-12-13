@@ -1,0 +1,6 @@
+{
+ "skinId": "amberwood-velvet",
+ "source": "aftertone/app/themes/packs/amberwood-velvet · EntryCutin",
+ "html": "<div class=\"spark-ac-amberwood-velvet-entryCutin\" data-theme-entry-cutin=\"amberwood-velvet\" aria-hidden=\"true\"><i></i></div>",
+ "css": "[data-spark-cutin=\"amberwood-velvet\"]{--av-gold:#d8b978}\n.spark-ac-amberwood-velvet-entryCutin {\n  position: fixed;\n  z-index: 20;\n  inset: 0;\n  pointer-events: none;\n  background: transparent;\n  opacity: 0;\n}\n.spark-ac-amberwood-velvet-entryCutin i {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  width: 12px;\n  height: 12px;\n  margin: -6px;\n  border: 1px solid var(--av-gold);\n  border-radius: 50%;\n  opacity: 0;\n  animation: spark-ac-amberwood-velvet-avCover 0.52s cubic-bezier(0.2, 0.7, 0.2, 1) both;\n}\n@keyframes spark-ac-amberwood-velvet-avCover {\n  from {\n    transform: scale(0.2);\n    opacity: 1;\n  }\n  to {\n    transform: scale(180);\n    opacity: 0;\n  }\n}\n[data-theme-motion=off] .spark-ac-amberwood-velvet-entryCutin i {\n  animation-name: none;\n}\n@media (prefers-reduced-motion: reduce) {\n  .spark-ac-amberwood-velvet-entryCutin i {\n    animation-name: none;\n  }\n  .spark-ac-amberwood-velvet-entryCutin {\n    display: none;\n  }\n}"
+}

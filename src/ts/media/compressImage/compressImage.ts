@@ -1,5 +1,5 @@
 import { DBState } from '../../stores.svelte'
-import { getImageType } from '../imageType'
+import { getImageType, isAnimatedImage } from '../imageType'
 import { doLossyCompression } from './lossyCompression'
 
 export async function compressImage(data: Uint8Array) {
@@ -8,7 +8,9 @@ export async function compressImage(data: Uint8Array) {
     }
 
     const type = getImageType(data)
-    if (type !== 'Unknown' && type !== 'WEBP' && type !== 'AVIF') {
+    // Lossy compression redraws the image on a canvas, which keeps only the first frame:
+    // an animated GIF or APNG stays as it is.
+    if (type !== 'Unknown' && type !== 'WEBP' && type !== 'AVIF' && !isAnimatedImage(data)) {
         return await doLossyCompression(data)
     }
 

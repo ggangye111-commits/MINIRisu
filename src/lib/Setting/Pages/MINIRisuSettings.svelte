@@ -22,6 +22,7 @@
     import { BUBBLE_ACTION_LIST, bubbleActionConfig, resetBubbleActionConfig, setBubbleActionPlacement } from "src/ts/gui/chatBubbleActions.svelte";
     import { isTauri, isTauriMobile } from "src/ts/platform";
     import { checkAndroidUpdate } from "src/ts/update/androidUpdate";
+    import { formatBytes, readMonthUsage, type MonthUsage } from "src/ts/android/netUsage";
     import { devLogState } from "src/ts/devlog.svelte";
     import { assetSyncState, cancelAccountAssetSync, startAccountAssetSync } from "src/ts/android/accountAssetSync.svelte";
     import { LoadLocalBackup, SaveLocalBackup, SavePartialLocalBackup } from "src/ts/drive/backuplocal";
@@ -37,6 +38,8 @@
     let openNav = $state(false)
     let openBubble = $state(false)
 
+    // This month's data used by the app (Android only); read again with the refresh button.
+    let monthUsage = $state<MonthUsage | null>(readMonthUsage())
     let errorCount = $derived(devLogState.entries.filter(e => e.level === 'error').length)
     let charCount = $derived((DBState.db?.characters ?? []).filter((c) => c?.type === 'character').length)
     let defaultSkinLabel = $derived(
@@ -383,7 +386,7 @@
     {/if}
 
     <!-- ZONE 4: System & Diagnostics (Compact 2x2 Utility Grid) -->
-    {#if showZone('sys') && matches('실행 순서 플러그인 저장소 개발자 창 오류 진단 앱 업데이트')}
+    {#if showZone('sys') && matches('실행 순서 플러그인 저장소 개발자 창 오류 진단 앱 업데이트 데이터 사용량 모바일 와이파이')}
         <section class="mr-section">
             <div class="mr-sec-label">시스템 · 진단</div>
             <div class="mr-sys-grid">
@@ -423,11 +426,63 @@
                     </button>
                 {/if}
             </div>
+            {#if monthUsage}
+                <div class="mr-usage">
+                    <div class="mr-usage-head">
+                        <span>이번 달 미니리스 데이터 ({Number(monthUsage.month.slice(5))}월)</span>
+                        <button type="button" class="mr-inline-action" onclick={() => { monthUsage = readMonthUsage() }}>새로 보기</button>
+                    </div>
+                    <div class="mr-usage-row">
+                        <span class="mr-usage-mobile">모바일 데이터 <b>{formatBytes(monthUsage.mobile)}</b></span>
+                        <span>와이파이 <b>{formatBytes(monthUsage.wifi)}</b></span>
+                    </div>
+                    <small>
+                        지금 {monthUsage.metered ? '모바일 데이터' : '와이파이'}에 연결돼 있어요.
+                        모바일 데이터일 때 에셋 채우기·앱 업데이트처럼 큰 걸 받기 전에 먼저 물어봐요.
+                        {#if monthUsage.since > 0 && `${new Date(monthUsage.since).getFullYear()}-${String(new Date(monthUsage.since).getMonth() + 1).padStart(2, '0')}` === monthUsage.month}
+                            ({new Date(monthUsage.since).getDate()}일부터 센 양이에요.)
+                        {/if}
+                    </small>
+                </div>
+            {/if}
         </section>
     {/if}
 </div>
 
 <style>
+    .mr-usage {
+        margin-top: 10px;
+        padding: 10px 2px 0;
+        border-top: 1px solid rgba(148, 163, 184, 0.16);
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 12px;
+        color: #cbd5e1;
+    }
+    .mr-usage-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        color: #94a3b8;
+    }
+    .mr-usage-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        font-size: 13px;
+    }
+    .mr-usage-row b {
+        color: #f1f5f9;
+    }
+    .mr-usage-mobile b {
+        color: #fcd34d;
+    }
+    .mr-usage small {
+        color: #8a94a8;
+        line-height: 1.45;
+    }
     .mr-root {
         display: flex;
         flex-direction: column;

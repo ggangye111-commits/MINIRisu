@@ -8,6 +8,7 @@
  * manager and opens the installer.
  */
 import { getVersion } from '@tauri-apps/api/app'
+import { confirmBigDownloadOnMobileData, formatBytes } from '../android/netUsage'
 import { language } from 'src/lang'
 import { alertConfirm, alertError, alertNormal, alertToast } from '../alert'
 import { isTauriMobile } from '../platform'
@@ -26,7 +27,7 @@ type GitHubRelease = {
     tag_name: string
     name: string | null
     body: string | null
-    assets: { name: string, browser_download_url: string }[]
+    assets: { name: string, browser_download_url: string, size?: number }[]
 }
 
 function nativeUpdater(): NativeUpdater | null {
@@ -125,6 +126,11 @@ export async function checkAndroidUpdate(manual: boolean) {
             + (notes ? `\n\n${notes}` : '')
         if (!await alertConfirm(question)) {
             localStorage.setItem(SKIPPED_VERSION_KEY, latest)
+            return
+        }
+
+        const sizeNote = apk.size ? ` ${formatBytes(apk.size)}` : ''
+        if (!await confirmBigDownloadOnMobileData(`앱 업데이트${sizeNote}`)) {
             return
         }
 

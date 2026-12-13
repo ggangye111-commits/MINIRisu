@@ -46,16 +46,10 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none)
+- (none — 1.4.0 released 2026-12-13)
 
 ## Not done yet (Jeongmin decides when)
-Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked for small fixes only for now.
-- The daily cut-in is still a generic text ribbon and `dailyCutin` defaults to off (`resolveSparkConfigForBot`).
-  The real fix is porting AFTERTONE's own cut-ins: `tools/aftertone-cutins/render-cutins.mjs` already renders every
-  AFTERTONE pack's CharacterCutin/EntryCutin to HTML + only the CSS it uses (`src/ts/spark/cutins/<skinId>.json`,
-  images to `public/spark-cutins/`; star/flower have no AFTERTONE pack). Still to do: play those files in
-  `SparkCutinOverlay.svelte` (wait for `getAnimations({subtree:true})` to finish), a per-theme preview button in Spark
-  settings that does not record the date, and `dailyCutin` back to on by default.
+- (none)
 
 ## Android-specific pieces
 - `src-tauri/gen/android/` is committed (MainActivity.kt: back button bridge `__minirisuBack`,
@@ -67,6 +61,16 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   writes into the public Download folder via MediaStore in base64 pieces; `src/ts/android/nativeFiles.ts`
   streams files to it, `downloadFile` uses it, and `installDownloadInterceptor` catches `<a download>` in the
   main window and (stringified) in plugin frames, which post the Blob up as `MINIRISU_DOWNLOAD` (apiV3/factory.ts).
+  Risu's streamed writer `LocalWriter` (bot export, backups, module export) also writes there on Android through
+  `NativeDownloadWriter` (gathers small writes into pieces); the Tauri save dialog got no name on Android and saved
+  files as "invalid", "invalid_2". `LocalWriter.init(label, ext, fileName)`: pass the real name (bot name,
+  `MINIRisu_backup_<date>`); `abort()` removes a half-written file.
+- Mobile data: `NetUsage.kt` (`window.MINIRisuNetUsage`, needs `ACCESS_NETWORK_STATE`) + `src/ts/android/netUsage.ts`.
+  `isMetered()` = Android's "metered" (mobile data, hotspot). Monthly usage: the app uid's TrafficStats bytes are read on
+  every network change, on pause and when asked, and the bytes since the last reading go to the network kind in use
+  until then (`SharedPreferences` `minirisu_net_usage`, keys `mobile:YYYY-MM` / `wifi:YYYY-MM`). Download-manager
+  downloads (APK updates) are Android's, not counted. `confirmBigDownloadOnMobileData(what)` asks before big downloads
+  on mobile data (asset fill, app update); add it to any new big download. Shown in Settings → MINIRisu → 시스템 · 진단.
 - System bars: `src/ts/android/systemBars.ts` reads the color at the page's top/bottom edge and sends it to
   `MainActivity.SystemBars` (`window.MINIRisuSystemBars`).
 - Big text editor: `src/ts/gui/bigEditor.svelte.ts` + `src/lib/Others/BigTextEditor.svelte`; any focused textarea
@@ -95,6 +99,14 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
     remembers each room's reading spot in memory while you scroll and `DefaultChatScreen` restores it once when the
     screen is built again (renders enough messages, aligns until settled, stops on any touch). At the newest message
     nothing is remembered, so you come back to the bottom as before.
+- Unsent input per room (`src/ts/gui/chatDrafts.ts`, tests `chatDrafts.test.ts`, 2026-12-13): the input box text
+  (and the translate box) used to live only inside DefaultChatScreen, so leaving the screen threw it away and every
+  room shared one box. Each room (`chatRoomKey`, same key as chatReturnSpot) now has its own draft: the screen starts
+  with it, every keystroke updates it, opening another room swaps the boxes, and a send clears only the sent room's
+  draft (`clearSentInput`, safe if you switch rooms while input scripts run). Kept in memory and in device-only
+  localStorage `minirisu_chat_drafts_v1` (not the save file); a keystroke only touches memory, storage is written once
+  typing pauses for `PERSIST_IDLE_MS` (1.5 s, pushed back by each key) and right away on unmount / app hidden;
+  up to `MAX_DRAFT_ROOMS` rooms, drafts older than `DRAFT_MAX_AGE_MS` dropped on load.
 - Asset Maid link: `src/ts/assetMaidAssets.ts` knows Asset Maid's chat-illustration names
   (`<bot>.__am__.chat.<uuid>`, repo ggangye111-commits/asset-maid-mini). `exportCharacterCard` leaves them out of
   exports and shares unless `keepChatIllustrations` (bot manager backups, which also carry the chats).
@@ -151,6 +163,16 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
 - Built-in AssetGod (`src/ts/assetGod/assetGodCore.ts`, `assetGodZip.ts`, `AssetGodPanel.svelte`):
   - Stores folders directly on character/module `extensions.assetGod.folders` (100% compatible with AssetGod plugin r017 and backups).
   - Central-Directory + ZIP64 single-entry streaming import/export with `_assetgod_manifest.json`, SHA-256 content-hash duplicate detection, AssetMaid 2-step deletion guard, inline rename + reference updater, unused finder, emotion slimming, and metadata cleaner.
+- Chat room names (`src/ts/chatNames.ts`, 2026-12-12, Jeongmin's rule): parts of the same story are linked with an
+  arrow — "도쿄 생활", "도쿄 생활 ▸ 2", "도쿄 생활 ▸ 3". `nextPartName` gives the next free part; Risu's chat copy
+  (`createChatCopyName(…, 'Copy')`) uses it instead of "(Copy)"/"(Copy 2)" ("(Branch)" is left as it was). Old tails
+  "(이어서)", "(이어서 n)", "(copy)", "(복사본)", "📋" are what `planChatNameTidy` turns into the arrow form (only tailed
+  names change; existing parts keep their numbers). The memory_note plugin's `movedName` follows the same rule in its own
+  code (repo ggangye111-commits/memory_notes): change both together.
+- Built-in OrganizeGod chat room tab: check chats → 복사 (clipboard = bot chaId + chat id in localStorage
+  `minirisu_og_chat_clipboard_v1`, `src/ts/organizeGod/chatClipboard.ts`; the chat is read at paste time and a lazy
+  chat is hydrated first), 붙여넣기 in another bot (independent copies: new id, no folder, same name or the next part if
+  taken), 이름 꼬리표 정리 (preview, then `planChatNameTidy`).
 - Built-in OrganizeGod (`src/ts/organizeGod/organizeGodCore.ts`, `OrganizeGodPanel.svelte`):
   - Hydrates single lazy chats via `hydrateChat` before editing chat lore (never `hydrateAllLazyChats`), exposes full Risu `loreBook` fields with instant dirty tracking, Risu `{ type: 'regex', data }` import/export, visible-list-aware ↑/↓ movement, folder-key-remapping copy/paste, real `processScriptFull` step-trace hook (`onStepTrace`), module conflict inspector, and `[정리의 신 뷰 | 리스 기본 뷰]` toggle in `CharConfig` scripts tab.
   - Regex on/off goes through `setRegexScriptEnabled` (organizeGodCore): disabling stores the original type in
@@ -160,6 +182,30 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   (`hydrateChat`) before reading/editing; heavy context (regex details, bot sheet/lore bodies, Spark skin/part id
   catalog) is included only when the question (+ last 2 user turns) is about it (`detectAlphaQueryIntent`) or its
   keywords hit; `maxTokens` 4096–8192 for reasoning models; `[[ACTION:{...}]]` parsed with a brace-depth scanner.
+  - What A says on her own lives in `src/ts/alpha/alphaLines.ts` (tests `alphaLines.test.ts`): the speech-bubble
+    lines grouped by situation (time of day, weekday, season, solar special dates, coming back after 1/3/7+ days,
+    bots replying right now via `onReplyProgress`, cat habits, dev mutterings, tips, closeness, tap streaks) and the
+    chat window's first message (`buildAlphaIntroText`). `AlphaGreeting.svelte` and `alphaChatStore` only pass the
+    facts in. Add new lines to their group there, not in the UI. Last visit: localStorage
+    `minirisu_alpha_last_visit_v1` (visits within 30 min count as one, since home and settings both show the card).
+  - Easter eggs in `src/ts/alpha/alphaEasterEggs.ts` (tests `alphaEasterEggs.test.ts`): the last tap-streak line
+    makes her hide in her portrait frame (`mood` hiding → peeking → back by herself, or found by a tap), a long press
+    pets her (purr wobble; too many pets in one press and she has had enough; the click after a long press is not a
+    poke), secret words in the quick-ask bar get her reply instead of a model question (`matchAlphaSecretWord`, exact
+    short words only), special clock minutes (00:00, 04:04, 11:11, 12:34, 13:37, 22:22) and 1% rare lines.
+    Animations are CSS classes on `.alpha-frame` in `AlphaGreeting.svelte` (both layouts clip the portrait).
+  - Checking in on her own: backup reminder after `BACKUP_REMIND_DAYS` (14) days without a local backup
+    (`src/ts/drive/backupRecord.ts`, recorded by `SaveLocalBackup`/`SavePartialLocalBackup`; with no record yet it
+    counts from the first look, so an update does not say "never backed up"). New errors already show on her card.
+    No automatic backups: Jeongmin decided against them (phone storage).
+  - Her answer tone (per situation: errors, success, how-to, unknown, tired user, chit-chat; cat habits and dev
+    mutterings only now and then) is in `buildAlphaSystemPrompt`.
+- Spark tap-to-edit and broken HTML (`sparkEngine.ts`, 2026-12-12): narration lines and dialogue bodies are drawn with
+  `dropStrayClosingTags` so a stray `</span>`/`</b>` in the bot's text no longer closes Spark's tappable span early
+  (the rest of the line used to fall outside and could not be tapped). `resolveRawTapEditBlock` allows a range when
+  `isSafeEditRange` holds: every tag inside that pairs with something in the whole message pairs inside the range;
+  tags that pair with nothing (broken fragments) may be edited or deleted. It replaced the old "range alone must be
+  balanced" check, which refused every broken fragment.
 - Spark bracket rules (`sparkEngine.ts`): identifier-style paired blocks (`[SKIP_RECORD]`, `[skip_record]`,
   `**[TAG]**`) with a `[/TAG]` ahead are left untouched; human-readable headers (`[인상 깊은 장면]`) only skip
   their marker lines so the inside still gets Spark styling; bracketed sentences ending in punctuation
@@ -176,8 +222,31 @@ Status as of 0.3.19 (2026-12-06). Do these only when Jeongmin asks; she asked fo
   - Supports `스파크 사진 카드` module assets without disabling photo-card modules.
   - While Spark is on, `moduleUpdate()` folds `sparkStore.runtime.enabled` into `HideIconStore`, so Risu's own icon +
     name row is hidden (Spark draws its own head and photo card). App.svelte re-runs it only when on/off changes.
-  - Daily cut-in: see "Not done yet" — the current `SparkCutinOverlay.svelte` is a temporary text ribbon, not AFTERTONE's.
+  - Entry cut-in (part `dailyCutin`, on by default since 2026-12-11): `SparkCutinOverlay.svelte` plays AFTERTONE's own
+    cut-in for the bot's cut-in skin (`partSkinMap.dailyCutin ?? skinId`): `src/ts/spark/sparkCutins.svelte.ts` lazy-loads
+    `src/ts/spark/cutins/<skinId>.json` (HTML + only the CSS it uses, images in `public/spark-cutins/`) into a fixed,
+    click-through stage (z 9995) and closes when its finite animations finish (`waitForCutinAnimations`, cap 4.5 s;
+    infinite loops ignored). It starts only when the page is quiet (`waitForQuietMoment`, requestIdleCallback ≤ 2.5 s) after the
+    bot screen is built, because SVG stroke animations run on the main thread and froze half-way while the chat was
+    being built (Shigaraki's cracks stayed as an afterimage, 2026-12-12). The Google Fonts `@import`s are split off
+    (`splitCssImports`) and loaded once as head <link>s (`ensureCutinFonts`, ≤ 1.5 s) before it plays; a cut-in that
+    stays > 4 s logs `[Spark cut-in] … stayed …ms`. Spark's own skins without an AFTERTONE pack (star, flower) show the text ribbon. The day is
+    recorded only after the first painted frame. Spark settings → 미니리스 화면 · 연출 has "▶ 진입 컷인 미리 보기"
+    (`previewSparkCutin`, App.svelte plays it with `preview: true`, nothing recorded).
+    The JSON files are generated: re-run `tools/aftertone-cutins` (`npm install`, `node render-cutins.mjs <aftertone
+    checkout>`) when an AFTERTONE cut-in changes or a theme is added, and commit the output. Last run 2026-12-11 from
+    aftertone `cb4740e`: 36 skins (longest 3.5 s).
   - 38 lazy-loaded compiled skins with 3-way color split (`bg` / `ncolor` / `dcolor`), 18 granular global+per-bot part toggles, raw-slice-verified tap-to-edit (`msg.data`), and 38 theme-specific world packs (topBar, inputBar, inlayFrame, tipBox, botSettings, dailyCutin recorded after mount, touchEffects).
+- Chat CSS errors stay visible on purpose: with `returnCSSError` on, one unreadable selector (`// comment` in a bot's
+  <style>, `/` in a class) shows "CSS ERROR: …" in place of that <style>. Jeongmin wants it that way (she makes bots and
+  finds mistakes by it); a browser-like "drop only that rule" change was tried and reverted on 2026-12-11.
+  The error text says where (`src/ts/parser/cssErrorReport.ts`): line inside the <style> and its text, the rule's
+  selector (`decodeStyleRule` rethrows selector-parser errors as `CssSelectorError`) and a hint for `//` comments, `/`
+  in a class and missing braces; shown as a pre-wrap text <div> (never markup). Tests `parser/tests/cssErrorReport.test.ts`.
+- Image compression on export (`src/ts/media/compressImage`): with `imageCompression` on, `compressImage` redraws
+  JPEG/PNG/GIF/BMP on a canvas as WEBP, which keeps only one frame, so `isAnimatedImage` (`src/ts/media/imageType.ts`)
+  lets animated GIF and APNG through unchanged. WEBP/AVIF were never touched. Bots exported before this fix carry
+  frozen emoticons and must be exported again from the original.
 - Loading diagnostics: after 10 s on the loading screen a "진단 복사" button appears
   (`src/ts/gui/loadingDiagnostics.ts`). Do not wrap `__TAURI_INTERNALS__.invoke` (it is locked).
   `vite.config.ts` keeps `console.warn`/`console.error` in production builds so `devlog.svelte.ts` captures them.

@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { getImageType } from '../imageType'
+import { describe, expect, test } from 'vitest'
+import { getImageType, isAnimatedImage } from '../imageType'
 
 test('should detect JPEG', () => {
     // JPEG starts with FF D8, ends with FF D9
@@ -77,4 +77,35 @@ test('should return Unknown for unrecognized format', () => {
 test('should return Unknown for empty array', () => {
     const empty = new Uint8Array([])
     expect(getImageType(empty)).toBe('Unknown')
+})
+
+describe('isAnimatedImage', () => {
+    // 4x4 images made with Pillow: two frames (red, blue) or one frame (red)
+    const b64 = (text: string) => new Uint8Array(Buffer.from(text, 'base64'))
+    const gifTwoFrames = b64(
+        'R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBCgABACwAAAAABAAEAIEAAP8AAAAAAAAAAAAICQABCBxIsCCAgAA7',
+    )
+    const gifOneFrame = b64('R0lGODdhBAAEAIEAAP8AAAAAAAAAAAAAACwAAAAABAAEAAAICQABCBxIsCCAgAA7')
+    const apngTwoFrames = b64(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAAEAAAABAAAAAAAAAAAAAEACgAAV3ID4QAAABFJREFUeF5j/M+AAExIbDwcADPRAQfFxN8hAAAAGmZjVEwAAAABAAAABAAAAAQAAAAAAAAAAAABAAoAAMwB6TUAAAAZZmRBVAAAAAJ4XmNkYPjPAANMcBYDAx4OADHTAQfRNiJcAAAAAElFTkSuQmCC',
+    )
+    const pngOneFrame = b64(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4XmP8z4AATEhsPBwAM9EBB8XE3yEAAAAASUVORK5CYII=',
+    )
+
+    test('an animated GIF is animated', () => {
+        expect(isAnimatedImage(gifTwoFrames)).toBe(true)
+    })
+    test('a one-frame GIF is not', () => {
+        expect(isAnimatedImage(gifOneFrame)).toBe(false)
+    })
+    test('an APNG is animated', () => {
+        expect(isAnimatedImage(apngTwoFrames)).toBe(true)
+    })
+    test('a plain PNG is not', () => {
+        expect(isAnimatedImage(pngOneFrame)).toBe(false)
+    })
+    test('a cut-off GIF header is not', () => {
+        expect(isAnimatedImage(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))).toBe(false)
+    })
 })

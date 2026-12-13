@@ -117,6 +117,20 @@ describe('imageCompression enabled', () => {
         expect(result).toBe(mockCompressed)
     })
 
+    test('leaves an animated GIF as it is', async () => {
+        // two-frame 4x4 GIF: a canvas redraw would keep only the first frame
+        const animatedGif = new Uint8Array(
+            Buffer.from(
+                'R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBCgABACwAAAAABAAEAIEAAP8AAAAAAAAAAAAICQABCBxIsCCAgAA7',
+                'base64',
+            ),
+        )
+        const result = await compressImage(animatedGif)
+
+        expect(doLossyCompressionMock).not.toHaveBeenCalled()
+        expect(result).toBe(animatedGif)
+    })
+
     test('calls doLossyCompression for BMP', async () => {
         const mockCompressed = Buffer.from([0x01, 0x02, 0x03])
         doLossyCompressionMock.mockResolvedValue(mockCompressed)

@@ -57,6 +57,7 @@
         shouldShowDailyCutin,
         sparkStore,
     } from './ts/spark/sparkSettings.svelte';
+    import { sparkCutinPreview } from './ts/spark/sparkCutins.svelte';
     import { resetScriptCache } from './ts/process/scripts';
     import { SPARK_SKINS, syncSparkStylesToDom } from './ts/spark/sparkSkins';
     import { getFileSrc } from './ts/globalApi.svelte';
@@ -118,7 +119,18 @@
         }
     })
 
-    let activeSparkCutin = $state<{ chaId: string; skinId: string; name: string; imageUrl: string; skinLabel: string } | null>(null)
+    let activeSparkCutin = $state<{ chaId: string; skinId: string; name: string; imageUrl: string; skinLabel: string; preview?: boolean } | null>(null)
+    // A preview asked for from Spark settings: same overlay, but the day is not recorded.
+    $effect(() => {
+        const req = sparkCutinPreview.request
+        if (!req) return
+        sparkCutinPreview.request = null
+        const skinLabel = SPARK_SKINS.find((s) => s.id === req.skinId)?.label ?? ''
+        activeSparkCutin = null
+        queueMicrotask(() => {
+            activeSparkCutin = { chaId: '', skinId: req.skinId, name: req.name, imageUrl: '', skinLabel, preview: true }
+        })
+    })
     let activeSparkConfig = $derived.by(() => {
         sparkStore.revision
         const cur = $selectedCharID >= 0 ? DBState.db.characters?.[$selectedCharID] : null
@@ -155,7 +167,8 @@
         if (!char?.chaId) return
         if (!shouldShowDailyCutin(char.chaId, char.name)) return
         const chaId = char.chaId
-        const skinId = activeSparkConfig.skinId
+        // The cut-in part may follow its own theme when the bot mixes skins per part.
+        const skinId = activeSparkConfig.partSkinMap.dailyCutin ?? activeSparkConfig.skinId
         const skinLabel = SPARK_SKINS.find((s) => s.id === skinId)?.label ?? ''
         const name = char.name || ''
         if (char.image) {
@@ -388,7 +401,7 @@
             name={activeSparkCutin.name}
             imageUrl={activeSparkCutin.imageUrl}
             skinLabel={activeSparkCutin.skinLabel}
-            onShown={() => { if (activeSparkCutin) markDailyCutinShown(activeSparkCutin.chaId) }}
+            onShown={() => { if (activeSparkCutin && !activeSparkCutin.preview) markDailyCutinShown(activeSparkCutin.chaId) }}
             onClose={() => { activeSparkCutin = null }}
         />
     {/if}

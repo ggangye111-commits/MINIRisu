@@ -2,6 +2,7 @@ import { BaseDirectory, readFile, readDir, writeFile } from "@tauri-apps/plugin-
 import { readAppData, writeAppData } from '../storage/appDataFs';
 import localforage from "localforage";
 import { alertError, alertNormal, alertStore, alertWait, alertMd, alertConfirm } from "../alert";
+import { recordBackupDone } from "./backupRecord";
 import { LocalWriter, forageStorage, requiresFullEncoderReload } from "../globalApi.svelte";
 import { isTauri } from "src/ts/platform"
 import { decodeRisuSave, encodeRisuSave } from "../storage/risuSave";
@@ -23,6 +24,13 @@ function getBasename(data:string){
     return lasts
 }
 
+/** "MINIRisu_backup_2026-12-11_1830": backups sort by date in the Download folder instead of all being "Binary". */
+function backupFileName(prefix: string): string {
+    const d = new Date()
+    const two = (n: number) => String(n).padStart(2, '0')
+    return `${prefix}_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}`
+}
+
 export async function SaveLocalBackup(){
     alertWait("Saving local backup...")
     const db = getDatabase()
@@ -34,7 +42,7 @@ export async function SaveLocalBackup(){
     }
 
     const writer = new LocalWriter()
-    const r = await writer.init()
+    const r = await writer.init('Binary', ['bin'], backupFileName('MINIRisu_backup'))
     if(!r){
         alertError('Failed')
         return
@@ -178,6 +186,7 @@ export async function SaveLocalBackup(){
 
     await writer.writeBackup('database.risudat', dbData)
     await writer.close()
+    recordBackupDone()
 
     if (missingAssets.length > 0) {
         let message = 'Backup Successful, but the following assets were missing and skipped:\n\n'
@@ -230,7 +239,7 @@ export async function SavePartialLocalBackup(){
     }
 
     const writer = new LocalWriter()
-    const r = await writer.init()
+    const r = await writer.init('Binary', ['bin'], backupFileName('MINIRisu_quick_backup'))
     if(!r){
         alertError('Failed')
         return
@@ -391,6 +400,7 @@ export async function SavePartialLocalBackup(){
 
     await writer.writeBackup('database.risudat', dbData)
     await writer.close()
+    recordBackupDone()
 
     if (missingAssets.length > 0) {
         let message = 'Partial backup successful, but the following profile images were missing and skipped:\n\n'
