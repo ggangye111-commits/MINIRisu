@@ -4,8 +4,9 @@
     import { CameraIcon, DatabaseIcon, DicesIcon, GlobeIcon, ImagePlusIcon, LanguagesIcon, Laugh, MenuIcon, MicOffIcon, PackageIcon, Plus, RefreshCcwIcon, ReplyIcon, Send, StepForwardIcon, XIcon, BrainIcon, ArrowDown, SparkleIcon, CompassIcon, ChevronRightIcon, PuzzleIcon } from "@lucide/svelte";
     import { pinnedMenus, pluginDock } from "src/ts/gui/pluginDock.svelte";
     import { selectedCharID, PlaygroundStore, createSimpleCharacter, hypaV3ModalOpen, ScrollToMessageStore, additionalChatMenu, additionalFloatingActionButtons, easyPanelStore, chatPanelStore, onboardingModalStore } from "../../ts/stores.svelte";
-    import { onMount, tick } from 'svelte';
+    import { onMount, tick, untrack } from 'svelte';
     import { rememberChatSpot, restoreChatSpot, takeChatSpot } from 'src/ts/gui/chatReturnSpot';
+    import { flushChatDrafts, readChatDraft, saveChatDraft } from 'src/ts/gui/chatDrafts';
     import {
         bookmarkAndJumpToMessageStart,
         CHAR_REPLY_INSERTED_EVENT,
@@ -66,8 +67,6 @@
         customStyle?: string;
     }
 
-    let messageInput:string = $state('')
-    let messageInputTranslate:string = $state('')
     let openMenu = $state(false)
     // MINIRisu: this screen is removed whenever Settings (or another full page) opens. The room you
     // were reading in comes back here, so the screen starts with that message rendered and
@@ -75,6 +74,30 @@
     const chatRoomKey = (char = DBState.db.characters[$selectedCharID]) =>
         char ? `${char.chaId ?? $selectedCharID}:${char.chats?.[char.chatPage]?.id ?? char.chatPage}` : ''
     const returnSpot = takeChatSpot(chatRoomKey())
+
+    // MINIRisu: the input boxes belong to the room on screen (src/ts/gui/chatDrafts.ts). They start
+    // with that room's unsent text, follow every keystroke into its draft, and swap when you open
+    // another room without leaving this screen.
+    let draftRoomKey = chatRoomKey()
+    const startDraft = readChatDraft(draftRoomKey)
+    let messageInput:string = $state(startDraft.input)
+    let messageInputTranslate:string = $state(startDraft.translate)
+    $effect(() => {
+        const key = chatRoomKey()
+        if (key === draftRoomKey) return
+        untrack(() => {
+            saveChatDraft(draftRoomKey, messageInput, messageInputTranslate)
+            draftRoomKey = key
+            const next = readChatDraft(key)
+            messageInput = next.input
+            messageInputTranslate = next.translate
+        })
+    })
+    $effect(() => {
+        const input = messageInput
+        const translated = messageInputTranslate
+        untrack(() => saveChatDraft(draftRoomKey, input, translated))
+    })
     let loadPages = $state(Math.max(getInitialChatLoadPages(DBState.db), returnSpot?.loadPages ?? 0))
     let chatScroller: HTMLElement | null = $state(null)
     let rememberFrame = 0
@@ -167,6 +190,8 @@
             window.removeEventListener(ILLUSTRATION_BATCH_SETTLED_EVENT, onBatchSettled)
             stopSpotRestore?.()
             cancelAnimationFrame(rememberFrame)
+            saveChatDraft(draftRoomKey, messageInput, messageInputTranslate)
+            flushChatDrafts()
         }
     })
     let autoMode = $state(false)
@@ -263,6 +288,16 @@
     async function send(){
         return sendMain(false)
     }
+    // Empties the boxes after a send. If another room was opened while the input scripts ran, the boxes
+    // now hold that room's draft, so only the sent room's stored draft is cleared.
+    function clearSentInput(roomKey: string) {
+        if (roomKey === draftRoomKey) {
+            messageInput = ''
+            messageInputTranslate = ''
+        } else {
+            saveChatDraft(roomKey, '', '')
+        }
+    }
     async function sendContinue(){
         return sendMain(true)
     }
@@ -279,13 +314,14 @@
 
         // MINIRisu: input triggers and scripts act on "the current chat"; claim the chat on screen while
         // they run, so they never land in another chat that is writing a reply (src/ts/process/chatTarget.ts).
+        const sendRoomKey = draftRoomKey
         const proceed = await runForChat(viewedTarget(), Symbol('input'), async () => {
         let cha = DBState.db.characters[selectedChar].chats[DBState.db.characters[selectedChar].chatPage].message
 
         if(messageInput.startsWith('/')){
             const commandProcessed = await processMultiCommand(messageInput)
             if(commandProcessed !== false){
-                messageInput = ''
+                clearSentInput(sendRoomKey)
                 return
             }
         }
@@ -334,8 +370,7 @@
                 })
             }
         }
-        messageInput = ''
-        messageInputTranslate = ''
+        clearSentInput(sendRoomKey)
         DBState.db.characters[selectedChar].chats[DBState.db.characters[selectedChar].chatPage].message = cha
         return true
         })

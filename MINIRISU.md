@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none — 1.3.0 released 2026-12-12)
+- 채팅 입력칸에 쓰다 만 글이 방마다 따로 남아요: 설정·채팅 목록에 다녀와도, 다른 방에 갔다 와도, 앱이 꺼졌다 켜져도 그 방의 글이 그대로 있어요 (`src/ts/gui/chatDrafts.ts`, 2026-12-13).
 
 ## Not done yet (Jeongmin decides when)
 - (none)
@@ -99,6 +99,13 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
     remembers each room's reading spot in memory while you scroll and `DefaultChatScreen` restores it once when the
     screen is built again (renders enough messages, aligns until settled, stops on any touch). At the newest message
     nothing is remembered, so you come back to the bottom as before.
+- Unsent input per room (`src/ts/gui/chatDrafts.ts`, tests `chatDrafts.test.ts`, 2026-12-13): the input box text
+  (and the translate box) used to live only inside DefaultChatScreen, so leaving the screen threw it away and every
+  room shared one box. Each room (`chatRoomKey`, same key as chatReturnSpot) now has its own draft: the screen starts
+  with it, every keystroke updates it, opening another room swaps the boxes, and a send clears only the sent room's
+  draft (`clearSentInput`, safe if you switch rooms while input scripts run). Kept in memory and in device-only
+  localStorage `minirisu_chat_drafts_v1` (not the save file), written in batches and flushed on unmount / app hidden;
+  up to `MAX_DRAFT_ROOMS` rooms, drafts older than `DRAFT_MAX_AGE_MS` dropped on load.
 - Asset Maid link: `src/ts/assetMaidAssets.ts` knows Asset Maid's chat-illustration names
   (`<bot>.__am__.chat.<uuid>`, repo ggangye111-commits/asset-maid-mini). `exportCharacterCard` leaves them out of
   exports and shares unless `keepChatIllustrations` (bot manager backups, which also carry the chats).
