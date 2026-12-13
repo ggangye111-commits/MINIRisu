@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 채팅 입력칸에 쓰다 만 글이 방마다 따로 남아요: 설정·채팅 목록에 다녀와도, 다른 방에 갔다 와도, 앱이 꺼졌다 켜져도 그 방의 글이 그대로 있어요 (`src/ts/gui/chatDrafts.ts`, 2026-12-13).
+- (none — 1.4.0 released 2026-12-13)
 
 ## Not done yet (Jeongmin decides when)
 - (none)
