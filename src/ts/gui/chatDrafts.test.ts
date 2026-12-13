@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     DRAFT_MAX_AGE_MS,
+    PERSIST_IDLE_MS,
     MAX_DRAFT_ROOMS,
     flushChatDrafts,
     parseStoredDrafts,
@@ -20,6 +21,28 @@ describe('chatDrafts', () => {
     beforeEach(() => {
         ;(globalThis as any).localStorage = new MemoryStorage()
         resetChatDraftsForTest()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('writes to storage once, only after typing pauses', () => {
+        vi.useFakeTimers()
+        const store = (globalThis as any).localStorage as MemoryStorage
+        let writes = 0
+        const setItem = store.setItem.bind(store)
+        store.setItem = (k: string, v: string) => { writes++; setItem(k, v) }
+        let text = ''
+        for (const ch of '안녕하세요 오늘은') {
+            text += ch
+            saveChatDraft('bot:a', text, '')
+            vi.advanceTimersByTime(200)
+        }
+        expect(writes).toBe(0)
+        vi.advanceTimersByTime(PERSIST_IDLE_MS)
+        expect(writes).toBe(1)
+        expect(JSON.parse(store.getItem('minirisu_chat_drafts_v1')!)['bot:a'].input).toBe('안녕하세요 오늘은')
     })
 
     it('keeps a separate draft per room', () => {

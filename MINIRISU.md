@@ -104,7 +104,8 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   room shared one box. Each room (`chatRoomKey`, same key as chatReturnSpot) now has its own draft: the screen starts
   with it, every keystroke updates it, opening another room swaps the boxes, and a send clears only the sent room's
   draft (`clearSentInput`, safe if you switch rooms while input scripts run). Kept in memory and in device-only
-  localStorage `minirisu_chat_drafts_v1` (not the save file), written in batches and flushed on unmount / app hidden;
+  localStorage `minirisu_chat_drafts_v1` (not the save file); a keystroke only touches memory, storage is written once
+  typing pauses for `PERSIST_IDLE_MS` (1.5 s, pushed back by each key) and right away on unmount / app hidden;
   up to `MAX_DRAFT_ROOMS` rooms, drafts older than `DRAFT_MAX_AGE_MS` dropped on load.
 - Asset Maid link: `src/ts/assetMaidAssets.ts` knows Asset Maid's chat-illustration names
   (`<bot>.__am__.chat.<uuid>`, repo ggangye111-commits/asset-maid-mini). `exportCharacterCard` leaves them out of

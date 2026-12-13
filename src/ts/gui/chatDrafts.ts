@@ -7,8 +7,10 @@
 // id, the same key chatReturnSpot uses) has its own draft.
 //
 // Drafts are also written to this device's localStorage (not the save file: no sync, no backup
-// size), so a draft survives Android closing the app in the background. Writing is batched; the
-// in-memory copy is always current, and a pending write is flushed when the app is hidden.
+// size), so a draft survives Android closing the app in the background. A keystroke only updates
+// the in-memory copy; the storage write waits until typing pauses for PERSIST_IDLE_MS (each
+// keystroke pushes it back), so typing never writes mid-sentence. Leaving the chat screen or
+// hiding the app writes right away, so nothing is lost by waiting.
 
 export interface ChatDraft {
     input: string
@@ -24,7 +26,8 @@ const STORAGE_KEY = 'minirisu_chat_drafts_v1'
 export const MAX_DRAFT_ROOMS = 100
 /** A draft untouched this long is dropped on load (the room was most likely left behind). */
 export const DRAFT_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000
-const PERSIST_DELAY_MS = 400
+/** Quiet time after the last keystroke before the drafts are written to storage. */
+export const PERSIST_IDLE_MS = 1500
 
 const EMPTY: ChatDraft = { input: '', translate: '' }
 
@@ -106,13 +109,13 @@ function hookFlushOnHide() {
     })
 }
 
-function persistSoon() {
+function persistWhenIdle() {
     hookFlushOnHide()
-    if (persistTimer) return
+    if (persistTimer) clearTimeout(persistTimer)
     persistTimer = setTimeout(() => {
         persistTimer = null
         flushChatDrafts()
-    }, PERSIST_DELAY_MS)
+    }, PERSIST_IDLE_MS)
 }
 
 /** The draft for a room, or empty boxes when there is none. */
@@ -141,7 +144,7 @@ export function saveChatDraft(roomKey: string, input: string, translate: string)
             map.delete(oldest)
         }
     }
-    persistSoon()
+    persistWhenIdle()
 }
 
 /** Tests only: forget the in-memory copy so the next read loads from storage again. */
