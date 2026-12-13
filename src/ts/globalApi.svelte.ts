@@ -2395,18 +2395,37 @@ async function fetchNativeInner(url: string, arg: FetchNativeArgs): Promise<Resp
             signal: requestSignal
         })
 
-        return new Response(r.body, {
+        if (fetchLogEntry !== null) {
+            fetchLogEntry.status = r.status
+            fetchLogEntry.success = r.status >= 200 && r.status < 300
+        }
+        const proxyBodyStream = (shouldLogFetch && fetchLogEntry !== null && r.body)
+            ? pipeFetchLog(fetchLogEntry, r.body)
+            : r.body
+
+        return new Response(proxyBodyStream, {
             headers: r.headers,
             status: r.status
         })
     }
     else {
-        return await fetch(url, {
+        const r = await fetch(url, {
             body: realBody as any,
             headers: headers,
             method: arg.method,
             signal: requestSignal,
         })
+        if (fetchLogEntry !== null) {
+            fetchLogEntry.status = r.status
+            fetchLogEntry.success = r.status >= 200 && r.status < 300
+        }
+        if (shouldLogFetch && fetchLogEntry !== null && r.body) {
+            return new Response(pipeFetchLog(fetchLogEntry, r.body), {
+                headers: r.headers,
+                status: r.status
+            })
+        }
+        return r
     }
     } finally {
         timeoutSignal.cleanup()
