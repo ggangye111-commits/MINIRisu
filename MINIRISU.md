@@ -9,9 +9,9 @@ Read this before changing anything; the general RisuAI layout is in AGENTS.md.
 
 ## Why this fork exists
 - Back button must never close the app by accident (back stack, exit confirm).
-- Trusted plugins should be able to draw freely outside the iframe sandbox (planned, stage 2).
+- All installed plugins can draw freely without iframe/DOMPurify/event restrictions (done: unrestricted plugin sandbox & direct host DOM access).
 - Storage should not OOM: save characters/chats separately, write only what changed,
-  stream backups, keep the `getDatabase` API shape (planned, stage 3).
+  stream backups, keep the `getDatabase` API shape (done: AppFiles, remotes split, lazyChats, surgical patch APIs).
 
 ## Rules
 - No hard-coding, no patching over symptoms: find the root cause and fix it.
@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none — 1.4.0 released 2026-12-13)
+- 모든 플러그인 화면 그리기·DOM·이벤트·샌드박스 제한 전면 해제 (`allow-same-origin` + `risuai.getHostDocument()`/`getHostWindow()` 0ms 직접 접근, CSP 개방, `SafeElement`의 `DOMPurify` 검열·`x-` 속성 강제·SVG 탐색·터치/이벤트 차단 해제, `//@allowed-ipc` 없이 플러그인 간 IPC 허용, `pipeFetchLog` 프록시 보완 및 클립보드 허용 포함)
 
 ## Not done yet (Jeongmin decides when)
 - (none)
@@ -143,9 +143,25 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
   stops only plugins that are gone, disabled or whose code changed (`apiV3/pluginReloadPlan.ts`, signature = version +
   script + declared arguments + allowedIPC; argument *values* are excluded because plugins change them with setArg).
   For that, everything a V3 plugin registers is taken back by its own unload: DOM listeners carry an `owner`
-  (SafeElement/SafeDocument/SafeMutationObserver pass the plugin name down), and `addProvider` / `addRisuScriptHandler`
-  add unload callbacks. V3 shares the pluginV2 registries with V2 plugins, so `loadV2Plugin` removes only what V2
-  plugins registered (`getTrackedV2PluginAPIs`) instead of `clear()`ing providers and handlers.
+  (SafeElement/SafeDocument/SafeMutationObserver pass the plugin name down), direct host nodes tagged with
+  `data-minirisu-plugin="<plugin.name>"` are removed automatically (`removePluginDirectHostElements`), and
+  `addProvider` / `addRisuScriptHandler` add unload callbacks. V3 shares the pluginV2 registries with V2 plugins, so
+  `loadV2Plugin` removes only what V2 plugins registered (`getTrackedV2PluginAPIs`) instead of `clear()`ing providers and handlers.
+- Unrestricted plugins (`src/ts/plugins/apiV3/factory.ts`, `v3.svelte.ts`, `pluginSafeClass.ts`, tests
+  `unrestrictedPluginDom.test.ts`, 2026-12-15): Jeongmin uses only her own plugins, so every installed plugin runs
+  without web-Risu sandbox restrictions (capabilities `unrestrictedPluginDom`, `directHostAccess`, `unrestrictedPluginIpc`):
+  - Plugin `<iframe>`s include `allow-same-origin` (+ `allow-forms`, `allow-popups`, `autoplay`) and `UNRESTRICTED_PLUGIN_CSP`
+    (`connect-src`, `worker-src`, `script-src` open for `blob:`, `data:`, WebGL/Workers, `asset.localhost` canvas pixel reads).
+  - Synchronous 0 ms direct host access via `risuai.getHostDocument()` (`window.parent.document`) and `risuai.getHostWindow()`
+    (`window.parent`) for 60 fps `<canvas>`, advanced `<svg>` filters/masks, Web Animations, and native `touchmove`/`pointermove` gestures.
+    Tag directly mounted host elements (`<style>`, overlay roots) with `data-minirisu-plugin="<plugin.name>"` so `unloadV3Plugin` removes them cleanly.
+  - Existing `SafeDocument` / `SafeElement` (`getRootDocument()`) and `setChatPanel` also run unrestricted: no `DOMPurify` stripping,
+    no `x-` attribute prefix requirement (`setAttribute`/`getAttribute`/`removeAttribute`/`hasAttribute`), full `Element`
+    wrapping (including `SVGElement` children and `createElementNS`), unrestricted tag/anchor creation, and all DOM event types
+    (`touchstart`/`touchmove`/`touchend`/`wheel`/`animationend`, zero-delay `keydown`, serialized touch coordinates & target metadata).
+  - All permissions auto-grant (`getPluginPermission` returns `true`), `postPluginChannelMessage` works between any installed plugins
+    without requiring `//@allowed-ipc`, and `nativeFetch`/`risuFetch` have no domain blacklist. Database safety guards (never wiping
+    `db.plugins` on `setDatabase`/`setDatabaseLite` and preserving `_coldpluginIndex`) remain strictly enforced.
 - Direct web-account asset fill: `MainActivity.AssetSync` (`window.MINIRisuAssetSync`) +
   `src/ts/android/accountAssetSync.svelte.ts` (Settings → MINIRisu → 빠진 에셋 채우기). Scans DB-referenced
   `assets/*` against local `AppData/assets`, downloads missing files in 8 native parallel threads straight to disk

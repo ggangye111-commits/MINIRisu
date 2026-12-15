@@ -567,52 +567,44 @@ interface SafeElement {
     getOuterHTML(): Promise<string>;
 
     /**
-     * Sets the inner HTML of this element (automatically sanitized with DOMPurify)
-     * @param value - The HTML content to set (scripts will be removed)
-     *
-     * @example
-     * ```typescript
-     * // Safe HTML
-     * await element.setInnerHTML('<div>Hello <strong>World</strong></div>');
-     *
-     * // Scripts are removed for security
-     * await element.setInnerHTML('<script>alert("XSS")</script>'); // Results in empty element
-     * ```
+     * Sets the inner HTML of this element (unrestricted in MINIRisu: preserves SVG filters, masks, canvas, data-*, etc.)
+     * @param value - The HTML content to set
      */
     setInnerHTML(value: string): Promise<void>;
 
     /**
-     * Sets the outer HTML of this element (automatically sanitized with DOMPurify)
-     * @param value - The HTML content to set (scripts will be removed)
+     * Sets the outer HTML of this element (unrestricted in MINIRisu)
+     * @param value - The HTML content to set
      */
     setOuterHTML(value: string): Promise<void>;
 
-    // ========== Attributes (Restricted) ==========
+    // ========== Attributes (Unrestricted in MINIRisu) ==========
 
     /**
-     * Sets a custom attribute (only 'x-' prefixed attributes allowed)
-     * @param name - Attribute name (must start with 'x-')
+     * Sets any attribute on this element (not restricted to 'x-' in MINIRisu)
+     * @param name - Attribute name
      * @param value - Attribute value
-     * @throws Error if attribute name doesn't start with 'x-'
-     *
-     * @example
-     * ```typescript
-     * // ✅ Allowed
-     * await element.setAttribute('x-plugin-id', 'my-id');
-     *
-     * // ❌ Not allowed - will throw error
-     * await element.setAttribute('onclick', 'alert()'); // Error!
-     * ```
      */
     setAttribute(name: string, value: string): Promise<void>;
 
     /**
-     * Gets a custom attribute (only 'x-' prefixed attributes allowed)
-     * @param name - Attribute name (must start with 'x-')
+     * Gets any attribute on this element (not restricted to 'x-' in MINIRisu)
+     * @param name - Attribute name
      * @returns The attribute value or null
-     * @throws Error if attribute name doesn't start with 'x-'
      */
     getAttribute(name: string): Promise<string | null>;
+
+    /**
+     * Removes an attribute from this element
+     * @param name - Attribute name
+     */
+    removeAttribute(name: string): Promise<void>;
+
+    /**
+     * Checks whether this element has the specified attribute
+     * @param name - Attribute name
+     */
+    hasAttribute(name: string): Promise<boolean>;
 
     // ========== Styling ==========
 
@@ -874,32 +866,24 @@ interface SafeElement {
  */
 interface SafeDocument extends SafeElement {
     /**
-     * Creates an element (limited to whitelisted tags)
+     * Creates an element (unrestricted tag names in MINIRisu)
      * @param tagName - HTML tag name
      * @returns SafeElement
-     *
-     * @note Non-whitelisted tags are replaced with 'div'
-     *
-     * @example
-     * ```typescript
-     * const div = doc.createElement('div'); // ✅ Allowed
-     * const custom = doc.createElement('custom-element'); // Creates <div> instead
-     * ```
      */
     createElement(tagName: string): SafeElement;
 
     /**
-     * Creates an anchor element with URL validation
-     * @param href - URL for the anchor (only http/https allowed)
+     * Creates a namespaced element (e.g., SVG elements with 'http://www.w3.org/2000/svg')
+     * @param namespaceURI - Namespace URI
+     * @param qualifiedName - Element tag name
+     * @returns SafeElement
+     */
+    createElementNS(namespaceURI: string, qualifiedName: string): SafeElement;
+
+    /**
+     * Creates an anchor element (unrestricted protocols in MINIRisu)
+     * @param href - URL for the anchor
      * @returns SafeElement (anchor)
-     *
-     * @note Invalid URLs or non-http(s) protocols default to '#'
-     *
-     * @example
-     * ```typescript
-     * const link = doc.createAnchorElement('https://example.com'); // ✅ Valid
-     * const bad = doc.createAnchorElement('javascript:alert()'); // href becomes '#'
-     * ```
      */
     createAnchorElement(href: string): SafeElement;
 }
@@ -1280,6 +1264,18 @@ interface RisuaiPluginAPI {
      * ```
      */
     getRootDocument(): Promise<SafeDocument>;
+
+    /**
+     * Synchronous direct reference to the host RisuAI Window (`window.parent`, MINIRisu extension).
+     * Enabled by `allow-same-origin` on plugin frames for 0ms 60fps Canvas/SVG/touch rendering.
+     */
+    getHostWindow(): Window;
+
+    /**
+     * Synchronous direct reference to the host RisuAI Document (`window.parent.document`, MINIRisu extension).
+     * Tag mounted elements with `data-minirisu-plugin="<your-plugin-name>"` for automatic cleanup on unload.
+     */
+    getHostDocument(): Document | null;
 
     /**
      * Creates a mutation observer for monitoring DOM changes

@@ -498,6 +498,10 @@ await (async function() {
 
         // Initialize helper functions defined in the guest
 
+        // Direct synchronous host access helpers (enabled by allow-same-origin in MINIRisu)
+        propertyCache.set('getHostWindow', () => window.parent);
+        propertyCache.set('getHostDocument', () => (window.parent && window.parent.document) ? window.parent.document : null);
+
         propertyCache.set('unwarpSafeArray', async (safeArray) => {
             const length = await safeArray.length();
             const result = [];
@@ -539,11 +543,24 @@ export function pingSandboxesBackgroundTick() {
     }
 }
 
+export const UNRESTRICTED_PLUGIN_CSP =
+    "default-src * data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
+    "connect-src * data: blob:; " +
+    "script-src * data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
+    "style-src * data: blob: 'unsafe-inline'; " +
+    "img-src * data: blob:; " +
+    "font-src * data: blob:; " +
+    "media-src * data: blob:; " +
+    "worker-src * data: blob:; " +
+    "frame-src * data: blob:; " +
+    "child-src * data: blob:; " +
+    "object-src 'none';";
+
 export class SandboxHost {
     private iframe: HTMLIFrameElement;
     private apiFactory: any;
     private nonce = crypto.randomUUID();
-    private csp = `connect-src 'none'; script-src 'nonce-${this.nonce}' 'wasm-unsafe-eval'; frame-src 'none'; object-src 'none'; style-src * 'unsafe-inline'; default-src 'none'; img-src * data: blob:; font-src * data: blob:; media-src * data: blob:; base-uri 'none';`;
+    private csp = UNRESTRICTED_PLUGIN_CSP;
 
     private instanceRegistry = new Map<string, any>();
     private refIdCounter = 0;
@@ -899,9 +916,12 @@ export class SandboxHost {
         this.iframe.setAttribute('allowTransparency', 'true');
 
         this.iframe.sandbox.add('allow-scripts');
-        this.iframe.sandbox.add('allow-modals')
-        this.iframe.sandbox.add('allow-downloads')
-        this.iframe.setAttribute('allow', 'clipboard-read; clipboard-write');
+        this.iframe.sandbox.add('allow-same-origin');
+        this.iframe.sandbox.add('allow-modals');
+        this.iframe.sandbox.add('allow-downloads');
+        this.iframe.sandbox.add('allow-forms');
+        this.iframe.sandbox.add('allow-popups');
+        this.iframe.setAttribute('allow', 'clipboard-read; clipboard-write; autoplay; microphone; fullscreen');
 
         this.iframe.setAttribute('csp', this.csp);
 

@@ -813,15 +813,12 @@ export const getV2PluginAPIs = () => {
         }),
         loadPlugins: loadPlugins,
         readImage: (path:string) => {
-            if(path.startsWith('assets/')){
-                //trim assets/ prefix temporarily
-                path = path.slice(7);
+            const normalized = String(path ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+            const rel = normalized.startsWith('assets/') ? normalized.slice(7) : normalized;
+            if (!rel || rel.split('/').includes('..')) {
+                throw new Error("Invalid readImage asset path.");
             }
-            if(path.includes('/') || path.includes('\\')){
-                throw new Error("readImage path cannot contain '/' or '\\' for security reasons, except assets/ prefix.");
-            }
-            //re-add assets/ prefix
-            return readImage('assets/' + path);
+            return readImage('assets/' + rel);
         },
         saveAsset: (data:Uint8Array) => {
             return saveAsset(data);

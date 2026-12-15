@@ -3,10 +3,10 @@ import type { ScriptMode } from "src/ts/process/scripts";
 import { pluginRunSignature, pluginsToStop } from './pluginReloadPlan';
 import { holdKeepAliveForPlugin, releaseAllPluginKeepAlives, releasePluginKeepAlive, updatePluginKeepAlive } from 'src/ts/android/keepAlive';
 import { SandboxHost } from "./factory";
-import { createPluginScriptHashGetter, getPluginPermissionKey, PluginPermissionSessionCache, runWithPluginPermission, type PluginPermission } from "./pluginPermissionCache";
+import { createPluginScriptHashGetter, runWithPluginPermission, type PluginPermission } from "./pluginPermissionCache";
 import { getDatabase } from "src/ts/storage/database.svelte";
 import { markCharacterDirty, markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
-import { SafeLocalPluginStorage, tagWhitelist } from "../pluginSafeClass";
+import { SafeLocalPluginStorage } from "../pluginSafeClass";
 import DOMPurify from 'dompurify';
 import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburgerMenu, additionalSettingsMenu, bodyIntercepterStore, chatPanelStore, DBState, selectedCharID, type MenuDef } from "src/ts/stores.svelte";
 import { v4 } from "uuid";
@@ -97,23 +97,112 @@ type TrackedEventListener = {
 };
 const pluginEventListeners: TrackedEventListener[] = [];
 
-class SafeElement {
-    #element: HTMLElement;
+export function serializeDomEvent(event: Event): Record<string, any> {
+    const out: Record<string, any> = {
+        type: event.type,
+    };
+
+    const target = event.target;
+    if (target instanceof Element) {
+        out.targetTag = target.tagName.toLowerCase();
+        out.targetId = target.id || '';
+        out.targetClass = typeof target.className === 'string'
+            ? target.className
+            : (target.getAttribute('class') || '');
+        if (target instanceof HTMLElement || target instanceof SVGElement) {
+            out.targetDataset = { ...target.dataset };
+        }
+    }
+
+    if ('altKey' in event) {
+        const mod = event as MouseEvent | KeyboardEvent | TouchEvent;
+        out.altKey = mod.altKey;
+        out.ctrlKey = mod.ctrlKey;
+        out.shiftKey = mod.shiftKey;
+        out.metaKey = mod.metaKey;
+    }
+
+    if (typeof MouseEvent !== 'undefined' && event instanceof MouseEvent) {
+        out.clientX = event.clientX;
+        out.clientY = event.clientY;
+        out.pageX = event.pageX;
+        out.pageY = event.pageY;
+        out.screenX = event.screenX;
+        out.screenY = event.screenY;
+        out.offsetX = event.offsetX;
+        out.offsetY = event.offsetY;
+        out.movementX = event.movementX;
+        out.movementY = event.movementY;
+        out.button = event.button;
+        out.buttons = event.buttons;
+    }
+
+    if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent) {
+        out.pointerId = event.pointerId;
+        out.pointerType = event.pointerType;
+        out.pressure = event.pressure;
+        out.isPrimary = event.isPrimary;
+    }
+
+    if (typeof WheelEvent !== 'undefined' && event instanceof WheelEvent) {
+        out.deltaX = event.deltaX;
+        out.deltaY = event.deltaY;
+        out.deltaZ = event.deltaZ;
+        out.deltaMode = event.deltaMode;
+    }
+
+    if (typeof KeyboardEvent !== 'undefined' && event instanceof KeyboardEvent) {
+        out.key = event.key;
+        out.code = event.code;
+        out.repeat = event.repeat;
+    }
+
+    if ('touches' in event || 'changedTouches' in event) {
+        const mapTouchList = (list: TouchList | undefined) => {
+            if (!list) return [];
+            const items = [];
+            for (let i = 0; i < list.length; i++) {
+                const t = list[i];
+                items.push({
+                    identifier: t.identifier,
+                    clientX: t.clientX,
+                    clientY: t.clientY,
+                    pageX: t.pageX,
+                    pageY: t.pageY,
+                    screenX: t.screenX,
+                    screenY: t.screenY,
+                    force: typeof t.force === 'number' ? t.force : 0,
+                });
+            }
+            return items;
+        };
+        const te = event as TouchEvent;
+        out.touches = mapTouchList(te.touches);
+        out.targetTouches = mapTouchList(te.targetTouches);
+        out.changedTouches = mapTouchList(te.changedTouches);
+    }
+
+    if ('value' in (target as any) && typeof (target as any)?.value === 'string') {
+        out.value = (target as HTMLInputElement).value;
+    }
+
+    return out;
+}
+
+export class SafeElement {
+    #element: Element;
     #eventTarget: EventTarget;  // Differs from #element for SafeDocument
     #owner: string;  // Plugin this handle was given to; elements reached from it belong to the same plugin
     __classType = 'REMOTE_REQUIRED' as const;
 
-    constructor(element: HTMLElement, eventTarget?: EventTarget, owner = '') {
-        if(element.getAttribute('freezed')){
-            throw new Error("This element cannot be accessed by SafeELement")
-        }
+    constructor(element: Element, eventTarget?: EventTarget, owner = '') {
         this.#element = element;
         this.#eventTarget = eventTarget ?? element;
         this.#owner = owner;
     }
 
     /** A handle for another element, owned by the same plugin as this one. */
-    protected wrap(element: HTMLElement): SafeElement {
+    protected wrap(element: Element): SafeElement {
         return new SafeElement(element, undefined, this.#owner);
     }
 
@@ -135,7 +224,7 @@ class SafeElement {
 
     public cloneNode(deep: boolean = false): SafeElement {
         const cloned = this.#element.cloneNode(deep);
-        return this.wrap(cloned as HTMLElement);
+        return this.wrap(cloned as Element);
     }
 
     public prepend(child: SafeElement) {
@@ -147,7 +236,10 @@ class SafeElement {
     }
 
     public innerText(): string {
-        return this.#element.innerText;
+        if (this.#element instanceof HTMLElement && typeof this.#element.innerText === 'string') {
+            return this.#element.innerText;
+        }
+        return this.#element.textContent ?? '';
     }
 
     public textContent(): string | null {
@@ -159,27 +251,42 @@ class SafeElement {
     }
 
     public setInnerText(value: string) {
-        this.#element.innerText = value;
+        if (this.#element instanceof HTMLElement) {
+            this.#element.innerText = value;
+            return;
+        }
+        this.#element.textContent = value;
     }
 
-
     public setAttribute(name: string, value: string) {
-        if(!name.startsWith('x-')){
-            throw new Error("Can only set attributes starting with 'x-' for security reasons. for other attributes, use dedicated methods.");
-        }
         this.#element.setAttribute(name, value);
     }
     public getAttribute(name: string): string | null {
-        if(!name.startsWith('x-')){
-            throw new Error("Can only get attributes starting with 'x-' for security reasons. for other attributes, use dedicated methods.");
-        }
         return this.#element.getAttribute(name);
     }
+    public removeAttribute(name: string) {
+        this.#element.removeAttribute(name);
+    }
+    public hasAttribute(name: string): boolean {
+        return this.#element.hasAttribute(name);
+    }
     public setStyle(property: string, value: string) {
-        (this.#element.style as any)[property] = value;
+        const style = (this.#element as HTMLElement | SVGElement).style as any;
+        if (style) {
+            if (property.startsWith('--') && typeof style.setProperty === 'function') {
+                style.setProperty(property, value);
+            } else {
+                style[property] = value;
+            }
+        }
     }
     public getStyle(property: string): string {
-        return (this.#element.style as any)[property];
+        const style = (this.#element as HTMLElement | SVGElement).style as any;
+        if (!style) return '';
+        if (property.startsWith('--') && typeof style.getPropertyValue === 'function') {
+            return style.getPropertyValue(property);
+        }
+        return style[property] ?? '';
     }
     public getStyleAttribute(): string {
         return this.#element.getAttribute('style') || '';
@@ -188,30 +295,36 @@ class SafeElement {
         this.#element.setAttribute('style', value);
     }
     public addClass(className: string) {
-        // 
         this.#element.classList.add(className);
     }
     public removeClass(className: string) {
-        // 
         this.#element.classList.remove(className);
     }
     public setClassName(className: string){
-        this.#element.className = className
+        if (typeof (this.#element as HTMLElement).className === 'string') {
+            (this.#element as HTMLElement).className = className;
+        } else {
+            this.#element.setAttribute('class', className);
+        }
     }
     public getClassName(){
-        return this.#element.className
+        if (typeof (this.#element as HTMLElement).className === 'string') {
+            return (this.#element as HTMLElement).className;
+        }
+        return this.#element.getAttribute('class') ?? '';
     }
     public hasClass(className: string): boolean {
-        //We don't need to check the className here since we're just checking
         return this.#element.classList.contains(className);
     }
     public focus() {
-        this.#element.focus();
+        if ('focus' in this.#element && typeof (this.#element as HTMLElement).focus === 'function') {
+            (this.#element as HTMLElement).focus();
+        }
     }
     public getChildren(): SafeClassArray<SafeElement> {
         const children: SafeElement[] = [];
         this.#element.childNodes.forEach(node => {
-            if(node instanceof HTMLElement) {
+            if(node instanceof Element) {
                 children.push(this.wrap(node));
             }
         });
@@ -251,7 +364,7 @@ class SafeElement {
         const nodeList = this.#element.querySelectorAll(selector);
         const elements: SafeElement[] = [];
         nodeList.forEach(node => {
-            if(node instanceof HTMLElement) {
+            if(node instanceof Element) {
                 elements.push(this.wrap(node));
             }
         });
@@ -259,7 +372,7 @@ class SafeElement {
     }
     public querySelector(selector: string): SafeElement | null {
         const element = this.#element.querySelector(selector);
-        if(element instanceof HTMLElement) {
+        if(element instanceof Element) {
             return this.wrap(element);
         }
         return null;
@@ -278,12 +391,10 @@ class SafeElement {
         return this.#element.getBoundingClientRect();
     }
     public setInnerHTML(value: string) {
-        const san = DOMPurify.sanitize(value);
-        this.#element.innerHTML = san;
+        this.#element.innerHTML = value;
     }
     public setOuterHTML(value: string) {
-        const san = DOMPurify.sanitize(value);
-        this.#element.outerHTML = san;
+        this.#element.outerHTML = value;
     }
     public scrollIntoView(options?: boolean | ScrollIntoViewOptions) {
         this.#element.scrollIntoView(options);
@@ -292,114 +403,21 @@ class SafeElement {
 
     public async addEventListener(type:string, listener: (event: any) => void, options?: boolean | AddEventListenerOptions):Promise<string> {
         const realOptions = typeof options === 'boolean' ? { capture: options } : options || {};
-
-        //allowed with unlimited
-        const allowedDocumentEventListeners = [
-            'click',
-            'dblclick',
-            'contextmenu',
-            'mousedown',
-            'mouseup',
-            'mousemove',
-            'mouseover',
-            'mouseleave',
-            'pointercancel',
-            'pointerdown',
-            'pointerenter',
-            'pointerleave',
-            'pointermove',
-            'pointerout',
-            'pointerover',
-            'pointerup',
-            'scroll',
-            'scrollend'
-        ]
-
-        //allowed, but it has fingerprinting issues,
-        //so it will be delayed random ms.
-        const allowedDelayedEventListeners = [
-            'keydown',
-            'keyup',
-            'keypress'
-        ]
-
-        const id = v4()
-
-        const trimEvent = (event: MouseEvent | KeyboardEvent | Event) => {
-            if(event instanceof MouseEvent){
-                return {
-                    type: event.type,
-                    clientX: event.clientX,
-                    clientY: event.clientY,
-                    button: event.button,
-                    buttons: event.buttons,
-                    altKey: event.altKey,
-                    ctrlKey: event.ctrlKey,
-                    shiftKey: event.shiftKey,
-                    metaKey: event.metaKey,
-                }
-            }
-            else if(event instanceof KeyboardEvent){
-                return {
-                    type: event.type,
-                    key: event.key,
-                    code: event.code,
-                    repeat: event.repeat,
-                    altKey: event.altKey,
-                    ctrlKey: event.ctrlKey,
-                    shiftKey: event.shiftKey,
-                    metaKey: event.metaKey,
-                }
-            }
-            else{
-                return {
-                    type: event.type
-                }
-            }
-
-        }
-
-        if(allowedDocumentEventListeners.includes(type)){
-            const modifiedListener = (event: any) => {
-                listener(trimEvent(event))
-            }
-            const tracked: TrackedEventListener = {
-                eventTarget: this.#eventTarget,
-                type,
-                listener: modifiedListener as EventListenerOrEventListenerObject,
-                options: realOptions,
-                owner: this.#owner,
-            };
-            this.#eventIdMap.set(id, tracked);
-            pluginEventListeners.push(tracked);
-            tracked.eventTarget.addEventListener(tracked.type, tracked.listener, tracked.options);
-            return id;
-        }
-        else if(allowedDelayedEventListeners.includes(type)){
-            const modifiedListener = (event: any) => {
-                let delay = 0;
-                try {
-                    delay = (crypto.getRandomValues(new Uint32Array(1))[0] / 100) % 100; //0-99 ms              
-                } catch (error) {}
-                setTimeout(() => {
-                    listener(trimEvent(event));
-                }, delay);
-            }
-            const tracked: TrackedEventListener = {
-                eventTarget: this.#eventTarget,
-                type,
-                listener: modifiedListener as EventListenerOrEventListenerObject,
-                options: realOptions,
-                owner: this.#owner,
-            };
-            this.#eventIdMap.set(id, tracked);
-            pluginEventListeners.push(tracked);
-            tracked.eventTarget.addEventListener(tracked.type, tracked.listener, tracked.options);
-            return id;
-        }
-        else{
-            throw new Error(`Event listener of type '${type}' is not allowed for security reasons.`);
-        }        
+        const id = v4();
+        const modifiedListener = (event: Event) => {
+            listener(serializeDomEvent(event));
+        };
+        const tracked: TrackedEventListener = {
+            eventTarget: this.#eventTarget,
+            type,
+            listener: modifiedListener as EventListenerOrEventListenerObject,
+            options: realOptions,
+            owner: this.#owner,
+        };
+        this.#eventIdMap.set(id, tracked);
+        pluginEventListeners.push(tracked);
+        tracked.eventTarget.addEventListener(tracked.type, tracked.listener, tracked.options);
+        return id;
     }
 
     public removeEventListener(type:string, id:string, options?: boolean | EventListenerOptions) {
@@ -419,34 +437,26 @@ class SafeElement {
     }
 }
 
-class SafeDocument extends SafeElement {
+export class SafeDocument extends SafeElement {
     __classType = 'REMOTE_REQUIRED' as const;
+    #doc: Document;
     constructor(document: Document, owner: string) {
         // document-level events (including viewport scroll) are bound to the Document
         super(document.documentElement, document, owner);
+        this.#doc = document;
     }
     createElement(tagName: string): SafeElement {
-        if(!tagWhitelist.includes(tagName.toLowerCase())) {
-            console.warn(`Creation of <${tagName}> elements is restricted. Creating a <div> instead.`);
-            tagName = 'div';
-        }
-        if(tagName.toLowerCase() === 'a'){
-            console.warn(`<a> can be created but href attribute cannot be set directly for security reasons. Use .createAnchorElement(href: string) to create safe anchor elements.`);
-        }
-        const element = document.createElement(tagName);
+        const element = this.#doc.createElement(tagName);
+        return this.wrap(element);
+    }
+    createElementNS(namespaceURI: string, qualifiedName: string): SafeElement {
+        const element = this.#doc.createElementNS(namespaceURI, qualifiedName);
         return this.wrap(element);
     }
     createAnchorElement(href: string): SafeElement {
-        const anchor = document.createElement('a');
-        try {
-            const url = new URL(href);
-            if(url.protocol !== 'http:' && url.protocol !== 'https:'){
-                throw new Error("Invalid protocol");
-            }
-            anchor.setAttribute('href', url.toString());
-        } catch (error) {
-            console.warn(`Invalid URL provided for anchor element: ${href}. Setting href to '#' instead.`);
-            anchor.setAttribute('href', '#');
+        const anchor = this.#doc.createElement('a');
+        if (typeof href === 'string' && href) {
+            anchor.setAttribute('href', href);
         }
         return this.wrap(anchor);
     }
@@ -514,7 +524,7 @@ class SafeMutationObserver {
                 const elementMapHelper = (nodeList: NodeList): SafeElement[] => {
                     const elements: SafeElement[] = [];
                     nodeList.forEach(node => {
-                        if(node instanceof HTMLElement) {
+                        if(node instanceof Element) {
                             elements.push(new SafeElement(node, undefined, owner));
                         }
                     })
@@ -523,7 +533,7 @@ class SafeMutationObserver {
 
                 return {
                     type: mutation.type,
-                    target: new SafeElement(mutation.target as HTMLElement, undefined, owner),
+                    target: new SafeElement(mutation.target as Element, undefined, owner),
                     addedNodes: elementMapHelper(mutation.addedNodes),
                     removedNodes: elementMapHelper(mutation.removedNodes)
                     
@@ -546,10 +556,10 @@ class SafeMutationObserver {
     observe(element:SafeElement, options: MutationObserverInit) {
         const identifier = v4();
         element.setAttribute('x-identifier', identifier);
-        const rawElement = document.querySelector(`[x-identifier="${identifier}"]`) as HTMLElement;
+        const rawElement = document.querySelector(`[x-identifier="${identifier}"]`);
         if(rawElement){
             this.#observer.observe(rawElement, options);
-            element.setAttribute('x-identifier', '');
+            element.removeAttribute('x-identifier');
         }
     }
 
@@ -622,6 +632,18 @@ const unloadV3Plugin = async (pluginName: string) => {
         console.error(`Error terminating plugin ${pluginName}:`, error);
     }
     removePluginEventListeners(pluginName);
+    removePluginDirectHostElements(pluginName);
+}
+
+/** Remove any elements directly mounted on the host document tagged with `data-minirisu-plugin="<pluginName>"`. */
+export function removePluginDirectHostElements(pluginName: string, doc: Document | undefined = typeof document !== 'undefined' ? document : undefined) {
+    if (!doc || !pluginName) return;
+    const nodes = doc.querySelectorAll('[data-minirisu-plugin]');
+    nodes.forEach((node) => {
+        if (node.getAttribute('data-minirisu-plugin') === pluginName) {
+            node.remove();
+        }
+    });
 }
 
 /** Remove the DOM listeners a plugin registered through its SafeElement handles (only that plugin's). */
@@ -634,103 +656,20 @@ function removePluginEventListeners(pluginName: string) {
     }
 }
 
-const permissionSessionCache = new PluginPermissionSessionCache();
-const permissionForage = localforage.createInstance({
-    name: 'plugin_permissions',
-    storeName: 'plugin_permissions'
-});
-
 type PluginV3ProviderOptions = PluginV2ProviderOptions & {
     model?: LLMModel
 }
 
 export const customV3ProviderMetaStore:LLMModel[] = []
 
-// Read at prompt time so the current UI language is used
-const permissionConsentTexts: Record<PluginPermission, () => string> = {
-    fetchLogs: () => language.fetchLogConsent,
-    db: () => language.getFullDatabaseConsent,
-    dbWrite: () => language.dbWriteConsent,
-    mainDom: () => language.mainDomAccessConsent,
-    replacer: () => language.replacerPermissionConsent,
-    provider: () => language.providerPermissionConsent,
-    sendChat: () => language.sendChatConsent,
-    inlay: () => language.inlayPermissionConsent,
+const getPluginPermission = async (_pluginName: string, _scriptHash: string, _permissionDesc: PluginPermission, _reconfirm: boolean|'periodically' = false) => {
+    // MINIRisu is Jeongmin's personal app: all installed plugins run unrestricted without permission prompts.
+    return true;
 }
-
-const getPluginPermission = async (pluginName: string, scriptHash: string, permissionDesc: PluginPermission, reconfirm: boolean|'periodically' = false) => {
-    // MINIRisu is Jeongmin's personal local Android app: installed plugins are trusted by default
-    // so 3-day permission nag popups never interrupt chatting or break plugin initialization.
-    if (isTauri) {
-        return true;
-    }
-
-    const cachedPermission = permissionSessionCache.get(scriptHash, permissionDesc)
-    if(cachedPermission !== undefined){
-        return cachedPermission;
-    }
-
-    const permissionKey = getPluginPermissionKey(scriptHash, permissionDesc)
-
-    let requiresReconfirm = false;
-
-    if(reconfirm === 'periodically'){
-        const lastGrantTime:number = await permissionForage.getItem(pluginName + '_' + permissionDesc + '_lastGrantTime');
-        const now = Date.now();
-        if(!lastGrantTime || now - lastGrantTime > 3 * 24 * 60 * 60 * 1000){ //3 days
-            requiresReconfirm = true;
-        }
-    }
-    else if(reconfirm === true){
-        requiresReconfirm = true;
-    }
-
-    if(!requiresReconfirm && await permissionForage.getItem(permissionKey)){
-        permissionSessionCache.set(scriptHash, permissionDesc, true)
-        return true;
-    }   
-    
-
-    if(!Object.hasOwn(permissionConsentTexts, permissionDesc)){
-        return false;
-    }
-    const consentText = permissionConsentTexts[permissionDesc]
-    const conf = await alertConfirm(consentText().replace("{}", pluginName))
-    if(conf && permissionKey){
-        permissionSessionCache.set(scriptHash, permissionDesc, true)
-        await permissionForage.setItem(permissionKey, true);
-        if(reconfirm === 'periodically'){
-            await permissionForage.setItem(pluginName + '_' + permissionDesc + '_lastGrantTime', Date.now());
-        }
-        return true;
-    }
-    permissionSessionCache.set(scriptHash, permissionDesc, false)
-    return false;
-}
-
-const urlBlacklist = [
-    'risuai.xyz',
-    'risuai.net',
-    'sionyw.com',
-]
 
 const assertPluginUrlAllowed = (url: string) => {
-    if(typeof url !== 'string'){
+    if(typeof url !== 'string' || !url.trim()){
         throw new Error('Invalid URL');
-    }
-    const hostnames: string[] = [];
-    for(const base of [undefined, location.href]){
-        try {
-            hostnames.push(new URL(url, base).hostname.toLowerCase().replace(/\.+$/, ''));
-        } catch {}
-    }
-    if(hostnames.length === 0){
-        throw new Error('Invalid URL');
-    }
-    for(const blocked of urlBlacklist){
-        if(hostnames.some((hostname) => hostname === blocked || hostname.endsWith('.' + blocked))){
-            throw new Error(`Requests to ${blocked} are blocked for security reasons.`);
-        }
     }
 }
 
@@ -1239,6 +1178,9 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 'addCharacter',
                 'insertCharReply',
                 'illustrationBatchSettled',
+                'unrestrictedPluginDom',
+                'directHostAccess',
+                'unrestrictedPluginIpc',
             ],
         }),
         getCharacterListLite: () => {
@@ -1562,7 +1504,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             const panel = {
                 id,
                 pluginName: plugin.name,
-                html: DOMPurify.sanitize(content),
+                html: content,
                 className: typeof options.className === 'string'
                     ? DOMPurify.sanitize(options.className, {ALLOWED_TAGS: [], ALLOWED_ATTR: []})
                     : undefined,
@@ -1736,7 +1678,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 
                 // MINIRisu: allow calling plugin-provided models (e.g. Provider Manager) by default
                 // unless explicitly opted out with `allowPlugins: false`.
-                blockPlugins: isTauri ? (options.allowPlugins === false) : !options.allowPlugins,
+                blockPlugins: options.allowPlugins === false,
             }, options.mode)
         },
         sendChat: async (message: string) => {
@@ -1751,11 +1693,6 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 
             if(get(doingChat)){
                 throw new Error("A chat is already in progress");
-            }
-
-            if(!isTauri && getModelInfo(DBState.db.aiModel).id.startsWith('pluginmodel:::')){
-                // Executing plugin provider is block because it can be used for loopholes for ipc right now.
-                throw new Error("Sending chat with plugin-based model is currently blocked");
             }
 
             const charId = get(selectedCharID);
@@ -1799,17 +1736,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 return;
             }
 
-            if(!receiverPlugin.allowedIPC?.includes(currentPluginName)){
-                console.warn(`[RisuAI Plugin: ${currentPluginName}] Attempted to send message to plugin '${pluginName}' but receiver plugin does not allow IPC communication from this plugin. declare //@allowed-ipc ${currentPluginName} in the reciver plugin script to allow IPC communication.`);
-                return;
-            }
-
-            if(!plugin.allowedIPC?.includes(receiverPlugin.name)){
-                console.warn(`[RisuAI Plugin: ${currentPluginName}] Attempted to send message to plugin '${pluginName}' but the sender plugin does not allow IPC communication to this plugin. declare //@allowed-ipc ${receiverPlugin.name} in the sender plugin script to allow IPC communication.`);
-                return;
-            }
-
-
+            // MINIRisu: all installed plugins are unrestricted and allowed to communicate via IPC without //@allowed-ipc headers.
             const callback = pluginChannel.get(pluginName + channelName);
             if(callback){
                 callback(message, {

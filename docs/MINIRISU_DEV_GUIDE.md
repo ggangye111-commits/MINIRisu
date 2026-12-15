@@ -24,6 +24,8 @@
 | 영역 | 공식 웹리스 (RisuAI Web) | MINIRisu (`v0.3.10+`, Android) | 제작 시 얻는 이점 |
 | :--- | :--- | :--- | :--- |
 | **플러그인 권한 팝업** | 3일마다·해시 바뀔 때마다 `alertConfirm` 반복 | **설치된 모든 플러그인 자동 승인** (팝업 0회) | 초기화 시 권한 팝업 충돌로 DOM/CSS 주입이 깨지지 않음 |
+| **플러그인 화면 그리기 & 호스트 DOM** | `iframe` 격리(`null` origin), `DOMPurify` 강제 삭제, `x-` 속성만 허용, `<svg>` 자식 탐색 불가 | **전면 제한 해제**: `allow-same-origin` + **`risuai.getHostDocument()` 0ms 직접 접근** + `SafeElement` 무검열 HTML/속성/SVG/Canvas 허용 | `<canvas>` 셰이더·스크래치, 고급 SVG 필터(`feTurbulence` 등), 60fps 3D 틸트·인터랙티브 연출 자유 제작 |
+| **플러그인 터치·제스처·IPC** | `touchmove`·`wheel` 차단, 키보드 지연, `event.target` 삭제, `//@allowed-ipc` 필수 | **모든 DOM 이벤트 즉시 전달**(터치 좌표·타겟 포함) + **네이티브 이벤트 직접 바인딩** + **무제한 플러그인 IPC** | 모바일 스와이프·문지르기·드래그 위젯 및 플러그인 간 연동 즉시 구현 |
 | **플러그인 창 모드** | `fullscreen` 단일 모드, 뒤로가기 미연동 | **`fullscreen` / `sheet`(바텀시트) / `popup` 지원** + **안드로이드 뒤로가기 자동 닫기** | 작은 설정·요약 창을 반창/팝업으로 쾌적하게 띄움 |
 | **DB 읽기·수정** | `getDatabase` 전체 복사(느림·OOM), `setCharacter` 통째 덮어쓰기 | **`getCharacterListLite` + 핀셋 수정(`patchMessage`, `patchChatVar`, `upsertLorebookEntry`)** | 지연 로딩된 채팅을 깨우지 않고 0.01초 만에 안전하게 1칸만 수정 |
 | **에셋 이미지 표시** | `readImage`로 바이트 복사 후 Blob 생성 (메모리 폭탄) | **`getAssetUrl(path)` / `getCharacterAssetsLite(idx)`** (`asset.localhost` 직통 URL) | **추가 RAM 0바이트**로 수천 장 에셋·삽화 즉시 렌더링 |
@@ -69,7 +71,12 @@ const isMinirisu = caps?.app === 'MINIRisu';
     "characterDirectory",
     "chatMessageSlice",
     "characterAssetsWrite",
-    "addCharacter"
+    "addCharacter",
+    "insertCharReply",
+    "illustrationBatchSettled",
+    "unrestrictedPluginDom",
+    "directHostAccess",
+    "unrestrictedPluginIpc"
   ]
 }
 ```
@@ -184,6 +191,51 @@ try {
 ### 3.6 프로바이더 매니저 모델 호출
 - `risuai.runLLMModel({ mode: 'otherAx', messages })`는 MINIRisu에서 기본적으로 `allowPlugins: true`로 동작해 프로바이더 매니저 모델을 바로 호출할 수 있습니다. (명시적으로 막고 싶을 때만 `allowPlugins: false` 전달)
 - `risuai.sendChat(message)`도 메인 모델이 `pluginmodel:::`이어도 차단되지 않습니다.
+
+### 3.7 무제한 화면 그리기 & 0ms 호스트 직접 접근 (`directHostAccess` / `unrestrictedPluginDom`)
+
+MINIRisu는 정민의 전용 앱이므로 설치된 **모든 플러그인에 웹리스의 샌드박스·DOM·CSP·이벤트·IPC 제한이 완전히 해제**되어 있습니다.
+
+#### ① 0ms 동기식 본체 DOM 직접 그리기 (`risuai.getHostDocument()` / `window.parent.document`)
+플러그인 `iframe`에 `allow-same-origin`과 개방형 CSP(`blob:`, `data:`, Worker, WebGL, `asset.localhost` 이미지 픽셀 읽기 허용)가 적용되어 있어, `postMessage` 비동기 왕복 없이 본체 화면에 `<canvas>`, 고급 `<svg>` 필터(`feTurbulence`, `feDisplacementMap` 등), Web Animations API, 모바일 `touchmove` / `pointermove` 60fps 인터랙션(3D 홀로그램 카드 틸트, 스크래치/김 서림 닦기, 파티클 등)을 직접 그릴 수 있습니다.
+
+- 본체 `document`에 직접 스타일이나 오버레이 루트를 붙일 때는 **`data-minirisu-plugin="<플러그인 //@name>"`** 속성을 달아 두세요. 플러그인이 업데이트되거나 꺼질 때 MINIRisu가 자동으로 깨끗하게 제거해 줍니다.
+
+```js
+const hostDoc = typeof risuai.getHostDocument === 'function'
+  ? risuai.getHostDocument()
+  : window.parent?.document;
+
+if (hostDoc) {
+  // 1) 전역 스타일 주입 (언로드 시 자동 정리됨)
+  const style = hostDoc.createElement('style');
+  style.setAttribute('data-minirisu-plugin', 'AssetMaid');
+  style.textContent = `.am-kv-holo { will-change: transform; }`;
+  hostDoc.head.appendChild(style);
+
+  // 2) 네이티브 Touch / Pointer / Canvas 60fps 연출 직접 연결
+  const onPointerMove = (e) => {
+    const card = e.target?.closest?.('.am-kv-holo');
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const rx = ((e.clientY - rect.top) / rect.height - 0.5) * -16;
+    const ry = ((e.clientX - rect.left) / rect.width - 0.5) * 16;
+    card.style.setProperty('--tilt-x', `${rx.toFixed(2)}deg`);
+    card.style.setProperty('--tilt-y', `${ry.toFixed(2)}deg`);
+  };
+  hostDoc.addEventListener('pointermove', onPointerMove, { passive: true });
+  await risuai.onUnload(() => hostDoc.removeEventListener('pointermove', onPointerMove));
+}
+```
+
+#### ② 기존 `getRootDocument()` (`SafeElement`) 및 IPC 제한도 전면 해제
+기존 API v3 방식으로 작성된 플러그인도 코드를 고치지 않고 즉시 제한 해제 혜택을 받습니다:
+- **`DOMPurify` 검열 제거**: `element.setInnerHTML(...)`, `setOuterHTML(...)`, `risuai.setChatPanel(...)`에서 고급 `<svg>` 필터·마스크·`<canvas>`·`<audio>`·커스텀 태그·속성이 잘리지 않고 원형 그대로 들어갑니다.
+- **모든 속성 허용**: `setAttribute` / `getAttribute` / `removeAttribute` / `hasAttribute`에서 `x-` 접두사 강제가 사라져 `data-*`, `aria-*`, `viewBox`, `d`, `role` 등 모든 속성을 바로 읽고 쓸 수 있으며, CSS 변수(`setStyle('--my-var', '1')`)도 지원합니다.
+- **SVG 자식 탐색 및 생성 지원**: `querySelector` / `querySelectorAll` / `getChildren`이 `HTMLElement`뿐 아니라 `SVGElement`도 정상 반환하며, `doc.createElementNS('http://www.w3.org/2000/svg', 'svg')` 및 커스텀 태그·`blob:` 링크 생성을 모두 허용합니다.
+- **모든 DOM 이벤트 무지연 허용**: 차단되던 `touchstart`, `touchmove`, `touchend`, `wheel`, `animationend`, `transitionend` 등이 모두 열렸고, 키보드 랜덤 지연이 제거되었으며, 이벤트 객체에 터치 좌표(`touches`, `changedTouches`)와 타겟 식별 정보(`targetTag`, `targetId`, `targetClass`, `targetDataset`)가 함께 전달됩니다.
+- **무제한 플러그인 간 IPC (`unrestrictedPluginIpc`)**: 양쪽 스크립트에 `//@allowed-ipc` 헤더를 선언하지 않아도 설치된 모든 플러그인끼리 `postPluginChannelMessage` / `addPluginChannelListener`로 바로 통신할 수 있습니다.
+- ⚠️ **유지되는 유일한 안전장치 (DB·플러그인 보호)**: 실수로 모든 플러그인이 날아가는 사고를 막기 위해 `setDatabase` / `setDatabaseLite` 호출 시 `plugins` 목록 삭제 방지 및 `_coldpluginIndex` 보존 안전벨트는 그대로 유지됩니다.
 
 ---
 
