@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- 모든 플러그인 화면 그리기·DOM·이벤트·샌드박스 제한 전면 해제 (`allow-same-origin` + `risuai.getHostDocument()`/`getHostWindow()` 0ms 직접 접근, CSP 개방, `SafeElement`의 `DOMPurify` 검열·`x-` 속성 강제·SVG 탐색·터치/이벤트 차단 해제, `//@allowed-ipc` 없이 플러그인 간 IPC 허용, `pipeFetchLog` 프록시 보완 및 클립보드 허용 포함)
+- (none — 1.5.0 released 2026-12-15)
 
 ## Not done yet (Jeongmin decides when)
 - (none)
