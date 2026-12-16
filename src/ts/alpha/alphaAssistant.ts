@@ -8,7 +8,9 @@
 
 import { get } from 'svelte/store'
 import { devLogState } from '../devlog.svelte'
+import { getFetchLogs } from '../globalApi.svelte'
 import { minirisuPanels } from '../gui/minirisuPanels.svelte'
+import { buildAlphaChatForensicsReport, type RawFetchLogLike } from './alphaForensics'
 import { getModelInfo } from '../model/modellist'
 import { loadPlugins } from '../plugins/plugins.svelte'
 import type { OpenAIChat } from '../process/index.svelte'
@@ -59,6 +61,7 @@ export type AlphaActionPayload =
     | { kind: 'plugin.toggle'; name: string; enabled: boolean }
     | { kind: 'module.toggle'; scope: 'global' | 'bot' | 'chat'; id: string; enabled: boolean }
     | { kind: 'botRegex.toggle'; index: number; enabled: boolean }
+    | { kind: 'moduleRegex.toggle'; moduleId: string; index: number; enabled: boolean }
     | { kind: 'lore.alwaysActive'; source: 'bot' | 'chat'; index: number; alwaysActive: boolean }
     | { kind: 'setting.boolean'; key: 'autoTranslate' | 'unformatQuotes' | 'hideAllImages' | 'useStreaming'; value: boolean }
     | { kind: 'cache.reset' }
@@ -458,12 +461,14 @@ export interface AlphaQueryIntent {
     spark: boolean
     regex: boolean
     botContent: boolean
+    chatTrace: boolean
 }
 
 const ALPHA_INTENT_PATTERNS: Record<keyof AlphaQueryIntent, RegExp> = {
     spark: /스파크|스킨|테마|파트|화자|지정색|색깔|색상|말풍선|병기|원문|번역만|spark|skin/i,
-    regex: /정규식|regex|css|깨[져지짐졌]|표시|화면|출력|따옴표|꺾쇠|괄호|태그|글씨|글자|폰트|안\s*먹|렌더|스크립트/i,
+    regex: /정규식|regex|css|깨[져지짐졌]|표시|화면|출력|따옴표|꺾쇠|괄호|태그|글씨|글자|폰트|안\s*먹|렌더|스크립트|사라[진졌져]|지워[진졌져]|잘[린렸려]|빠[진졌져]|먹[혔힌혀]|날아[간갔가]/i,
     botContent: /로어|lore|디스크립션|설명|시트|봇이|얘가|걔가|캐릭|말투|대사|인사말|첫\s*메시지|시나리오|성격|기억\s*노트|내용|라고|그런\s*말|이런\s*말|자꾸|노트/i,
+    chatTrace: /사라[진졌져]|지워[진졌져]|잘[린렸려]|빠[진졌져]|먹[혔힌혀]|날아[간갔가]|원문|로그|대조|비교|방금\s*답|마지막\s*답|응답|문장|단어|뭐라고\s*썼|원래\s*뭐/i,
 }
 
 /** Detect which heavy context sections a question needs, so simple questions stay small and fast. */
@@ -473,6 +478,7 @@ export function detectAlphaQueryIntent(text: string): AlphaQueryIntent {
         spark: ALPHA_INTENT_PATTERNS.spark.test(s),
         regex: ALPHA_INTENT_PATTERNS.regex.test(s),
         botContent: ALPHA_INTENT_PATTERNS.botContent.test(s),
+        chatTrace: ALPHA_INTENT_PATTERNS.chatTrace.test(s),
     }
 }
 
@@ -481,7 +487,11 @@ function hasKeywordHit(blobs: ReadonlyArray<string | undefined | null>, keywords
     return blobs.some((b) => scoreTextAgainstKeywords(String(b ?? ''), keywords) > 0)
 }
 
-export function buildAlphaLiveContext(userQuery: string, intentSource?: string): string {
+export function buildAlphaLiveContext(
+    userQuery: string,
+    intentSource?: string,
+    fetchLogsOverride?: readonly RawFetchLogLike[],
+): string {
     const db = DBState.db
     const keywords = extractQueryKeywords(userQuery)
     const intent = detectAlphaQueryIntent(intentSource ?? userQuery)
@@ -553,7 +563,27 @@ export function buildAlphaLiveContext(userQuery: string, intentSource?: string):
             return `  · "${m.name}" (id: "${m.id}", 상태: ${isActive ? scopes.join('+') : 'OFF'}, 로어:${m.lorebook?.length ?? 0}, 정규식:${m.regex?.length ?? 0}, 트리거:${m.trigger?.length ?? 0})`
         }).join('\n')
 
-    // 6. Regex Layers (Bot, Active Modules, Preset) — details only when the question is about regex/display
+    // 5b. Chat Message Forensics & Real-Time Regex Trace (raw API fetchLog vs stored msg.data vs 350+ regexes)
+    let liveFetchLogs: readonly RawFetchLogLike[] = fetchLogsOverride ?? []
+    if (!fetchLogsOverride) {
+        try {
+            const rawLogs = typeof getFetchLogs === 'function' ? getFetchLogs() : []
+            if (Array.isArray(rawLogs)) liveFetchLogs = rawLogs
+        } catch {
+            liveFetchLogs = []
+        }
+    }
+    const forensics = buildAlphaChatForensicsReport({
+        curChar,
+        activeModules,
+        presetRegex: db?.presetRegex,
+        fetchLogs: liveFetchLogs,
+        userQuery,
+        keywords,
+        forceDeepForensics: intent.chatTrace || intent.regex,
+    })
+
+    // 6. Regex Layers (Bot, Active Modules, Preset) — details when the question is about regex/display or quotes a chat message
     const moduleRegexList: customscript[] = activeModules.flatMap((m: any) =>
         (m.regex ?? []).map((r: customscript) => ({
             ...r,
@@ -562,7 +592,7 @@ export function buildAlphaLiveContext(userQuery: string, intentSource?: string):
     )
     const allRegexBlobs = [...(curChar?.customscript ?? []), ...moduleRegexList, ...(db?.presetRegex ?? [])]
         .map((s) => `${s.comment ?? ''}\n${s.in ?? ''}\n${s.out ?? ''}`)
-    const expandRegex = intent.regex || hasKeywordHit(allRegexBlobs, keywords)
+    const expandRegex = intent.regex || intent.chatTrace || forensics.quotedChatDetected || hasKeywordHit(allRegexBlobs, keywords)
     const regexSection = expandRegex
         ? [
             summarizeRegexLayer(`현재 봇("${curChar?.name ?? '없음'}") 정규식`, curChar?.customscript, keywords, 8),
@@ -645,6 +675,9 @@ export function buildAlphaLiveContext(userQuery: string, intentSource?: string):
         '',
         `[7. 현재 봇 · 채팅 · 모듈 로어북 검색 결과]`,
         loreSummary,
+        '',
+        `[8. 현재 채팅방 최근 메시지 원문 · API 날것 응답 로그(fetchLog) · 정규식 실측 치환 대조]`,
+        forensics.sectionText,
         settingHitLines,
     ].join('\n')
 }
@@ -678,6 +711,7 @@ export function buildAlphaSystemPrompt(userName: string, liveContext: string, in
 - **절대 추측하거나 지어내지 마.** 아래 [실시간 미니리스 스냅샷]에 적힌 실제 로그·설정·플러그인·정규식·디스크립션·로어북 원문을 근거로 정확하게 답해.
   - 로어북이나 디스크립션에 어떤 내용이 있는지 질문받으면, 실제로 어느 위치(예: 디스크립션 몇 번째 문단, 봇 로어 #번호 제목, 채팅 로어 #번호 제목)에 어떤 문구가 적혀 있는지 콕 집어서 알려 줘. 없으면 솔직하게 시트와 로어북 다 뒤져 봤는데 없다고 말해.
   - 오류 원인을 질문받으면 [최근 오류 · 경고 로그]와 켜진 플러그인/모듈/정규식을 대조해서 왜 났는지 쉽게 풀어 설명해.
+  - 채팅 본문에서 단어나 문장이 사라졌거나 깨진 원인을 질문받으면 [8. 현재 채팅방 최근 메시지 원문 · API 날것 응답 로그(fetchLog) · 정규식 실측 치환 대조] 섹션을 최우선으로 확인해. 거기 적힌 API 날것 원문과 저장 본문(msg.data)의 실제 차이, 그리고 실측 발동 정규식의 치환 전/후 조각을 근거로 **원래 단어가 정확히 무엇이었는지**와 **어느 모듈/봇의 몇 번 정규식이 지웠는지** 추측 없이 콕 집어서 답해. (만약 앱 재시작 등으로 fetchLog가 비어 있으면 '빈칸 삭제형(OUT="") 정규식 목록'을 근거로 어떤 패턴이 지웠는지 설명해.)
 
 [미니리스 주요 기능 위치 안내 사전]
 - 설정 → MINIRisu 탭 ([[JUMP:tab:90]]): 빠른/완전 백업(.bin) 및 복원, 채팅 이동 점(네비의 신), 말풍선 버튼 배치, 큰 글쓰기 창, 앱 업데이트 확인
@@ -709,6 +743,7 @@ export function buildAlphaSystemPrompt(userName: string, liveContext: string, in
    - 플러그인 켜기/끄기(내부명 기준): \`[[ACTION:{"kind":"plugin.toggle","name":"플러그인내부명","enabled":false}]]\`
    - 모듈 켜기/끄기(id 기준): \`[[ACTION:{"kind":"module.toggle","scope":"global","id":"모듈id","enabled":true}]]\` (scope: "global" | "bot" | "chat")
    - 현재 봇 정규식 번호 켜기/끄기: \`[[ACTION:{"kind":"botRegex.toggle","index":0,"enabled":false}]]\`
+   - 켜진 모듈 안의 특정 정규식만 켜기/끄기: \`[[ACTION:{"kind":"moduleRegex.toggle","moduleId":"모듈id","index":0,"enabled":false}]]\`
    - 로어북 항목 상시 활성 켜기/끄기: \`[[ACTION:{"kind":"lore.alwaysActive","source":"bot","index":0,"alwaysActive":false}]]\` (source: "bot" | "chat")
    - 기본 설정 스위치 변경: \`[[ACTION:{"kind":"setting.boolean","key":"unformatQuotes","value":false}]]\` (key: "autoTranslate" | "unformatQuotes" | "hideAllImages" | "useStreaming")
    - 화면/정규식 캐시 새로고침: \`[[ACTION:{"kind":"cache.reset"}]]\`
@@ -806,6 +841,20 @@ function validateAndDescribeAction(raw: any): { payload: AlphaActionPayload; lab
             return {
                 payload: { kind: 'botRegex.toggle', index: raw.index, enabled: raw.enabled },
                 label: `봇 정규식 [${title}] ${raw.enabled ? '켜기' : '끄기'}`,
+            }
+        }
+        case 'moduleRegex.toggle': {
+            if (typeof raw.moduleId !== 'string' || !raw.moduleId.trim() || !Number.isInteger(raw.index) || raw.index < 0 || typeof raw.enabled !== 'boolean') {
+                return null
+            }
+            const mod = (db?.modules ?? []).find((m: any) => m.id === raw.moduleId || m.name === raw.moduleId)
+            const modId = mod ? mod.id : raw.moduleId
+            const modTitle = mod ? mod.name : raw.moduleId
+            const script = mod?.regex?.[raw.index]
+            const scriptTitle = script?.comment || `#${raw.index}`
+            return {
+                payload: { kind: 'moduleRegex.toggle', moduleId: modId, index: raw.index, enabled: raw.enabled },
+                label: `모듈 '${modTitle}' 정규식 [${scriptTitle}] ${raw.enabled ? '켜기' : '끄기'}`,
             }
         }
         case 'lore.alwaysActive': {
@@ -1167,6 +1216,29 @@ export async function executeAlphaAction(action: AlphaProposedAction): Promise<v
                         else script.disabledFrom = prevDisabledFrom
                         curChar.reloadKeys = (curChar.reloadKeys ?? 0) + 1
                         markCharacterDirtyByIndex(db.characters, charIdx, chatIdx)
+                        refreshChatDisplay()
+                    },
+                }
+                break
+            }
+            case 'moduleRegex.toggle': {
+                const mod = (db?.modules ?? []).find((m: any) => m.id === p.moduleId || m.name === p.moduleId)
+                const script = mod?.regex?.[p.index]
+                if (!mod || !script) {
+                    throw new Error('해당 모듈 또는 번호의 정규식을 찾지 못했어요.')
+                }
+                const prevType = script.type
+                const prevDisabledFrom = script.disabledFrom
+                setRegexScriptEnabled(script, p.enabled)
+                moduleUpdate()
+                refreshChatDisplay()
+                action.undo = {
+                    summary: `모듈 '${mod.name}' 정규식 타입을 '${prevType}'(으)로 복원`,
+                    restore: () => {
+                        script.type = prevType
+                        if (prevDisabledFrom === undefined) delete script.disabledFrom
+                        else script.disabledFrom = prevDisabledFrom
+                        moduleUpdate()
                         refreshChatDisplay()
                     },
                 }

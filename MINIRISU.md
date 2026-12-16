@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none — 1.7.0 released 2026-12-16)
+- 전담 개발자 A(알파) 채팅 원문·API 날것 응답 로그(`fetchLog` SSE/JSON 복원)·350+ 정규식 실측 치환 대조 엔진 추가 (`src/ts/alpha/alphaForensics.ts`, 사라진 단어나 깨진 문장을 물으면 저장된 `msg.data`와 가공 전 API 원문 diff 및 실제 발동 정규식 전/후 조각을 대조해 추측 없이 답변 + 모듈 내 특정 정규식만 원탭으로 끄고 되돌리는 `moduleRegex.toggle` 액션 추가)
 
 ## Not done yet (Jeongmin decides when)
 - (none)

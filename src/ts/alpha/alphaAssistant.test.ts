@@ -397,4 +397,83 @@ describe('alphaAssistant (Developer Persona A)', () => {
         expect(savedJson).toContain('복통')
         expect(savedJson).toContain('위장약과 속쓰림')
     })
+
+    it('reconstructs raw Vertex/OpenRouter SSE fetchLog, pinpoints the exact culprit among 356 module regexes, and supports moduleRegex.toggle + Undo', async () => {
+        // Build 356 active module regexes where #214 is a blank-erasing Hanja stripper (`\s*[\u4e00-\u9fff]+` -> "")
+        const manyRegexes = Array.from({ length: 356 }, (_, idx) => ({
+            comment: idx === 214 ? '한자 찐빠 자동 제거' : `일반 꾸밈 정규식 #${idx}`,
+            type: idx === 214 ? 'editoutput' : 'editdisplay',
+            in: idx === 214 ? '[ \\t]*[\\u4e00-\\u9fff]+' : `__dummy_never_matches_${idx}__`,
+            out: idx === 214 ? '' : '$&',
+            ableFlag: true,
+            flag: 'g',
+        }))
+        mockDb.modules = [
+            { id: 'mod-conv', name: '🏪 편의성 종합 모듈', regex: manyRegexes, lorebook: [], trigger: [] },
+        ]
+        mockDb.enabledModules = ['mod-conv']
+        mockDb.characters = [
+            {
+                chaId: 'cha-csm',
+                name: '체인소맨 : 비 오는 도쿄',
+                type: 'character',
+                chatPage: 0,
+                chats: [
+                    {
+                        id: 'chat-csm-1',
+                        name: '기본 채팅',
+                        message: [
+                            {
+                                role: 'char',
+                                chatId: 'msg-aki-1',
+                                data: '반 공기 남짓 담았던 죽조차 삼분의 일쯤 남긴 채 숟가락을 내려놓은 아키는, 식탁 귀퉁이에 놓아두었던 키시베의 가루 위장약 한 포를 뜯어 미지근한 보리차와 함께 털어 넣었다.의 씁쓸한 계피와 생약 냄새가 코타츠 위로 번졌다.',
+                            },
+                        ],
+                    },
+                ],
+            },
+        ]
+
+        // Simulate Vertex AI / Gemini SSE streaming response in fetchLog (including thought part that must be ignored)
+        const sseChunks = [
+            `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ thought: true, text: '내부 추론...' }] } }] })}`,
+            `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: '반 공기 남짓 담았던 죽조차 삼분의 일쯤 남긴 채 숟가락을 내려놓은 아키는, 식탁 귀퉁이에 놓아두었던 키시베의 가루 위장약 한 포를 뜯어 미지근한 보리차와 함께 털어 넣었다.' }] } }] })}`,
+            `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: ' 太田胃散의 씁쓸한 계피와 생약 냄새가 코타츠 위로 번졌다.' }] } }] })}`,
+            `data: [DONE]`,
+        ].join('\n')
+
+        const userQuestion = '반 공기 남짓 담았던 죽조차 삼분의 일쯤 남긴 채 숟가락을 내려놓은 아키는, 식탁 귀퉁이에 놓아두었던 키시베의 가루 위장약 한 포를 뜯어 미지근한 보리차와 함께 털어 넣었다.의 씁쓸한 계피와 생약 냄새가 코타츠 위로 번졌다 // 여기서 .의 씁쓸한... 앞에 사라진 단어가 뭘까?'
+
+        const ctx = buildAlphaLiveContext(userQuestion, userQuestion, [
+            {
+                chatId: 'msg-aki-1',
+                url: 'https://aiplatform.googleapis.com/v1/streamGenerateContent?alt=sse',
+                date: '17:08:12',
+                response: sseChunks,
+            },
+        ])
+
+        // 1) A's live context now directly exposes the missing word " 太田胃散" and the exact culprit regex #214!
+        expect(ctx).toContain('API 날것 원문 vs 저장된 msg.data 직접 차이 발견')
+        expect(ctx).toContain('太田胃散')
+        expect(ctx).not.toContain('내부 추론')
+        expect(ctx).toContain('한자 찐빠 자동 제거')
+        expect(ctx).toContain('정규식 #214')
+        expect(ctx).toContain('"kind":"moduleRegex.toggle","moduleId":"mod-conv","index":214,"enabled":false')
+
+        // 2) Validate & execute 1-tap `moduleRegex.toggle` action + lossless Undo
+        const parsed = parseAlphaResponse(
+            '원문 로그 대조해 봤어. 사라진 단어는 `太田胃散`(오타이산)이고 편의성 모듈 #214가 지웠어. [[ACTION:{"kind":"moduleRegex.toggle","moduleId":"mod-conv","index":214,"enabled":false}]]',
+        )
+        expect(parsed.actions.length).toBe(1)
+        expect(parsed.actions[0].payload.kind).toBe('moduleRegex.toggle')
+
+        await executeAlphaAction(parsed.actions[0])
+        expect(mockDb.modules[0].regex[214].type).toBe('disabled')
+        expect(mockDb.modules[0].regex[214].disabledFrom).toBe('editoutput')
+
+        await undoAlphaAction(parsed.actions[0])
+        expect(mockDb.modules[0].regex[214].type).toBe('editoutput')
+        expect(mockDb.modules[0].regex[214].disabledFrom).toBeUndefined()
+    })
 })
