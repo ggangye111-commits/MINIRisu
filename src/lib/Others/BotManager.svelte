@@ -14,6 +14,7 @@
     import { alertConfirm, alertSelect } from "src/ts/alert";
     import { selectMultipleFile, selectSingleFile } from "src/ts/util";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
+    import { autoLoadMore } from "src/ts/gui/infiniteScrollAction";
     import {
         activeBots, backupAssetsOnly, backupCharx, backupChats, backupPersonas, botKey, botManager, botName, changeType,
         clearHistory, cropThumbnail, deleteForever, lastChatTime, loadBotManagerState, markCheckpointNow, moveToTrash,
@@ -241,7 +242,16 @@
             {/each}
         </div>
         {#if filtered.length > limit}
-            <button class="w-full mt-2 py-2 rounded-md border border-darkborderc text-sm" onclick={() => { limit += PAGE }}>더 보기 ({limit}/{filtered.length})</button>
+            <button
+                class="w-full mt-2 py-2 rounded-md border border-darkborderc text-sm text-textcolor2"
+                use:autoLoadMore={{
+                    hasMore: filtered.length > limit,
+                    onLoadMore: () => { limit += PAGE },
+                }}
+                onclick={() => { limit += PAGE }}
+            >
+                스크롤 시 자동 로딩 ({Math.min(limit, filtered.length)}/{filtered.length})
+            </button>
         {/if}
     </div>
 

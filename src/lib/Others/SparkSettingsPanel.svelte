@@ -18,6 +18,7 @@
     } from "@lucide/svelte";
     import { DBState, selectedCharID } from "src/ts/stores.svelte";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
+    import { autoLoadMore } from "src/ts/gui/infiniteScrollAction";
     import { alertConfirm } from "src/ts/alert";
     import { ensurePreviewSkinLoaded, SPARK_SKINS } from "src/ts/spark/sparkSkins";
     import {
@@ -1065,8 +1066,16 @@
                 </div>
 
                 {#if filteredAvatarAssets.length > avatarVisibleLimit}
-                    <button type="button" class="sp-more-btn" onclick={() => { avatarVisibleLimit += 48 }}>
-                        더 보기 ({displayedAvatarAssets.length} / {filteredAvatarAssets.length})
+                    <button
+                        type="button"
+                        class="sp-more-btn"
+                        use:autoLoadMore={{
+                            hasMore: filteredAvatarAssets.length > avatarVisibleLimit,
+                            onLoadMore: () => { avatarVisibleLimit += 48 },
+                        }}
+                        onclick={() => { avatarVisibleLimit += 48 }}
+                    >
+                        스크롤 시 자동 로딩 ({displayedAvatarAssets.length} / {filteredAvatarAssets.length})
                     </button>
                 {/if}
             </div>

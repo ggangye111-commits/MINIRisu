@@ -458,6 +458,7 @@
 
 
 {#snippet genInfo()}
+    {#if !ebookStealthState.enabled}
     <div class="flex flex-col items-end">
         {#if messageGenerationInfo && (DBState.db.requestInfoInsideChat || aiLawApplies())}
             <button class="text-sm p-1 text-textcolor2 border-darkborderc float-end mr-2 my-1
@@ -506,6 +507,7 @@
             </button>
         {/if}
     </div>
+    {/if}
 {/snippet}
 
 {#snippet textBox()}

@@ -23,7 +23,7 @@
     } from "src/ts/spark/sparkReadingMode.svelte";
     import { markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
     import SparkTapEditModal from "../Others/SparkTapEditModal.svelte";
-    import { applyStealthImageFolds, ebookStealthState, handleStealthAttachmentTap } from "src/ts/gui/ebookStealthMode.svelte";
+    import { applyStealthImageFolds, ebookStealthState, handleStealthAttachmentTap, observeStealthImageFolds } from "src/ts/gui/ebookStealthMode.svelte";
 
     interface Props {
         character?: simpleCharacterArgument|string|null
@@ -304,14 +304,14 @@
         if (window.getSelection && String(window.getSelection()).trim().length > 0) return
         const target = e.target as HTMLElement | null
         if (!target) return
-        // Touch priority: image zoom, buttons, links, disclosures, TTS dot, GTN controls always win
-        if (target.closest('img, a, button, input, textarea, select, label, summary, .x-risu-spark-tts, .x-risu-spark-gt-original, .x-risu-ssp-view-toggle')) return
-
-        // Focus Blur (Unlock-as-you-read): first tap on a locked block reveals it; second tap opens edit
         if (handleStealthAttachmentTap(target)) {
             e.stopPropagation()
             return
         }
+        // Touch priority: image zoom, buttons, links, disclosures, TTS dot, GTN controls always win
+        if (target.closest('img, a, button, input, textarea, select, label, summary, .x-risu-spark-tts, .x-risu-spark-gt-original, .x-risu-ssp-view-toggle')) return
+
+        // Focus Blur (Unlock-as-you-read): first tap on a locked block reveals it; second tap opens edit
 
         if (readingModeState.settings.mode === 'blur' && isUnreadReadingTarget && activeRoomMeta.roomKey) {
             const blurEl = target.closest<HTMLElement>('[data-spark-block], [data-reading-fb-block]')
@@ -700,8 +700,11 @@
     $effect(() => {
         const stealthOn = ebookStealthState.enabled
         shownHtml
-        if (sparkHostEl) {
-            applyStealthImageFolds(sparkHostEl, stealthOn)
+        const host = sparkHostEl
+        if (!host) return
+        applyStealthImageFolds(host, stealthOn)
+        if (stealthOn) {
+            return observeStealthImageFolds(host)
         }
     })
 </script>

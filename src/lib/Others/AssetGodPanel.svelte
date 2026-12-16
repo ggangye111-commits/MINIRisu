@@ -41,6 +41,7 @@
     import { moduleUpdate } from "src/ts/process/modules";
     import { createBlankChar } from "src/ts/characters";
     import { minirisuPanels } from "src/ts/gui/minirisuPanels.svelte";
+    import { autoLoadMore } from "src/ts/gui/infiniteScrollAction";
     import { UndoStack } from "src/ts/util/undoHistory";
     import {
         analyzeAssetSlimming,
@@ -1428,8 +1429,16 @@
         {/if}
 
         {#if filteredItems.length > visibleLimit}
-            <button type="button" class="ag-load-more" onclick={() => { visibleLimit += 80 }}>
-                더 보기 ({displayedItems.length} / {filteredItems.length})
+            <button
+                type="button"
+                class="ag-load-more"
+                use:autoLoadMore={{
+                    hasMore: filteredItems.length > visibleLimit,
+                    onLoadMore: () => { visibleLimit += 80 },
+                }}
+                onclick={() => { visibleLimit += 80 }}
+            >
+                스크롤 시 자동 로딩 ({displayedItems.length} / {filteredItems.length})
             </button>
         {/if}
     </div>

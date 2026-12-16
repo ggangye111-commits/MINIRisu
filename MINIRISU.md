@@ -47,6 +47,8 @@ Maven Central sometimes answers 429; just retry.
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
 - 전담 개발자 A(알파) 채팅 원문·API 날것 응답 로그(`fetchLog` SSE/JSON 복원)·350+ 정규식 실측 치환 대조 엔진 추가 (`src/ts/alpha/alphaForensics.ts`, 사라진 단어나 깨진 문장을 물으면 저장된 `msg.data`와 가공 전 API 원문 diff 및 실제 발동 정규식 전/후 조각을 대조해 추측 없이 답변 + 모듈 내 특정 정규식만 원탭으로 끄고 되돌리는 `moduleRegex.toggle` 액션 추가)
+- 서재(외출) 모드 실제 기기 버그 수정: 에셋메이드 숨김 재생성 히스토리 이미지(`am-illustration-history-source`) 16개 제외로 `[첨부 17]` 뻥튀기 해결, 차세대 키 비주얼 바깥 프레임(`.am-generated-image` / `[data-am-kv-frame]`) 비동기 주입(`MutationObserver`) 시에도 빈 액자 없이 통째로 접기, 이파리 상태창(`.imh2` / `.lb-platform-area`)을 `[상태창]` 알약으로 접기/펼치기, 스파크 본문 `<button>` 가드보다 첨부 토글을 우선 처리해 탭 시 즉시 사진 열기/닫기 작동, 서재 모드 시 상단 모델 배지(`🤖`)·분홍 꽃 책갈피·프로바이더 플로팅창 숨김 및 상단 메시지 툴바(`✏️ ☰ ← →`) `sticky` 본문 겹침 해소 (`src/ts/gui/ebookStealthMode.svelte.ts`, `ChatBody.svelte`, `Chat.svelte`, `src/styles.css`)
+- 추가 에셋 및 관리 목록 스크롤 자동 로딩 적용: `에셋의 신`(봇·모듈 추가 에셋), `스파크 설정`(프로필 사진 에셋), `봇 관리` 목록에서 `더 보기`를 매번 누르지 않아도 스크롤 시 `IntersectionObserver`로 자동 로딩 (`src/ts/gui/infiniteScrollAction.ts`, `AssetGodPanel.svelte`, `SparkSettingsPanel.svelte`, `BotManager.svelte`)
 
 ## Not done yet (Jeongmin decides when)
 - (none)

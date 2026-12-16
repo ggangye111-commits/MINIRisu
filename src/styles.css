@@ -2465,9 +2465,46 @@ html.minirisu-ebook-mode .ip-scene-place {
     border-color: rgba(34, 32, 28, 0.15) !important;
 }
 
-/* Collapsed image / illustration attachment pill (`[첨부 1]`) */
+/* Collapsed image / illustration / status window pill (`[첨부 1]`, `[상태창]`) */
+html.minirisu-ebook-mode .risu-chat .chattext .ebook-att-folded,
+html.minirisu-ebook-mode .ebook-att-folded,
 .ebook-att-folded {
     display: none !important;
+}
+
+/* Hide orphan AssetMaid regeneration footers / empty slot buttons / Provider Manager floating badge while stealth mode is on */
+html.minirisu-ebook-mode .am-illustration-footer,
+html.minirisu-ebook-mode .x-risu-am-illustration-footer,
+html.minirisu-ebook-mode .am-illustration-empty,
+html.minirisu-ebook-mode .x-risu-am-illustration-empty,
+html.minirisu-ebook-mode .minirisu-flower-bookmark,
+html.minirisu-ebook-mode .risu-aurora-meta,
+html.minirisu-ebook-mode .yumi-flotting-window,
+html.minirisu-ebook-mode .pm-input-mirror {
+    display: none !important;
+}
+
+/* Prevent sticky/floating message action icons (`✏️ ☰ ← →`) from colliding with body text or top corner tabs */
+html.minirisu-ebook-mode .risu-aurora-head,
+html.minirisu-ebook-mode .risu-aurora-tools,
+html.minirisu-ebook-mode .risu-chat .grow.flex.items-center.justify-end {
+    position: static !important;
+    top: auto !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+}
+
+html.minirisu-ebook-mode .risu-aurora-head,
+html.minirisu-ebook-mode .risu-chat .chat-width:has(.button-icon-edit, .button-icon-reroll, .button-icon-unreroll) {
+    padding-left: 2.25rem !important;
+    padding-right: 2.25rem !important;
+    margin-bottom: 0.35rem !important;
+}
+
+html.minirisu-ebook-mode .risu-aurora-tools,
+html.minirisu-ebook-mode .risu-chat .grow.flex.items-center.justify-end {
+    opacity: 0.42;
 }
 
 .ebook-att-toggle {
@@ -2475,31 +2512,44 @@ html.minirisu-ebook-mode .ip-scene-place {
     align-items: center;
     gap: 4px;
     margin: 0.25rem 0.35rem 0.25rem 0;
-    padding: 0.12rem 0.48rem;
+    padding: 0.14rem 0.52rem;
     font-family: "Noto Serif KR", Georgia, serif;
     font-size: 0.76rem;
     line-height: 1.4;
     color: #6f6a60;
     background: rgba(34, 32, 28, 0.045);
-    border: 1px dashed rgba(34, 32, 28, 0.22);
+    border: 1px dashed rgba(34, 32, 28, 0.24);
     border-radius: 4px;
     cursor: pointer;
     user-select: none;
+    position: relative;
+    z-index: 2;
 }
 
 .ebook-att-toggle:hover,
 .ebook-att-toggle[aria-expanded="true"] {
     color: #2f2c26;
-    background: rgba(34, 32, 28, 0.09);
+    background: rgba(34, 32, 28, 0.095);
     border-style: solid;
 }
 
-html.minirisu-ebook-mode .ebook-att-open {
+html.minirisu-ebook-mode img.ebook-att-open {
     display: block !important;
-    max-width: min(100%, 17rem) !important;
-    margin: 0.35rem 0 0.6rem !important;
+    max-width: min(100%, 20rem) !important;
+    height: auto !important;
+    margin: 0.35rem 0 0.65rem !important;
     border-radius: 4px !important;
     cursor: pointer;
+}
+
+html.minirisu-ebook-mode :not(img).ebook-att-open {
+    max-width: min(100%, 22rem) !important;
+    margin: 0.35rem 0 0.65rem !important;
+    cursor: pointer;
+}
+
+html.minirisu-ebook-mode .ebook-att-open :is(.am-generated-image, .x-risu-am-generated-image, .am-kv-image, .x-risu-am-kv-image) {
+    max-width: min(100%, 21rem) !important;
 }
 
 /* Hide sidebar / mobile list character portrait images in e-book mode, leaving neutral book-spine tiles */
