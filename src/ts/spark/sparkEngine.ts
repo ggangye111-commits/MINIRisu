@@ -275,17 +275,32 @@ function renderNestedQuotes(text: string, outerPair: MatchedQuotePair | null, hu
     )
 }
 
-export function renderInlineQuotes(text: string): string {
+export function renderInlineQuotes(text: string, bilingualMode: string = 'parallel'): string {
+    const mode = bilingualMode === 'original' || bilingualMode === 'translation' ? bilingualMode : 'parallel'
     let out = ''
     let cursor = 0
     for (let match = findInlineQuote(text, cursor); match; match = findInlineQuote(text, cursor)) {
         const { pair, openIndex, closeIndex } = match
+        const afterQuote = closeIndex + pair.close.length
+        const inner = text.slice(openIndex + pair.open.length, closeIndex)
+        const trailing = matchTrailingBilingualParen(text, afterQuote, inner.trim())
         out += text.slice(cursor, openIndex)
-        out +=
-            `<span class="spark-inline-quote spark-inline-quote-${pair.kind} ${quotePairClass(pair)}">` +
-            renderInlineQuotes(text.slice(openIndex + pair.open.length, closeIndex)) +
-            '</span>'
-        cursor = closeIndex + pair.close.length
+        if (trailing) {
+            const origSpan =
+                `<span class="spark-inline-quote spark-inline-quote-${pair.kind} ${quotePairClass(pair)}">` +
+                renderInlineQuotes(inner, mode) +
+                '</span>'
+            const transSpan = `<span class="spark-inline-bilingual-translation" x-risu-translation="1">(${escapeText(trailing.translation)})</span>`
+            const visible = mode === 'original' ? origSpan : mode === 'translation' ? transSpan : `${origSpan} ${transSpan}`
+            out += `<span class="spark-inline-bilingual spark-inline-bilingual-mode-${mode}" x-risu-bilingual="1" x-risu-bilingual-mode="${mode}">${visible}</span>`
+            cursor = trailing.end
+        } else {
+            out +=
+                `<span class="spark-inline-quote spark-inline-quote-${pair.kind} ${quotePairClass(pair)}">` +
+                renderInlineQuotes(inner, mode) +
+                '</span>'
+            cursor = afterQuote
+        }
     }
     return out + text.slice(cursor)
 }
@@ -695,6 +710,37 @@ interface SplitSegment {
     pair?: MatchedQuotePair
 }
 
+function matchTrailingBilingualParen(
+    raw: string,
+    afterQuoteIndex: number,
+    spokenInner: string,
+): { end: number; translation: string } | null {
+    if (!spokenInner) return null
+    const restAfterQuote = raw.slice(afterQuoteIndex)
+    const leadingParenMatch = restAfterQuote.match(/^[ \t]*([（(])/u)
+    if (!leadingParenMatch) return null
+    const openParen = leadingParenMatch[1]
+    const closeParen = openParen === '(' ? ')' : '）'
+    const parenStartInRest = restAfterQuote.indexOf(openParen)
+    let depth = 0
+    let parenEndInRest = -1
+    for (let k = parenStartInRest; k < restAfterQuote.length; k++) {
+        if (restAfterQuote[k] === openParen) depth++
+        else if (restAfterQuote[k] === closeParen) {
+            depth--
+            if (depth === 0) {
+                parenEndInRest = k
+                break
+            }
+        }
+    }
+    if (parenEndInRest <= parenStartInRest) return null
+    const parContent = restAfterQuote.slice(parenStartInRest + 1, parenEndInRest).trim()
+    const ordered = orderBilingual(spokenInner, stripWrappingQuotes(parContent))
+    if (!ordered) return null
+    return { end: afterQuoteIndex + parenEndInRest + 1, translation: ordered.translation }
+}
+
 function splitInlineDialogueInLine(raw: string): SplitSegment[] | null {
     if (raw.includes('<') || raw.includes('<!--GTN:')) return null
     const parts: SplitSegment[] = []
@@ -704,34 +750,11 @@ function splitInlineDialogueInLine(raw: string): SplitSegment[] | null {
         let end = closeIndex + pair.close.length
         const labelled = /[:：]$/u.test(raw.slice(0, openIndex).trimEnd())
         const spokenInner = raw.slice(openIndex + pair.open.length, closeIndex).trim()
+        const trailingBilingual = !labelled ? matchTrailingBilingualParen(raw, end, spokenInner) : null
 
-        if (!labelled && SPOKEN_QUOTE_END.test(spokenInner)) {
-            // Check if a bilingual translation parenthetical immediately follows this inline quote!
-            // e.g. `그가 낮게 중얼거렸다. "気をつけろ。" (조심해.) 그러고는 돌아섰다.`
-            const restAfterQuote = raw.slice(end)
-            const leadingParenMatch = restAfterQuote.match(/^[ \t]*([（(])/u)
-            if (leadingParenMatch) {
-                const openParen = leadingParenMatch[1]
-                const closeParen = openParen === '(' ? ')' : '）'
-                const parenStartInRest = restAfterQuote.indexOf(openParen)
-                let depth = 0
-                let parenEndInRest = -1
-                for (let k = parenStartInRest; k < restAfterQuote.length; k++) {
-                    if (restAfterQuote[k] === openParen) depth++
-                    else if (restAfterQuote[k] === closeParen) {
-                        depth--
-                        if (depth === 0) {
-                            parenEndInRest = k
-                            break
-                        }
-                    }
-                }
-                if (parenEndInRest > parenStartInRest) {
-                    const parContent = restAfterQuote.slice(parenStartInRest + 1, parenEndInRest).trim()
-                    if (orderBilingual(spokenInner, stripWrappingQuotes(parContent))) {
-                        end += parenEndInRest + 1
-                    }
-                }
+        if (!labelled && (SPOKEN_QUOTE_END.test(spokenInner) || trailingBilingual !== null)) {
+            if (trailingBilingual) {
+                end = trailingBilingual.end
             }
 
             parts.push({ kind: 'text', text: raw.slice(cursor, openIndex) })
@@ -1051,20 +1074,22 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             const breaths = ctx.breathSplit ? splitNarrationIntoBreaths(shownLine) : [shownLine]
             const renderedBreaths = breaths.map((br) => {
                 const bIdx = blockIndex++
-                const decorated = br.includes('<') ? br : renderInlineQuotes(br)
+                const decorated = br.includes('<') ? br : renderInlineQuotes(br, cfg.bilingualMode)
                 return `<span class="spark-edit-narration${breaths.length > 1 ? ' spark-breath-chunk' : ''}" data-spark-block="${bIdx}">${decorated}</span>`
             })
             outLines.push(renderedBreaths.join('\n\n'))
         } else {
             const pieces: string[] = []
-            for (const part of splitParts) {
+            for (let pIdx = 0; pIdx < splitParts.length; pIdx++) {
+                const part = splitParts[pIdx]
                 if (part.kind === 'text') {
                     const t = part.text.trim()
-                    if (t) {
+                    const betweenQuotes = splitParts[pIdx - 1]?.kind === 'quote' && splitParts[pIdx + 1]?.kind === 'quote'
+                    if (t && !(betweenQuotes && /^[,，、·]+$/u.test(t))) {
                         const subBreaths = ctx.breathSplit ? splitNarrationIntoBreaths(t) : [t]
                         for (const sb of subBreaths) {
                             const bIdx = blockIndex++
-                            pieces.push(`<span class="spark-edit-narration spark-split-part" data-spark-block="${bIdx}">${renderInlineQuotes(sb)}</span>`)
+                            pieces.push(`<span class="spark-edit-narration spark-split-part" data-spark-block="${bIdx}">${renderInlineQuotes(sb, cfg.bilingualMode)}</span>`)
                         }
                     }
                 } else {

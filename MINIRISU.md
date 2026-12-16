@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none — 1.5.0 released 2026-12-15)
+- (none — 1.6.0 released 2026-12-16)
 
 ## Not done yet (Jeongmin decides when)
 - (none)

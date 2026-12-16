@@ -391,4 +391,54 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
         expect(out).toContain('spark-inline-quote spark-inline-quote-single')
         expect(out).toContain('아하, 돗포 씨 귀엽네')
     })
+
+    it('renders unpunctuated bilingual narration quotes, drops stray commas between split quotes, and supports inline bilingual when split is off', async () => {
+        const line = `복도를 걸어갈 때도 내 반 보 뒤에서 "おい、鏡ちょっと貸してみろ" (야, 거울 좀 줘 봐), "暗闇じゃ使えないんじゃね？" (어둠 속에서는 못 쓰는 거 아니냐?), 'それ割れたらお前にも反動くるの？' (그거 깨지면 너도 반동 오냐?) 하고 쉴 새 없이 말을 걸어 대는데`
+
+        // 1) splitInlineDialogue ON: all 3 quotes split as bilingual boxes even without trailing punctuation, and no orphan "," narration block
+        const outSplit = decorateSparkDisplay(line, {
+            chaId: 'cha-doppo',
+            charName: '돗포',
+            userName: '정민',
+        })
+        expect((outSplit.match(/spark-split-quote/g) ?? []).length).toBe(3)
+        expect((outSplit.match(/spark-bilingual-original/g) ?? []).length).toBe(3)
+        expect((outSplit.match(/spark-bilingual-translation/g) ?? []).length).toBe(3)
+        expect(outSplit).toContain('おい、鏡ちょっと貸してみろ')
+        expect(outSplit).toContain('야, 거울 좀 줘 봐')
+        expect(outSplit).not.toMatch(/spark-split-part"[^>]*>,<\/span>/)
+
+        // 2) splitInlineDialogue OFF: inline bilingual CSS & bilingualMode switching still work inside narration
+        DBState.db.pluginCustomStorage.public_soft_spark_palette_settings_v1 = JSON.stringify({
+            entries: [],
+            bilingualMode: 'parallel',
+            ttsDots: true,
+            splitInlineDialogue: false,
+        })
+        await reloadSparkFromPluginStorage()
+        const outInlineParallel = decorateSparkDisplay(line, {
+            chaId: 'cha-doppo',
+            charName: '돗포',
+            userName: '정민',
+        })
+        expect(outInlineParallel).not.toContain('spark-split-quote')
+        expect((outInlineParallel.match(/spark-inline-bilingual /g) ?? []).length).toBe(3)
+        expect((outInlineParallel.match(/spark-inline-bilingual-translation/g) ?? []).length).toBe(3)
+
+        // Original-only mode hides Korean translation inside inline quotes
+        DBState.db.pluginCustomStorage.public_soft_spark_palette_settings_v1 = JSON.stringify({
+            entries: [],
+            bilingualMode: 'original',
+            ttsDots: true,
+            splitInlineDialogue: false,
+        })
+        await reloadSparkFromPluginStorage()
+        const outInlineOrig = decorateSparkDisplay(line, {
+            chaId: 'cha-doppo',
+            charName: '돗포',
+            userName: '정민',
+        })
+        expect(outInlineOrig).toContain('おい、鏡ちょっと貸してみろ')
+        expect(outInlineOrig).not.toContain('야, 거울 좀 줘 봐')
+    })
 })
