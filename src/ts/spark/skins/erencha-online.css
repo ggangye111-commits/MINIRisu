@@ -1,17 +1,17 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400%3B500%3B700&family=IBM+Plex+Mono:wght@500&display=swap");
 /* Spark compiled skin (3-way color): erencha-online — 에렌샤 온라인 */
-.ssp-message.ssp-skin-erencha-online{--er-sky:#f3f6fc;--er-navy:#14254a;--er-ink:#1d2b48;--er-body:#34425f;--er-mute:#5f6d89;--er-line:rgba(29,43,72,.12);--er-cyan:#22b8d8;--er-cyan-deep:#0f7f9b;--er-lilac:#9b86e6;--er-glass:rgba(20,37,74,.86);--er-cut:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);--er-sans:"Noto Sans KR",sans-serif;--er-mono:"IBM Plex Mono",monospace}
+.ssp-message.ssp-skin-erencha-online{--er-sky:#f3f6fc;--er-navy:#14254a;--er-ink:#1d2b48;--er-body:#34425f;--er-mute:#5f6d89;--er-line:rgba(29,43,72,.12);--er-cyan:#22b8d8;--er-cyan-deep:#0f7f9b;--er-lilac:#9b86e6;--er-glass:rgba(20,37,74,.86);--er-cut:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);--er-sans:"Noto Sans KR",sans-serif;--er-mono:"IBM Plex Mono",monospace;--ssp-accent:34,184,216;--ssp-default-cue:34,184,216}}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-bg){--ssp-accent:34,184,216;--ssp-default-cue:34,184,216;--ssp-skin-history-bg:var(--er-sky);background:radial-gradient(14% 7% at 86% 4%,#fff 40%,rgba(255,255,255,0) 72%),radial-gradient(9% 4.5% at 76% 7%,#eef1ff 40%,rgba(238,241,255,0) 72%),linear-gradient(180deg,#d7e7fb,var(--er-sky) 30%);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-ncolor){--ssp-skin-strong:var(--er-ink);--ssp-skin-translation:#4f5d78;--ssp-skin-history-ink:var(--er-body);color:var(--er-body)}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#5f6d89}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-divider){--ssp-skin-pov-name:#eaf7ff}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-font){font-family:var(--er-sans)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-erencha-online::before{inset:.4rem;border:1px solid var(--er-line);box-shadow:none;filter:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-erencha-online::after{display:none}
-.ssp-message.ssp-skin-erencha-online:not(.ssp-off-bg) .ssp-message-head{width:fit-content;padding:.2em .8em;color:#fff;background:var(--er-glass);clip-path:var(--er-cut)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-erencha-online:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--er-sans);letter-spacing:.08em}
-.ssp-message.ssp-skin-erencha-online:not(.ssp-off-bg) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;background:var(--er-cyan);transform:rotate(45deg);box-shadow:0 0 6px var(--er-cyan)}
-.ssp-message.ssp-skin-erencha-online:not(.ssp-off-bg) .ssp-message-head::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-erencha-online::before{inset:.4rem;border:1px solid var(--er-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-erencha-online::after{display:none}
+.ssp-message.ssp-skin-erencha-online:not(.ssp-off-decor) .ssp-message-head{width:fit-content;padding:.2em .8em;color:#fff;background:var(--er-glass);clip-path:var(--er-cut)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-erencha-online:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--er-sans);letter-spacing:.08em}
+.ssp-message.ssp-skin-erencha-online:not(.ssp-off-decor) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;background:var(--er-cyan);transform:rotate(45deg);box-shadow:0 0 6px var(--er-cyan)}
+.ssp-message.ssp-skin-erencha-online:not(.ssp-off-decor) .ssp-message-head::after{display:none}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;clip-path:var(--er-cut);box-shadow:none;border:0}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-card) .ssp-image-shell::before{z-index:2;inset:0;width:auto;height:auto;opacity:1;transform:none;background:linear-gradient(135deg,rgba(255,255,255,.22),transparent 30%);box-shadow:inset 0 0 0 1px rgba(34,184,216,.7)}
 .ssp-message.ssp-skin-erencha-online:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-erencha-online:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-erencha-online:not(.ssp-off-card) .ssp-orbit-dot{display:none}

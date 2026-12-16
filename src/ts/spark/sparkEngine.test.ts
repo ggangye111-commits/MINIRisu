@@ -45,6 +45,15 @@ import {
     setGlobalPartMode,
     toggleSparkPartForScope,
 } from './sparkSettings.svelte'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+    filterSkinCssForParts,
+    risuClassSelectors,
+    SPARK_SKINS,
+} from './sparkSkins'
+import { getSparkWorldPack } from './sparkWorldPacks'
+import { hasAftertoneCutin, loadAftertoneCutin } from './sparkCutins.svelte'
 import type { customscript } from '../storage/database.svelte'
 
 describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () => {
@@ -440,5 +449,40 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
         })
         expect(outInlineOrig).toContain('おい、鏡ちょっと貸してみろ')
         expect(outInlineOrig).not.toContain('야, 거울 좀 줘 봐')
+    })
+
+    it('separates bg (background) and decor (borders/ambient decorations) independently and loads chainsaw-devil full pack', async () => {
+        // 1) chainsaw-devil registered in skins, CSS, world pack, and entry cut-in
+        expect(SPARK_SKINS.some((s) => s.id === 'chainsaw-devil')).toBe(true)
+        const csmPack = getSparkWorldPack('chainsaw-devil')
+        expect(csmPack.particleKind).toBe('chainsaw')
+        expect(csmPack.cutinKind).toBe('chainsaw')
+        expect(hasAftertoneCutin('chainsaw-devil')).toBe(true)
+        const cutin = await loadAftertoneCutin('chainsaw-devil')
+        expect(cutin?.skinId).toBe('chainsaw-devil')
+        expect(cutin?.html).toContain('csm-cut-a')
+
+        const rawCsmCss = fs.readFileSync(path.join(__dirname, 'skins', 'chainsaw-devil.css'), 'utf8')
+        const csmCss = risuClassSelectors(rawCsmCss)
+        expect(csmCss).toContain(':not(.x-risu-ssp-off-bg)')
+        expect(csmCss).toContain(':not(.x-risu-ssp-off-decor)')
+
+        // 2) Toggling `decor` OFF keeps `bg` as-is and emits `ssp-off-decor` independently of `ssp-off-bg`
+        setGlobalPartMode('bg', 'bot')
+        setGlobalPartMode('decor', 'off')
+        const cfgDecorOff = resolveSparkConfigForBot('cha-kazuki', '카즈키')
+        expect(cfgDecorOff.parts.bg).toBe(true)
+        expect(cfgDecorOff.parts.decor).toBe(false)
+        expect(cfgDecorOff.offClasses).toContain('ssp-off-decor')
+        expect(cfgDecorOff.offClasses).not.toContain('ssp-off-bg')
+
+        // 3) Per-part CSS filtering cleanly separates bg rules from decor rules
+        const stripMedia = (s: string) => s.split('\n').filter((l) => !l.startsWith('@media')).join('\n')
+        const bgOnlyCss = stripMedia(filterSkinCssForParts(csmCss, 'chainsaw-devil', 'chainsaw-devil', new Set(['bg'])))
+        const decorOnlyCss = stripMedia(filterSkinCssForParts(csmCss, 'chainsaw-devil', 'chainsaw-devil', new Set(['decor'])))
+        expect(bgOnlyCss).toContain(':not(.x-risu-ssp-off-bg)')
+        expect(bgOnlyCss).not.toContain(':not(.x-risu-ssp-off-decor)')
+        expect(decorOnlyCss).toContain(':not(.x-risu-ssp-off-decor)')
+        expect(decorOnlyCss).not.toContain(':not(.x-risu-ssp-off-bg)')
     })
 })

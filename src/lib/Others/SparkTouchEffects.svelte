@@ -27,34 +27,50 @@
     let particles = $state<Particle[]>([])
     let nextId = 1
     let lastDragAt = 0
+    let lastDragPos: { x: number; y: number } | null = null
 
-    function spawn(x: number, y: number, count: number) {
+    function spawn(x: number, y: number, count: number, dragAngleDeg?: number) {
         if (!enabled) return
         if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
         const pack = getSparkWorldPack(skinId)
         const batch: Particle[] = []
-        for (let i = 0; i < count; i++) {
-            const angle = Math.random() * Math.PI * 2
-            const dist = 14 + Math.random() * 24
-            const dx = Math.cos(angle) * dist
-            const dy = pack.particleKind === 'bubble' || pack.particleKind === 'ember' || pack.particleKind === 'firefly'
-                ? -(16 + Math.random() * 26)
-                : pack.particleKind === 'petal' || pack.particleKind === 'drop' || pack.particleKind === 'feather'
-                    ? (16 + Math.random() * 24)
-                    : Math.sin(angle) * dist
+        if (pack.particleKind === 'chainsaw' && dragAngleDeg !== undefined) {
             batch.push({
                 id: nextId++,
                 x,
                 y,
-                dx,
-                dy,
-                rot: Math.round((Math.random() - 0.5) * 90),
-                size: 6 + Math.round(Math.random() * 5),
-                color: i % 2 === 0 ? pack.particleColor : pack.particleSecondary,
-                kind: pack.particleKind,
+                dx: Math.cos((dragAngleDeg * Math.PI) / 180) * 10,
+                dy: Math.sin((dragAngleDeg * Math.PI) / 180) * 10,
+                rot: Math.round(dragAngleDeg),
+                size: 22,
+                color: nextId % 2 === 0 ? pack.particleColor : pack.particleSecondary,
+                kind: 'chainsaw-drag',
             })
+        } else {
+            const actualCount = pack.particleKind === 'chainsaw' ? count + 2 : count
+            for (let i = 0; i < actualCount; i++) {
+                const angle = Math.random() * Math.PI * 2
+                const dist = pack.particleKind === 'chainsaw' ? (18 + Math.random() * 32) : (14 + Math.random() * 24)
+                const dx = Math.cos(angle) * dist
+                const dy = pack.particleKind === 'bubble' || pack.particleKind === 'ember' || pack.particleKind === 'firefly'
+                    ? -(16 + Math.random() * 26)
+                    : pack.particleKind === 'petal' || pack.particleKind === 'drop' || pack.particleKind === 'feather'
+                        ? (16 + Math.random() * 24)
+                        : Math.sin(angle) * dist
+                batch.push({
+                    id: nextId++,
+                    x,
+                    y,
+                    dx,
+                    dy,
+                    rot: Math.round((Math.random() - 0.5) * (pack.particleKind === 'chainsaw' ? 220 : 90)),
+                    size: pack.particleKind === 'chainsaw' ? (7 + Math.round(Math.random() * 6)) : (6 + Math.round(Math.random() * 5)),
+                    color: i % 2 === 0 ? pack.particleColor : pack.particleSecondary,
+                    kind: pack.particleKind,
+                })
+            }
         }
-        particles = [...particles.slice(-24), ...batch]
+        particles = [...particles.slice(-28), ...batch]
         const ids = new Set(batch.map((p) => p.id))
         setTimeout(() => {
             particles = particles.filter((p) => !ids.has(p.id))
@@ -64,20 +80,33 @@
     onMount(() => {
         const onDown = (e: PointerEvent) => {
             if (!enabled) return
+            lastDragPos = { x: e.clientX, y: e.clientY }
             spawn(e.clientX, e.clientY, 3)
         }
         const onMove = (e: PointerEvent) => {
             if (!enabled || e.buttons === 0) return
             const now = Date.now()
-            if (now - lastDragAt < 85) return
+            if (now - lastDragAt < 65) return
             lastDragAt = now
-            spawn(e.clientX, e.clientY, 1)
+            let angleDeg: number | undefined
+            if (lastDragPos) {
+                const vx = e.clientX - lastDragPos.x
+                const vy = e.clientY - lastDragPos.y
+                if (Math.hypot(vx, vy) >= 4) {
+                    angleDeg = (Math.atan2(vy, vx) * 180) / Math.PI
+                }
+            }
+            lastDragPos = { x: e.clientX, y: e.clientY }
+            spawn(e.clientX, e.clientY, 1, angleDeg)
         }
+        const onUp = () => { lastDragPos = null }
         window.addEventListener('pointerdown', onDown, { passive: true })
         window.addEventListener('pointermove', onMove, { passive: true })
+        window.addEventListener('pointerup', onUp, { passive: true })
         return () => {
             window.removeEventListener('pointerdown', onDown)
             window.removeEventListener('pointermove', onMove)
+            window.removeEventListener('pointerup', onUp)
         }
     })
 </script>
@@ -156,6 +185,26 @@
     }
     .spark-p-pixel {
         border-radius: 0;
+    }
+    .spark-p-chainsaw {
+        width: calc(var(--sp-size) * 1.25);
+        height: calc(var(--sp-size) * 0.95);
+        clip-path: polygon(50% 0, 74% 30%, 100% 22%, 82% 58%, 100% 92%, 58% 78%, 22% 100%, 26% 62%, 0 38%, 34% 34%);
+        filter: drop-shadow(0 0 5px var(--sp-color));
+    }
+    .spark-p-chainsaw-drag {
+        width: calc(var(--sp-size) * 1.45);
+        height: 3.5px;
+        background: linear-gradient(90deg, transparent, var(--sp-color) 30%, #ffffff 72%, transparent);
+        clip-path: polygon(0 50%, 18% 0, 34% 65%, 52% 0, 68% 65%, 86% 0, 100% 50%, 84% 100%, 62% 45%, 42% 100%, 20% 45%);
+        filter: drop-shadow(0 0 6px var(--sp-color));
+        animation: sp-chainsaw-slash 460ms cubic-bezier(0.15, 0.85, 0.25, 1) forwards;
+    }
+
+    @keyframes sp-chainsaw-slash {
+        0% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--sp-rot)) scaleX(0.35); }
+        45% { opacity: 0.95; transform: translate(calc(-50% + var(--sp-dx)), calc(-50% + var(--sp-dy))) rotate(var(--sp-rot)) scaleX(1.2); }
+        100% { opacity: 0; transform: translate(calc(-50% + var(--sp-dx)), calc(-50% + var(--sp-dy))) rotate(var(--sp-rot)) scaleX(1.4); }
     }
 
     @keyframes sp-pop {

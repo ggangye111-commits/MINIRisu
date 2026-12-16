@@ -1,18 +1,18 @@
 @import url("https://fonts.googleapis.com/css2?family=Hahmlet:wght@400%3B500%3B600&family=Cinzel:wght@500%3B600&display=swap");
 /* Spark compiled skin (3-way color): flins-moonwatch — 플린스 · 달빛 관측 기록 */
-.ssp-message.ssp-skin-flins-moonwatch{--fm-bg:#060817;--fm-ink:#bcc2de;--fm-strong:#e8eaf8;--fm-mute:#8a91b4;--fm-blue:#7fb0ff;--fm-blue-rgb:127,176,255;--fm-violet:#b3a8ff;--fm-silver:#dfe5ff;--fm-line:rgba(190,198,240,.16);--fm-line-strong:rgba(190,198,240,.44);--fm-pink:#f3a9c4;--fm-pink-rgb:243,169,196;--fm-serif:"Hahmlet","Noto Serif KR",serif;--fm-numeral:"Cinzel","Hahmlet",serif}
+.ssp-message.ssp-skin-flins-moonwatch{--fm-bg:#060817;--fm-ink:#bcc2de;--fm-strong:#e8eaf8;--fm-mute:#8a91b4;--fm-blue:#7fb0ff;--fm-blue-rgb:127,176,255;--fm-violet:#b3a8ff;--fm-silver:#dfe5ff;--fm-line:rgba(190,198,240,.16);--fm-line-strong:rgba(190,198,240,.44);--fm-pink:#f3a9c4;--fm-pink-rgb:243,169,196;--fm-serif:"Hahmlet","Noto Serif KR",serif;--fm-numeral:"Cinzel","Hahmlet",serif;--ssp-accent:190,198,240;--ssp-default-cue:var(--fm-blue-rgb)}}
 .ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg){--ssp-accent:190,198,240;--ssp-default-cue:var(--fm-blue-rgb);background:radial-gradient(70% 45% at 82% 6%,rgba(127,176,255,.14),transparent 70%),linear-gradient(180deg,#0b1026,var(--fm-bg));backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-ncolor){color:var(--fm-ink)}
 .ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-font){font-family:var(--fm-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-flins-moonwatch::before{inset:.4rem;border:1px solid var(--fm-line);box-shadow:none;filter:none;opacity:1}
-.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-ambient{display:block}
-.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-fall,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-glint{display:none}
-.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-ambient::before{content:"";position:absolute;top:1.1rem;right:1.4rem;width:1.5rem;height:1.5rem;border-radius:50%;box-shadow:inset -.42rem .2rem 0 var(--fm-silver);filter:drop-shadow(0 0 6px rgba(127,176,255,.8));opacity:.85}
-.ssp-message:not(.ssp-off-bg).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .ssp-message-head{color:var(--fm-silver)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-flins-moonwatch:not(.ssp-off-font) .ssp-message-head{font:500 .8rem/1.3 var(--fm-serif);letter-spacing:.18em}
-.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-message-head::before{width:.38rem;height:.56rem;clip-path:none;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:#eaf2ff;box-shadow:0 0 8px 3px var(--fm-blue);animation:fm-flicker 2.6s ease-in-out infinite}
-.ssp-message-user.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-message-head::before{transform:none;box-shadow:0 0 8px 3px var(--fm-pink)}
-.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,var(--fm-line-strong),transparent 82%)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-flins-moonwatch::before{inset:.4rem;border:1px solid var(--fm-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-decor) .ssp-ambient{display:block}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-decor) .ssp-fall,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-decor) .ssp-glint{display:none}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-decor) .ssp-ambient::before{content:"";position:absolute;top:1.1rem;right:1.4rem;width:1.5rem;height:1.5rem;border-radius:50%;box-shadow:inset -.42rem .2rem 0 var(--fm-silver);filter:drop-shadow(0 0 6px rgba(127,176,255,.8));opacity:.85}
+.ssp-message:not(.ssp-off-decor).ssp-skin-flins-moonwatch:not(.ssp-off-ncolor) .ssp-message-head{color:var(--fm-silver)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-flins-moonwatch:not(.ssp-off-font) .ssp-message-head{font:500 .8rem/1.3 var(--fm-serif);letter-spacing:.18em}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-decor) .ssp-message-head::before{width:.38rem;height:.56rem;clip-path:none;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:#eaf2ff;box-shadow:0 0 8px 3px var(--fm-blue);animation:fm-flicker 2.6s ease-in-out infinite}
+.ssp-message-user.ssp-skin-flins-moonwatch:not(.ssp-off-decor) .ssp-message-head::before{transform:none;box-shadow:0 0 8px 3px var(--fm-pink)}
+.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-decor) .ssp-message-head::after{background:linear-gradient(90deg,var(--fm-line-strong),transparent 82%)}
 .ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-image-shell{width:min(17rem,78%);margin:1.6rem auto 1.5rem;padding:4px;background:linear-gradient(180deg,var(--fm-line-strong),rgba(190,198,240,.12));clip-path:polygon(50% 0,64% 4%,76% 11%,86% 21%,93% 32%,97% 44%,100% 56%,100% 100%,0 100%,0 56%,3% 44%,7% 32%,14% 21%,24% 11%,36% 4%);overflow:visible}
 .ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-avatar-frame{aspect-ratio:3/4;clip-path:polygon(50% 0,64% 4%,76% 11%,86% 21%,93% 32%,97% 44%,100% 56%,100% 100%,0 100%,0 56%,3% 44%,7% 32%,14% 21%,24% 11%,36% 4%);filter:none;-webkit-mask-image:none;mask-image:none;object-position:center 20%}
 .ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-flins-moonwatch:not(.ssp-off-card) .ssp-orbit-dot{display:none}

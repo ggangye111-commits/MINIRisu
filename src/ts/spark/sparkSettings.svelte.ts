@@ -20,8 +20,9 @@ export const SPARK_KEY_AVATAR_CARDS = 'public_soft_spark_avatar_cards_v1'
 export const SPARK_KEY_RUNTIME = 'minirisu_spark_runtime_v1'
 
 export type SparkPartId =
-    // 3-way color split
+    // 4-way background / decoration / color split
     | 'bg'
+    | 'decor'
     | 'ncolor'
     | 'dcolor'
     // Original 8 Spark skin parts
@@ -51,8 +52,9 @@ export interface SparkPartDef {
 }
 
 export const SPARK_PARTS_CATALOG: readonly SparkPartDef[] = [
-    // Group 1: 3-way color controls
-    { id: 'bg', group: 'color', label: '채팅 뒷배경 · 테두리 · 장식', hint: '끄면 미니리스 기본 어두운 배경이 보여요', cssOffClass: 'ssp-off-bg' },
+    // Group 1: Background, decoration & text color controls (fully separated!)
+    { id: 'bg', group: 'color', label: '채팅 뒷배경', hint: '테마 바탕색만 켜고 꺼요 (끄면 미니리스 기본 배경이 보여요)', cssOffClass: 'ssp-off-bg' },
+    { id: 'decor', group: 'color', label: '테두리 · 배경 장식', hint: '테두리 틀, 모서리 무늬, 상단 장식, 떠다니는 꽃잎·스파크만 따로 켜고 꺼요', cssOffClass: 'ssp-off-decor' },
     { id: 'ncolor', group: 'color', label: '나레이션 · 본문 글씨색', hint: '배경을 껐을 때 함께 끄면 밝은 글씨로 또렷해요', cssOffClass: 'ssp-off-ncolor' },
     { id: 'dcolor', group: 'color', label: '대사창 · 속마음 글씨색', hint: '밝은 대사창 안에서 테마의 어두운 글씨를 유지해요', cssOffClass: 'ssp-off-dcolor' },
     // Group 2: Original 8 Spark parts

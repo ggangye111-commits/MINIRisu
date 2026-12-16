@@ -229,7 +229,7 @@ describe('Full ParseMarkdown + Spark end-to-end pipeline (jsdom + DOMPurify)', (
             enabled: true,
             skinId: 'star',
             parts: {
-                bg: true, ncolor: true, dcolor: true, card: true, font: true, size: true,
+                bg: true, decor: true, ncolor: true, dcolor: true, card: true, font: true, size: true,
                 char: true, user: true, mob: true, text: true, divider: true,
                 topBar: false, inputBar: false, inlayFrame: false, tipBox: false,
                 botSettings: false, dailyCutin: false, touchEffects: false,

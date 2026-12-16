@@ -1,16 +1,16 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Cinzel:wght@600&display=swap");
 /* Spark compiled skin (3-way color): obeyme-lamentation — 오베이미 · 마왕성 */
-.ssp-message.ssp-skin-obeyme-lamentation{--om-night:#0c0814;--om-deep:#140c22;--om-ink:#ece6f4;--om-body:#d3cbe0;--om-mute:#a79cba;--om-gold:#d8b46a;--om-gold-rgb:216,180,106;--om-violet:#9b5cff;--om-violet-rgb:155,92,255;--om-line:rgba(216,180,106,.28);--om-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--om-display:"Cinzel","Noto Serif KR",serif}
+.ssp-message.ssp-skin-obeyme-lamentation{--om-night:#0c0814;--om-deep:#140c22;--om-ink:#ece6f4;--om-body:#d3cbe0;--om-mute:#a79cba;--om-gold:#d8b46a;--om-gold-rgb:216,180,106;--om-violet:#9b5cff;--om-violet-rgb:155,92,255;--om-line:rgba(216,180,106,.28);--om-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--om-display:"Cinzel","Noto Serif KR",serif;--ssp-accent:var(--om-gold-rgb);--ssp-default-cue:var(--om-gold-rgb)}}
 .ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-bg){--ssp-accent:var(--om-gold-rgb);--ssp-default-cue:var(--om-gold-rgb);background:radial-gradient(65% 35% at 50% 0,rgba(155,92,255,.22),transparent 72%),linear-gradient(180deg,var(--om-deep),var(--om-night));backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-ncolor){color:var(--om-body)}
 .ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-font){font-family:var(--om-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-obeyme-lamentation::before{inset:.4rem;border:1px solid var(--om-line);filter:none;opacity:1;box-shadow:none;background:linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 0 0/8px 8px no-repeat,linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 100% 0/8px 8px no-repeat,linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 0 100%/8px 8px no-repeat,linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 100% 100%/8px 8px no-repeat}
-.ssp-message:not(.ssp-off-bg).ssp-skin-obeyme-lamentation::after{display:none}
-.ssp-message:not(.ssp-off-bg).ssp-skin-obeyme-lamentation:not(.ssp-off-ncolor) .ssp-message-head{color:var(--om-gold)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-obeyme-lamentation:not(.ssp-off-font) .ssp-message-head{font:600 .8rem/1.3 var(--om-display);letter-spacing:.16em}
-.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-bg) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;background:var(--om-gold);transform:rotate(45deg)}
-.ssp-message-user.ssp-skin-obeyme-lamentation:not(.ssp-off-bg) .ssp-message-head::before{background:var(--om-violet)}
-.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-bg) .ssp-message-head::after{background:var(--om-line)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-obeyme-lamentation::before{inset:.4rem;border:1px solid var(--om-line);filter:none;opacity:1;box-shadow:none;background:linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 0 0/8px 8px no-repeat,linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 100% 0/8px 8px no-repeat,linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 0 100%/8px 8px no-repeat,linear-gradient(45deg,transparent 40%,var(--om-gold) 40% 60%,transparent 60%) 100% 100%/8px 8px no-repeat}
+.ssp-message:not(.ssp-off-decor).ssp-skin-obeyme-lamentation::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-obeyme-lamentation:not(.ssp-off-ncolor) .ssp-message-head{color:var(--om-gold)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-obeyme-lamentation:not(.ssp-off-font) .ssp-message-head{font:600 .8rem/1.3 var(--om-display);letter-spacing:.16em}
+.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-decor) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;background:var(--om-gold);transform:rotate(45deg)}
+.ssp-message-user.ssp-skin-obeyme-lamentation:not(.ssp-off-decor) .ssp-message-head::before{background:var(--om-violet)}
+.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-decor) .ssp-message-head::after{background:var(--om-line)}
 .ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-card) .ssp-image-shell{margin:.8rem auto 1.5rem;border:1px solid var(--om-gold);outline:1px solid var(--om-line);outline-offset:4px;box-shadow:0 0 28px rgba(155,92,255,.3)}
 .ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-obeyme-lamentation:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}

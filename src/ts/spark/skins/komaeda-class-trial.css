@@ -1,15 +1,15 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500%3B700%3B900&display=swap");
 /* Spark compiled skin (3-way color): komaeda-class-trial — 코마에다 · 학급 재판 */
-.ssp-message.ssp-skin-komaeda-class-trial{--km-pink:#ff2a7f;--km-pink-rgb:255,42,127;--km-yellow:#ffe14a;--km-green:#b7f23a;--km-green-rgb:183,242,58;--km-blue:#6fd3ff;--km-bg:#09080d;--km-panel:#181622;--km-ink:#f3f1f7;--km-muted:#a9a5b8;--km-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-komaeda-class-trial{--km-pink:#ff2a7f;--km-pink-rgb:255,42,127;--km-yellow:#ffe14a;--km-green:#b7f23a;--km-green-rgb:183,242,58;--km-blue:#6fd3ff;--km-bg:#09080d;--km-panel:#181622;--km-ink:#f3f1f7;--km-muted:#a9a5b8;--km-sans:"Noto Sans KR",sans-serif;--ssp-accent:var(--km-pink-rgb);--ssp-default-cue:var(--km-pink-rgb)}}
 .ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-bg){--ssp-accent:var(--km-pink-rgb);--ssp-default-cue:var(--km-pink-rgb);background:repeating-linear-gradient(115deg,rgba(255,42,127,.05) 0 2px,transparent 2px 22px),var(--km-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-ncolor){color:var(--km-ink)}
 .ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-font){font-family:var(--km-sans)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-komaeda-class-trial::before{inset:0;border:0;filter:none;opacity:1;box-shadow:none;background:linear-gradient(115deg,transparent 46%,var(--km-pink) 46% 54%,transparent 54%) 0 0/2.2rem 3.2rem no-repeat,linear-gradient(115deg,transparent 46%,var(--km-yellow) 46% 54%,transparent 54%) 100% 100%/2.2rem 3.2rem no-repeat}
-.ssp-message:not(.ssp-off-bg).ssp-skin-komaeda-class-trial::after{display:none}
-.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-bg) .ssp-message-head{width:fit-content;padding:.15em 1.4em .15em .6em;color:#111;background:var(--km-yellow);clip-path:polygon(0 0,100% 0,calc(100% - .8em) 100%,0 100%)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-komaeda-class-trial:not(.ssp-off-font) .ssp-message-head{font:900 .82rem/1.3 var(--km-sans);letter-spacing:.06em}
-.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-bg) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;background:var(--km-pink);transform:rotate(45deg)}
-.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-bg) .ssp-message-head::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-komaeda-class-trial::before{inset:0;border:0;filter:none;opacity:1;box-shadow:none;background:linear-gradient(115deg,transparent 46%,var(--km-pink) 46% 54%,transparent 54%) 0 0/2.2rem 3.2rem no-repeat,linear-gradient(115deg,transparent 46%,var(--km-yellow) 46% 54%,transparent 54%) 100% 100%/2.2rem 3.2rem no-repeat}
+.ssp-message:not(.ssp-off-decor).ssp-skin-komaeda-class-trial::after{display:none}
+.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-decor) .ssp-message-head{width:fit-content;padding:.15em 1.4em .15em .6em;color:#111;background:var(--km-yellow);clip-path:polygon(0 0,100% 0,calc(100% - .8em) 100%,0 100%)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-komaeda-class-trial:not(.ssp-off-font) .ssp-message-head{font:900 .82rem/1.3 var(--km-sans);letter-spacing:.06em}
+.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-decor) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;background:var(--km-pink);transform:rotate(45deg)}
+.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-decor) .ssp-message-head::after{display:none}
 .ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;clip-path:polygon(3% 0,100% 0,97% 100%,0 100%);box-shadow:none}
 .ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-card) .ssp-image-shell::before{z-index:2;inset:auto 0 0 0;width:auto;height:6px;opacity:1;transform:none;background:linear-gradient(90deg,var(--km-pink),var(--km-yellow),var(--km-green))}
 .ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-komaeda-class-trial:not(.ssp-off-card) .ssp-orbit-dot{display:none}

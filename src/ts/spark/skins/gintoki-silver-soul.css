@@ -1,17 +1,17 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Noto+Sans+KR:wght@700%3B900&display=swap");
 /* Spark compiled skin (3-way color): gintoki-silver-soul — 긴토키 · 万事屋 사무소 */
-.ssp-message.ssp-skin-gintoki-silver-soul{--gt-bg:#f4f1ea;--gt-ink:#1f1e1c;--gt-strong:#121212;--gt-mute:#5a6166;--gt-line:rgba(31,30,28,.2);--gt-line-strong:rgba(31,30,28,.7);--gt-plate:#1f2326;--gt-red:#b8343a;--gt-red-rgb:184,52,58;--gt-blue:#3f6a8a;--gt-blue-rgb:63,106,138;--gt-sky:#9fc0da;--gt-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--gt-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-gintoki-silver-soul{--gt-bg:#f4f1ea;--gt-ink:#1f1e1c;--gt-strong:#121212;--gt-mute:#5a6166;--gt-line:rgba(31,30,28,.2);--gt-line-strong:rgba(31,30,28,.7);--gt-plate:#1f2326;--gt-red:#b8343a;--gt-red-rgb:184,52,58;--gt-blue:#3f6a8a;--gt-blue-rgb:63,106,138;--gt-sky:#9fc0da;--gt-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--gt-sans:"Noto Sans KR",sans-serif;--ssp-accent:31,30,28;--ssp-default-cue:var(--gt-blue-rgb)}}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-bg){--ssp-accent:31,30,28;--ssp-default-cue:var(--gt-blue-rgb);--ssp-skin-history-bg:var(--gt-bg);background:var(--gt-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-ncolor){--ssp-skin-strong:var(--gt-strong);--ssp-skin-translation:#4f565b;--ssp-skin-history-ink:var(--gt-ink);color:var(--gt-ink)}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#5a6166}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-divider){--ssp-skin-pov-name:#25282a}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-font){font-family:var(--gt-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-gintoki-silver-soul::before{inset:.4rem;border:1.5px solid var(--gt-line-strong);box-shadow:none;filter:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-gintoki-silver-soul::after{inset:auto 0 0 0;height:.9rem;opacity:1;animation:none;background:radial-gradient(circle at 50% 0,transparent 6px,var(--gt-sky) 6.5px 8px,transparent 8.5px) 0 0/16px 10px repeat-x}
-.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-bg) .ssp-message-head{width:fit-content;padding:.2em .8em;color:#f4f1ea;background:var(--gt-plate);box-shadow:inset 0 0 0 2px var(--gt-plate),inset 0 0 0 3px #f4f1ea,inset 0 0 0 4px var(--gt-plate),inset 0 0 0 5px #f4f1ea}
-.ssp-message:not(.ssp-off-bg).ssp-skin-gintoki-silver-soul:not(.ssp-off-font) .ssp-message-head{font:900 .8rem/1.4 var(--gt-sans);letter-spacing:.12em}
-.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-bg) .ssp-message-head::before{width:.42rem;height:.42rem;clip-path:none;background:var(--gt-red);transform:rotate(45deg)}
-.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-bg) .ssp-message-head::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-gintoki-silver-soul::before{inset:.4rem;border:1.5px solid var(--gt-line-strong);box-shadow:none;filter:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-gintoki-silver-soul::after{inset:auto 0 0 0;height:.9rem;opacity:1;animation:none;background:radial-gradient(circle at 50% 0,transparent 6px,var(--gt-sky) 6.5px 8px,transparent 8.5px) 0 0/16px 10px repeat-x}
+.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-decor) .ssp-message-head{width:fit-content;padding:.2em .8em;color:#f4f1ea;background:var(--gt-plate);box-shadow:inset 0 0 0 2px var(--gt-plate),inset 0 0 0 3px #f4f1ea,inset 0 0 0 4px var(--gt-plate),inset 0 0 0 5px #f4f1ea}
+.ssp-message:not(.ssp-off-decor).ssp-skin-gintoki-silver-soul:not(.ssp-off-font) .ssp-message-head{font:900 .8rem/1.4 var(--gt-sans);letter-spacing:.12em}
+.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-decor) .ssp-message-head::before{width:.42rem;height:.42rem;clip-path:none;background:var(--gt-red);transform:rotate(45deg)}
+.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-decor) .ssp-message-head::after{display:none}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:1.5px solid var(--gt-line-strong)}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-gintoki-silver-soul:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}

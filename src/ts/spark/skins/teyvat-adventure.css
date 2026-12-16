@@ -1,17 +1,17 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B600&family=Noto+Sans+KR:wght@500%3B700&display=swap");
 /* Spark compiled skin (3-way color): teyvat-adventure — 원신 · 테이바트 모험 */
-.ssp-message.ssp-skin-teyvat-adventure{--ty-paper:#f6f1e4;--ty-ink:#334354;--ty-strong:#1f2d3d;--ty-mute:#6b7d88;--ty-gold:#c9952f;--ty-gold-light:#f3c568;--ty-gold-rgb:201,149,47;--ty-cyan:#3aa9c2;--ty-cyan-rgb:105,199,220;--ty-navy:#26364c;--ty-rule:rgba(168,121,40,.32);--ty-serif:"Noto Serif KR",Batang,serif;--ty-sans:Pretendard,"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-teyvat-adventure{--ty-paper:#f6f1e4;--ty-ink:#334354;--ty-strong:#1f2d3d;--ty-mute:#6b7d88;--ty-gold:#c9952f;--ty-gold-light:#f3c568;--ty-gold-rgb:201,149,47;--ty-cyan:#3aa9c2;--ty-cyan-rgb:105,199,220;--ty-navy:#26364c;--ty-rule:rgba(168,121,40,.32);--ty-serif:"Noto Serif KR",Batang,serif;--ty-sans:Pretendard,"Noto Sans KR",sans-serif;--ssp-accent:var(--ty-gold-rgb);--ssp-default-cue:var(--ty-cyan-rgb)}}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-bg){--ssp-accent:var(--ty-gold-rgb);--ssp-default-cue:var(--ty-cyan-rgb);--ssp-skin-history-bg:var(--ty-paper);background:radial-gradient(90% 50% at 50% 0,rgba(120,215,229,.16),transparent 70%),linear-gradient(180deg,#fbf7ec,var(--ty-paper));backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-ncolor){--ssp-skin-strong:var(--ty-strong);--ssp-skin-translation:#5a6b78;--ssp-skin-history-ink:var(--ty-ink);color:var(--ty-ink)}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#6b7d88}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-divider){--ssp-skin-pov-name:#4a3a1f}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-font){font-family:var(--ty-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-teyvat-adventure::before{inset:.35rem;border:1px solid var(--ty-rule);box-shadow:inset 0 0 0 3px rgba(246,241,228,.9),inset 0 0 0 4px rgba(201,149,47,.22);filter:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-teyvat-adventure::after{display:none}
-.ssp-message:not(.ssp-off-bg).ssp-skin-teyvat-adventure:not(.ssp-off-ncolor) .ssp-message-head{color:var(--ty-navy)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-teyvat-adventure:not(.ssp-off-font) .ssp-message-head{font:700 .8rem/1.3 var(--ty-sans);letter-spacing:.08em}
-.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-bg) .ssp-message-head::before{width:.6rem;height:.6rem;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);background:var(--ty-gold)}
-.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,var(--ty-rule),transparent 82%)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-teyvat-adventure::before{inset:.35rem;border:1px solid var(--ty-rule);box-shadow:inset 0 0 0 3px rgba(246,241,228,.9),inset 0 0 0 4px rgba(201,149,47,.22);filter:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-teyvat-adventure::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-teyvat-adventure:not(.ssp-off-ncolor) .ssp-message-head{color:var(--ty-navy)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-teyvat-adventure:not(.ssp-off-font) .ssp-message-head{font:700 .8rem/1.3 var(--ty-sans);letter-spacing:.08em}
+.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-decor) .ssp-message-head::before{width:.6rem;height:.6rem;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);background:var(--ty-gold)}
+.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-decor) .ssp-message-head::after{background:linear-gradient(90deg,var(--ty-rule),transparent 82%)}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-card) .ssp-image-shell{margin:1rem auto 1.5rem;border:1px solid #cbbd99;outline:1px solid rgba(201,149,47,.45);outline-offset:4px;background:#e7dfcc;box-shadow:0 14px 34px rgba(73,61,40,.14)}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-teyvat-adventure:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}

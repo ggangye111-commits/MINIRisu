@@ -1,21 +1,21 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Noto+Sans+KR:wght@500%3B700%3B900&family=Cormorant+Garamond:ital,wght@1,500%3B1,600&display=swap");
 /* Spark compiled skin (3-way color): basic-persona — 기본 · 페르소나 */
-.ssp-message.ssp-skin-basic-persona{--bp-paper:#f0f2f4;--bp-paper-deep:#e0e4e8;--bp-ink:#26262a;--bp-strong:#141416;--bp-strong-rgb:20,20,22;--bp-mute:#66656c;--bp-line:rgba(20,20,22,.16);--bp-deep:#161618;--bp-light:#f7f6f3;--bp-blue:#1f7ae0;--bp-blue-rgb:31,122,224;--bp-cobalt:#1f7ae0;--bp-cobalt-rgb:31,122,224;--bp-thought:#55606e;--bp-pink:#d8577f;--bp-pink-rgb:216,87,127;--bp-serif:"Noto Serif KR","Nanum Myeongjo",Batang,serif;--bp-sans:"Noto Sans KR",system-ui,sans-serif;--bp-numeral:"Cormorant Garamond","Noto Serif KR",serif;--bp-snap:cubic-bezier(.3,1.45,.5,1);--bp-cut:cubic-bezier(.7,0,.2,1)}
+.ssp-message.ssp-skin-basic-persona{--bp-paper:#f0f2f4;--bp-paper-deep:#e0e4e8;--bp-ink:#26262a;--bp-strong:#141416;--bp-strong-rgb:20,20,22;--bp-mute:#66656c;--bp-line:rgba(20,20,22,.16);--bp-deep:#161618;--bp-light:#f7f6f3;--bp-blue:#1f7ae0;--bp-blue-rgb:31,122,224;--bp-cobalt:#1f7ae0;--bp-cobalt-rgb:31,122,224;--bp-thought:#55606e;--bp-pink:#d8577f;--bp-pink-rgb:216,87,127;--bp-serif:"Noto Serif KR","Nanum Myeongjo",Batang,serif;--bp-sans:"Noto Sans KR",system-ui,sans-serif;--bp-numeral:"Cormorant Garamond","Noto Serif KR",serif;--bp-snap:cubic-bezier(.3,1.45,.5,1);--bp-cut:cubic-bezier(.7,0,.2,1);--ssp-accent:38,38,42;--ssp-default-cue:38,38,42}}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg){--ssp-accent:38,38,42;--ssp-default-cue:38,38,42;--ssp-skin-history-bg:var(--bp-paper);background:var(--bp-paper);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-ncolor){--ssp-skin-strong:var(--bp-strong);--ssp-skin-translation:#55545b;--ssp-skin-history-ink:var(--bp-ink);color:var(--bp-ink)}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#66656c}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-divider){--ssp-skin-pov-name:var(--bp-light)}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-font){font-family:var(--bp-serif)}
 .ssp-message.ssp-off-bg.ssp-skin-basic-persona,.ssp-message.ssp-off-ncolor.ssp-skin-basic-persona{--bp-ink:#e6e8eb;--bp-strong:#f3f4f6;--bp-strong-rgb:243,244,246;--bp-mute:#aeb3bb;--bp-line:rgba(240,242,246,.18);--bp-thought:#b9c0ca;--bp-cobalt:#64acff;--bp-cobalt-rgb:100,172,255;--bp-pink:#ee86a8;--bp-pink-rgb:238,134,168}
-.ssp-message:not(.ssp-off-bg).ssp-skin-basic-persona::before{inset:.7rem -.2rem auto auto;width:4.6rem;height:.5rem;border:0;background:var(--bp-deep);box-shadow:none;filter:none;opacity:1;transform:skewX(-24deg)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-basic-persona::after{inset:1.35rem .9rem auto auto;width:2.4rem;height:.18rem;background:var(--bp-blue);animation:none;transform:skewX(-24deg)}
-.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-message-head{gap:.55rem;margin-right:5.4rem}
-.ssp-message:not(.ssp-off-bg).ssp-skin-basic-persona:not(.ssp-off-ncolor) .ssp-message-head{color:var(--bp-strong)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-basic-persona:not(.ssp-off-font) .ssp-message-head{font:900 .8rem/1.3 var(--bp-sans);letter-spacing:.08em}
-.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-message-head::before{width:.95rem;height:.62rem;background:var(--bp-blue);clip-path:polygon(28% 0,100% 0,72% 100%,0 100%)}
-.ssp-message-user.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-message-head::before{transform:none;background:var(--bp-pink)}
-.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-message-head::after{height:1px;background:linear-gradient(90deg,var(--bp-strong),transparent);filter:none;transform-origin:0 50%}
-.ssp-message-current.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-message-head::after{animation:bp-draw 1.1s .3s var(--bp-cut) both}
+.ssp-message:not(.ssp-off-decor).ssp-skin-basic-persona::before{inset:.7rem -.2rem auto auto;width:4.6rem;height:.5rem;border:0;background:var(--bp-deep);box-shadow:none;filter:none;opacity:1;transform:skewX(-24deg)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-basic-persona::after{inset:1.35rem .9rem auto auto;width:2.4rem;height:.18rem;background:var(--bp-blue);animation:none;transform:skewX(-24deg)}
+.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-message-head{gap:.55rem;margin-right:5.4rem}
+.ssp-message:not(.ssp-off-decor).ssp-skin-basic-persona:not(.ssp-off-ncolor) .ssp-message-head{color:var(--bp-strong)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-basic-persona:not(.ssp-off-font) .ssp-message-head{font:900 .8rem/1.3 var(--bp-sans);letter-spacing:.08em}
+.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-message-head::before{width:.95rem;height:.62rem;background:var(--bp-blue);clip-path:polygon(28% 0,100% 0,72% 100%,0 100%)}
+.ssp-message-user.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-message-head::before{transform:none;background:var(--bp-pink)}
+.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-message-head::after{height:1px;background:linear-gradient(90deg,var(--bp-strong),transparent);filter:none;transform-origin:0 50%}
+.ssp-message-current.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-message-head::after{animation:bp-draw 1.1s .3s var(--bp-cut) both}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-card) .ssp-image-shell{width:100%;margin:.5rem auto 1.4rem}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-card) .ssp-image-shell::before{z-index:-1;inset:.55rem -.35rem -.45rem .55rem;width:auto;height:auto;border:0;border-radius:0;background:var(--bp-blue);opacity:1;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);transform:none;animation:none}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-card) .ssp-image-shell::after{z-index:2;inset:auto auto -.55rem -.2rem;width:3.4rem;height:.42rem;border:0;border-radius:0;background:var(--bp-deep);opacity:1;transform:skewX(-24deg);animation:none}
@@ -72,16 +72,16 @@
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-divider) .spark-pov-marker-name{position:relative;isolation:isolate;padding:.3em 1.15em .36em 1em;background:var(--bp-deep);text-shadow:none;clip-path:polygon(0 4%,100% 0,97% 100%,3% 94%);transform:rotate(-4deg)}
 .ssp-message:not(.ssp-off-divider).ssp-skin-basic-persona:not(.ssp-off-font) .spark-pov-marker-name{font:900 .88em/1.25 var(--bp-sans);letter-spacing:.06em}
 .ssp-message-current.ssp-skin-basic-persona:not(.ssp-off-divider) .spark-pov-marker-name{animation:bp-pov .45s cubic-bezier(.2,.9,.3,1.2) both}
-.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-ambient{display:block}
-.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-fall,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-f1,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-f2,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-f3,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-f4,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-f5{display:none}
-.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-glint{position:absolute;inset:0;width:auto;height:auto;border-radius:0;opacity:1;background:linear-gradient(105deg,transparent 35%,rgba(var(--bp-blue-rgb),.12) 50%,transparent 65%);transform:translateX(-100%);animation:bp-shine 1.6s .5s var(--bp-cut) both}
+.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-ambient{display:block}
+.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-fall,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-f1,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-f2,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-f3,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-f4,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-f5{display:none}
+.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-glint{position:absolute;inset:0;width:auto;height:auto;border-radius:0;opacity:1;background:linear-gradient(105deg,transparent 35%,rgba(var(--bp-blue-rgb),.12) 50%,transparent 65%);transform:translateX(-100%);animation:bp-shine 1.6s .5s var(--bp-cut) both}
 .ssp-message-history-lite:not(.ssp-off-bg).ssp-skin-basic-persona:not(.ssp-off-font){font-family:var(--bp-serif)}
 @keyframes bp-draw{from{transform:scaleX(0)}}
 @keyframes bp-cut-in{from{clip-path:polygon(7% 0,7% 0,0 100%,0 100%)}}
 @keyframes bp-pov{from{opacity:0;transform:translateX(1.6em) rotate(-4deg) skewX(-10deg)}}
 @keyframes bp-shine{to{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-message-head::after,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-card) .ssp-avatar-frame,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-divider) .spark-pov-marker-name,.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-glint{animation:none}
-.ssp-message.ssp-skin-basic-persona:not(.ssp-off-bg) .ssp-glint{display:none}}
+.ssp-message.ssp-skin-basic-persona:not(.ssp-off-decor) .ssp-glint{display:none}}
 .ssp-message:not(.ssp-off-divider).ssp-skin-basic-persona:not(.ssp-off-font) .ip-scene{font-family:var(--bp-sans)}
 .ssp-message:not(.ssp-off-divider).ssp-skin-basic-persona:not(.ssp-off-ncolor) .ip-scene{color:var(--bp-mute)}
 .ssp-message.ssp-skin-basic-persona:not(.ssp-off-divider) .ip-scene{opacity:1}

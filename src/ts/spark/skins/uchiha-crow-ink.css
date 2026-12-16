@@ -1,20 +1,20 @@
 @import url("https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Noto+Serif+KR:wght@400%3B500%3B700&display=swap");
 /* Spark compiled skin (3-way color): uchiha-crow-ink — 우치하 · 까마귀와 먹 */
-.ssp-message.ssp-skin-uchiha-crow-ink{--uc-night:#0b0a0c;--uc-ink:#d9d3c8;--uc-strong:#efe9de;--uc-mute:#9d968b;--uc-line:rgba(228,222,211,.13);--uc-line-strong:rgba(228,222,211,.32);--uc-red:#c8141c;--uc-red-rgb:200,20,28;--uc-brush:"Yuji Syuku","Noto Serif JP",serif;--uc-serif:"Noto Serif KR","Noto Serif CJK KR",serif}
+.ssp-message.ssp-skin-uchiha-crow-ink{--uc-night:#0b0a0c;--uc-ink:#d9d3c8;--uc-strong:#efe9de;--uc-mute:#9d968b;--uc-line:rgba(228,222,211,.13);--uc-line-strong:rgba(228,222,211,.32);--uc-red:#c8141c;--uc-red-rgb:200,20,28;--uc-brush:"Yuji Syuku","Noto Serif JP",serif;--uc-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ssp-accent:228,222,211;--ssp-default-cue:228,222,211}}
 .ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg){--ssp-accent:228,222,211;--ssp-default-cue:228,222,211;background:radial-gradient(60% 30% at 85% 0,rgba(244,239,230,.06),transparent 70%),var(--uc-night);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-ncolor){color:var(--uc-ink)}
 .ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-font){font-family:var(--uc-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-uchiha-crow-ink::before{inset:0;border:0;filter:none;opacity:1;box-shadow:inset 0 0 40px 8px rgba(0,0,0,.75)}
-.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-ambient{display:block}
-.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-glint,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-f3,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-f4,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-f5{display:none}
-.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-ambient::before{content:"";position:absolute;top:.9rem;right:1.2rem;width:1.6rem;height:1.6rem;border-radius:50%;background:radial-gradient(circle at 40% 40%,#f4efe6,#cfc8bc);box-shadow:0 0 18px rgba(244,239,230,.25);opacity:.8}
-.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-fall{position:absolute;top:1.6rem;left:-2rem;width:14px;height:6px;background:#050405;clip-path:polygon(0 0,50% 70%,100% 0,50% 100%);animation:uc-crow 14s linear infinite}
-.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-f2{top:2.6rem;width:10px;height:5px;animation-delay:-5s;animation-duration:17s}
-.ssp-message:not(.ssp-off-bg).ssp-skin-uchiha-crow-ink:not(.ssp-off-ncolor) .ssp-message-head{color:var(--uc-strong)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-uchiha-crow-ink:not(.ssp-off-font) .ssp-message-head{font:400 .9rem/1.3 var(--uc-brush);letter-spacing:.16em}
-.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-message-head::before{width:.42rem;height:.42rem;border-radius:1px;clip-path:none;background:var(--uc-red)}
-.ssp-message-user.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-message-head::before{transform:none}
-.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,var(--uc-line-strong),transparent 82%)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-uchiha-crow-ink::before{inset:0;border:0;filter:none;opacity:1;box-shadow:inset 0 0 40px 8px rgba(0,0,0,.75)}
+.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-ambient{display:block}
+.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-glint,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-f3,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-f4,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-f5{display:none}
+.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-ambient::before{content:"";position:absolute;top:.9rem;right:1.2rem;width:1.6rem;height:1.6rem;border-radius:50%;background:radial-gradient(circle at 40% 40%,#f4efe6,#cfc8bc);box-shadow:0 0 18px rgba(244,239,230,.25);opacity:.8}
+.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-fall{position:absolute;top:1.6rem;left:-2rem;width:14px;height:6px;background:#050405;clip-path:polygon(0 0,50% 70%,100% 0,50% 100%);animation:uc-crow 14s linear infinite}
+.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-f2{top:2.6rem;width:10px;height:5px;animation-delay:-5s;animation-duration:17s}
+.ssp-message:not(.ssp-off-decor).ssp-skin-uchiha-crow-ink:not(.ssp-off-ncolor) .ssp-message-head{color:var(--uc-strong)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-uchiha-crow-ink:not(.ssp-off-font) .ssp-message-head{font:400 .9rem/1.3 var(--uc-brush);letter-spacing:.16em}
+.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-message-head::before{width:.42rem;height:.42rem;border-radius:1px;clip-path:none;background:var(--uc-red)}
+.ssp-message-user.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-message-head::before{transform:none}
+.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-decor) .ssp-message-head::after{background:linear-gradient(90deg,var(--uc-line-strong),transparent 82%)}
 .ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-card) .ssp-image-shell{margin:.6rem auto 1.4rem}
 .ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-uchiha-crow-ink:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:radial-gradient(120% 115% at 50% 45%,#000 58%,transparent 78%);mask-image:radial-gradient(120% 115% at 50% 45%,#000 58%,transparent 78%)}

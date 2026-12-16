@@ -1,16 +1,16 @@
 @import url("https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400%3B0,600%3B1,400%3B1,500&family=Noto+Serif+KR:wght@400%3B500%3B600&display=swap");
 /* Spark compiled skin (3-way color): amberwood-velvet — 조엘 · 벨벳 */
-.ssp-message.ssp-skin-amberwood-velvet{--av-bg:#12050a;--av-wine:#5a1122;--av-wine2:#2c0810;--av-gold:#d8b978;--av-gold-rgb:216,185,120;--av-ink:#f1e6d6;--av-strong:#fbf3e6;--av-muted:#b39d93;--av-rose:#e9a9b9;--av-rose-rgb:233,169,185;--av-line:rgba(216,185,120,.3);--av-line-strong:rgba(216,185,120,.6);--av-display:"Playfair Display","Noto Serif KR",serif;--av-serif:"Noto Serif KR","Noto Serif CJK KR",serif}
+.ssp-message.ssp-skin-amberwood-velvet{--av-bg:#12050a;--av-wine:#5a1122;--av-wine2:#2c0810;--av-gold:#d8b978;--av-gold-rgb:216,185,120;--av-ink:#f1e6d6;--av-strong:#fbf3e6;--av-muted:#b39d93;--av-rose:#e9a9b9;--av-rose-rgb:233,169,185;--av-line:rgba(216,185,120,.3);--av-line-strong:rgba(216,185,120,.6);--av-display:"Playfair Display","Noto Serif KR",serif;--av-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ssp-accent:var(--av-gold-rgb);--ssp-default-cue:var(--av-gold-rgb)}}
 .ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-bg){--ssp-accent:var(--av-gold-rgb);--ssp-default-cue:var(--av-gold-rgb);background:radial-gradient(130% 70% at 50% 0,var(--av-wine),var(--av-wine2) 62%,var(--av-bg));backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-ncolor){color:var(--av-ink)}
 .ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-font){font-family:var(--av-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-amberwood-velvet::before{inset:.42rem;border:1px solid var(--av-line);box-shadow:none;filter:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-amberwood-velvet::after{inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.012) 0 2px,transparent 2px 5px);animation:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-amberwood-velvet:not(.ssp-off-ncolor) .ssp-message-head{color:var(--av-gold)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-amberwood-velvet:not(.ssp-off-font) .ssp-message-head{font:italic 400 .86rem/1.3 var(--av-display);letter-spacing:.14em}
-.ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-bg) .ssp-message-head::before{width:.5rem;height:.5rem;border:1px solid currentColor;border-radius:50%;background:none;clip-path:none;transform:none}
-.ssp-message-user.ssp-skin-amberwood-velvet:not(.ssp-off-bg) .ssp-message-head::before{background:currentColor;transform:none}
-.ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,var(--av-line-strong),transparent 82%)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-amberwood-velvet::before{inset:.42rem;border:1px solid var(--av-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-amberwood-velvet::after{inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.012) 0 2px,transparent 2px 5px);animation:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-amberwood-velvet:not(.ssp-off-ncolor) .ssp-message-head{color:var(--av-gold)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-amberwood-velvet:not(.ssp-off-font) .ssp-message-head{font:italic 400 .86rem/1.3 var(--av-display);letter-spacing:.14em}
+.ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-decor) .ssp-message-head::before{width:.5rem;height:.5rem;border:1px solid currentColor;border-radius:50%;background:none;clip-path:none;transform:none}
+.ssp-message-user.ssp-skin-amberwood-velvet:not(.ssp-off-decor) .ssp-message-head::before{background:currentColor;transform:none}
+.ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-decor) .ssp-message-head::after{background:linear-gradient(90deg,var(--av-line-strong),transparent 82%)}
 .ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid var(--av-line-strong);outline:1px solid var(--av-line);outline-offset:4px}
 .ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-card) .ssp-image-shell::after{display:none}
 .ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-amberwood-velvet:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:linear-gradient(to bottom,#000 86%,rgba(0,0,0,.55));mask-image:linear-gradient(to bottom,#000 86%,rgba(0,0,0,.55))}

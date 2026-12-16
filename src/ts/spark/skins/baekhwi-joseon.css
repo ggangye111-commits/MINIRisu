@@ -1,18 +1,18 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700%3B900&display=swap");
 /* Spark compiled skin (3-way color): baekhwi-joseon — 백휘 · 산군의 신당 일지 */
-.ssp-message.ssp-skin-baekhwi-joseon{--bh-wash:#efe6d6;--bh-ink:#2a2420;--bh-body:#3a322b;--bh-sub:#6b5f55;--bh-rule:rgba(42,36,32,.18);--bh-seal:#b5302a;--bh-seal-rgb:181,48,42;--bh-indigo:#2c4a7a;--bh-indigo-rgb:44,74,122;--bh-gold:#b08a3a;--bh-pink:#c0507a;--bh-serif:"Noto Serif KR","Noto Serif CJK KR",serif}
+.ssp-message.ssp-skin-baekhwi-joseon{--bh-wash:#efe6d6;--bh-ink:#2a2420;--bh-body:#3a322b;--bh-sub:#6b5f55;--bh-rule:rgba(42,36,32,.18);--bh-seal:#b5302a;--bh-seal-rgb:181,48,42;--bh-indigo:#2c4a7a;--bh-indigo-rgb:44,74,122;--bh-gold:#b08a3a;--bh-pink:#c0507a;--bh-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--ssp-accent:42,36,32;--ssp-default-cue:var(--bh-indigo-rgb)}}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-bg){--ssp-accent:42,36,32;--ssp-default-cue:var(--bh-indigo-rgb);--ssp-skin-history-bg:var(--bh-wash);background:radial-gradient(60% 28% at 85% 0,rgba(42,36,32,.12),transparent 70%),radial-gradient(70% 30% at 0 100%,rgba(42,36,32,.1),transparent 70%),var(--bh-wash);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-ncolor){--ssp-skin-strong:var(--bh-ink);--ssp-skin-translation:#5a4f46;--ssp-skin-history-ink:var(--bh-body);color:var(--bh-body)}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#6b5f55}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-divider){--ssp-skin-pov-name:#fff4ea}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-font){font-family:var(--bh-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-baekhwi-joseon::before{inset:.35rem;border:1px solid var(--bh-gold);box-shadow:inset 0 0 0 3px var(--bh-wash),inset 0 0 0 4px rgba(176,138,58,.45);filter:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-baekhwi-joseon::after{display:none}
-.ssp-message:not(.ssp-off-bg).ssp-skin-baekhwi-joseon:not(.ssp-off-ncolor) .ssp-message-head{color:var(--bh-ink)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-baekhwi-joseon:not(.ssp-off-font) .ssp-message-head{font:900 .84rem/1.3 var(--bh-serif);letter-spacing:.22em}
-.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-bg) .ssp-message-head::before{width:.62rem;height:.62rem;clip-path:none;border-radius:1px;background:var(--bh-seal);box-shadow:inset 0 0 0 1.5px rgba(255,240,230,.5)}
-.ssp-message-user.ssp-skin-baekhwi-joseon:not(.ssp-off-bg) .ssp-message-head::before{transform:none;background:var(--bh-pink)}
-.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-bg) .ssp-message-head::after{background:var(--bh-rule)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-baekhwi-joseon::before{inset:.35rem;border:1px solid var(--bh-gold);box-shadow:inset 0 0 0 3px var(--bh-wash),inset 0 0 0 4px rgba(176,138,58,.45);filter:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-baekhwi-joseon::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-baekhwi-joseon:not(.ssp-off-ncolor) .ssp-message-head{color:var(--bh-ink)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-baekhwi-joseon:not(.ssp-off-font) .ssp-message-head{font:900 .84rem/1.3 var(--bh-serif);letter-spacing:.22em}
+.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-decor) .ssp-message-head::before{width:.62rem;height:.62rem;clip-path:none;border-radius:1px;background:var(--bh-seal);box-shadow:inset 0 0 0 1.5px rgba(255,240,230,.5)}
+.ssp-message-user.ssp-skin-baekhwi-joseon:not(.ssp-off-decor) .ssp-message-head::before{transform:none;background:var(--bh-pink)}
+.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-decor) .ssp-message-head::after{background:var(--bh-rule)}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid var(--bh-gold);box-shadow:0 0 0 4px var(--bh-wash),0 0 0 5px rgba(42,36,32,.25)}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-card) .ssp-s1,.ssp-message.ssp-skin-baekhwi-joseon:not(.ssp-off-card) .ssp-image-shell:hover .ssp-s1{display:block;top:auto;bottom:-.7rem;right:.8rem;left:auto;width:1.4rem;height:1.4rem;clip-path:none;border-radius:2px;background:var(--bh-seal);opacity:.9;transform:rotate(4deg);animation:none}

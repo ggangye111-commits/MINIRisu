@@ -1,21 +1,21 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Noto+Sans+KR:wght@500%3B700&display=swap");
 /* Spark compiled skin (3-way color): yoshida-octo-ink — 요시다 · 심해의 문어 */
-.ssp-message.ssp-skin-yoshida-octo-ink{--yo-surface:#0d2a3a;--yo-deep:#06141f;--yo-abyss:#020709;--yo-pale:#d4e3ea;--yo-ink:#c3d2d9;--yo-mute:#86a0ad;--yo-line:rgba(170,210,225,.14);--yo-octo:#c4677f;--yo-octo-rgb:196,103,127;--yo-sucker:#e9b9c4;--yo-glow:#6fe0d0;--yo-glow-rgb:111,224,208;--yo-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--yo-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-yoshida-octo-ink{--yo-surface:#0d2a3a;--yo-deep:#06141f;--yo-abyss:#020709;--yo-pale:#d4e3ea;--yo-ink:#c3d2d9;--yo-mute:#86a0ad;--yo-line:rgba(170,210,225,.14);--yo-octo:#c4677f;--yo-octo-rgb:196,103,127;--yo-sucker:#e9b9c4;--yo-glow:#6fe0d0;--yo-glow-rgb:111,224,208;--yo-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--yo-sans:"Noto Sans KR",sans-serif;--ssp-accent:170,210,225;--ssp-default-cue:170,210,225}}
 .ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg){--ssp-accent:170,210,225;--ssp-default-cue:170,210,225;background:linear-gradient(180deg,var(--yo-surface),var(--yo-deep) 45%,var(--yo-abyss));backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor){color:var(--yo-ink)}
 .ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-font){font-family:var(--yo-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-yoshida-octo-ink::before{inset:0;border:0;filter:none;opacity:1;box-shadow:none;background:repeating-linear-gradient(100deg,rgba(159,243,255,.05) 0 2px,transparent 2px 38px) 0 0/100% 7rem no-repeat;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000 0,transparent 7rem)}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-ambient{display:block}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-glint,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f2,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f4{display:none}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-fall{position:absolute;bottom:-1rem;width:7px;height:7px;border:1px solid rgba(159,243,255,.5);border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.5),transparent 60%);animation:yo-bubble 11s linear infinite}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f1{left:10%}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f3{left:48%;width:5px;height:5px;animation-delay:-4s;animation-duration:14s}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-f5{left:84%;animation-delay:-8s;animation-duration:12s}
-.ssp-message:not(.ssp-off-bg).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .ssp-message-head{color:var(--yo-pale)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--yo-sans);letter-spacing:.12em}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-message-head::before{width:.5rem;height:.5rem;border:1.5px solid var(--yo-octo);border-radius:50%;background:none;clip-path:none}
-.ssp-message-user.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-message-head::before{transform:none;border-color:var(--yo-glow)}
-.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-bg) .ssp-message-head::after{background:var(--yo-line)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-yoshida-octo-ink::before{inset:0;border:0;filter:none;opacity:1;box-shadow:none;background:repeating-linear-gradient(100deg,rgba(159,243,255,.05) 0 2px,transparent 2px 38px) 0 0/100% 7rem no-repeat;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000 0,transparent 7rem)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-ambient{display:block}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-glint,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-f2,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-f4{display:none}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-fall{position:absolute;bottom:-1rem;width:7px;height:7px;border:1px solid rgba(159,243,255,.5);border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.5),transparent 60%);animation:yo-bubble 11s linear infinite}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-f1{left:10%}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-f3{left:48%;width:5px;height:5px;animation-delay:-4s;animation-duration:14s}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-f5{left:84%;animation-delay:-8s;animation-duration:12s}
+.ssp-message:not(.ssp-off-decor).ssp-skin-yoshida-octo-ink:not(.ssp-off-ncolor) .ssp-message-head{color:var(--yo-pale)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-yoshida-octo-ink:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--yo-sans);letter-spacing:.12em}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-message-head::before{width:.5rem;height:.5rem;border:1.5px solid var(--yo-octo);border-radius:50%;background:none;clip-path:none}
+.ssp-message-user.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-message-head::before{transform:none;border-color:var(--yo-glow)}
+.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-decor) .ssp-message-head::after{background:var(--yo-line)}
 .ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid rgba(95,224,255,.35);box-shadow:inset 0 0 14px rgba(95,224,255,.15),0 0 20px rgba(95,224,255,.1)}
 .ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
 .ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-yoshida-octo-ink:not(.ssp-off-card) .ssp-image-shell::after{z-index:3;width:12px;height:62%;opacity:1;transform:none;border-radius:6px;background:radial-gradient(circle 2px,var(--yo-sucker) 95%,transparent) 50% 0/12px 10px repeat-y,linear-gradient(90deg,#7c2f45,var(--yo-octo),#7c2f45)}

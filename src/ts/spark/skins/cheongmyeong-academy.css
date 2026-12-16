@@ -1,18 +1,18 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Noto+Sans+KR:wght@400%3B500%3B700&display=swap");
 /* Spark compiled skin (3-way color): cheongmyeong-academy — 청명 · 헌터 기숙학원 */
-.ssp-message.ssp-skin-cheongmyeong-academy{--cm-paper:#f7f7f4;--cm-navy:#1b2e3c;--cm-navy-rgb:27,46,60;--cm-body:#2a3a46;--cm-sub:#5b6a75;--cm-mint:#7fe0c8;--cm-teal:#3f7f7a;--cm-teal-rgb:63,127,122;--cm-gold:#f3d58a;--cm-pink:#c8507e;--cm-rule:rgba(27,46,60,.14);--cm-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--cm-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-cheongmyeong-academy{--cm-paper:#f7f7f4;--cm-navy:#1b2e3c;--cm-navy-rgb:27,46,60;--cm-body:#2a3a46;--cm-sub:#5b6a75;--cm-mint:#7fe0c8;--cm-teal:#3f7f7a;--cm-teal-rgb:63,127,122;--cm-gold:#f3d58a;--cm-pink:#c8507e;--cm-rule:rgba(27,46,60,.14);--cm-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--cm-sans:"Noto Sans KR",sans-serif;--ssp-accent:var(--cm-teal-rgb);--ssp-default-cue:var(--cm-teal-rgb)}}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-bg){--ssp-accent:var(--cm-teal-rgb);--ssp-default-cue:var(--cm-teal-rgb);--ssp-skin-history-bg:var(--cm-paper);background:var(--cm-paper);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-ncolor){--ssp-skin-strong:var(--cm-navy);--ssp-skin-translation:#4f5e69;--ssp-skin-history-ink:var(--cm-body);color:var(--cm-body)}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#5b6a75}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-divider){--ssp-skin-pov-name:#eaf2f6}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-font){font-family:var(--cm-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-cheongmyeong-academy::before{inset:0 0 auto 0;height:.35rem;border:0;box-shadow:none;filter:none;opacity:1;background:var(--cm-navy)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-cheongmyeong-academy::after{display:none}
-.ssp-message:not(.ssp-off-bg).ssp-skin-cheongmyeong-academy:not(.ssp-off-ncolor) .ssp-message-head{color:var(--cm-navy)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-cheongmyeong-academy:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--cm-sans);letter-spacing:.2em}
-.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-bg) .ssp-message-head::before{width:.62rem;height:.62rem;background:var(--cm-navy);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
-.ssp-message-user.ssp-skin-cheongmyeong-academy:not(.ssp-off-bg) .ssp-message-head::before{transform:none;background:var(--cm-pink)}
-.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-bg) .ssp-message-head::after{background:var(--cm-rule)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-cheongmyeong-academy::before{inset:0 0 auto 0;height:.35rem;border:0;box-shadow:none;filter:none;opacity:1;background:var(--cm-navy)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-cheongmyeong-academy::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-cheongmyeong-academy:not(.ssp-off-ncolor) .ssp-message-head{color:var(--cm-navy)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-cheongmyeong-academy:not(.ssp-off-font) .ssp-message-head{font:700 .78rem/1.3 var(--cm-sans);letter-spacing:.2em}
+.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-decor) .ssp-message-head::before{width:.62rem;height:.62rem;background:var(--cm-navy);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
+.ssp-message-user.ssp-skin-cheongmyeong-academy:not(.ssp-off-decor) .ssp-message-head::before{transform:none;background:var(--cm-pink)}
+.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-decor) .ssp-message-head::after{background:var(--cm-rule)}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-card) .ssp-image-shell{margin:.8rem auto 1.5rem;box-shadow:0 3px 0 var(--cm-mint)}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-cheongmyeong-academy:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}

@@ -1,22 +1,22 @@
 @import url("https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400%3B700&family=Cinzel:wght@500%3B600&display=swap");
 /* Spark compiled skin (3-way color): hogwarts-great-hall — 호그와트 · 대연회장 */
-.ssp-message.ssp-skin-hogwarts-great-hall{--gh-night:#0a0d1b;--gh-ink:#d6cfbe;--gh-strong:#f3ead6;--gh-mute:#a59d88;--gh-gold:#dcb96c;--gh-gold-rgb:220,185,108;--gh-line:rgba(220,185,108,.24);--gh-line-strong:rgba(220,185,108,.55);--gh-pink:#e08aa6;--gh-pink-rgb:224,138,166;--gh-serif:"Nanum Myeongjo","Noto Serif KR",serif;--gh-numeral:"Cinzel","Nanum Myeongjo",serif}
+.ssp-message.ssp-skin-hogwarts-great-hall{--gh-night:#0a0d1b;--gh-ink:#d6cfbe;--gh-strong:#f3ead6;--gh-mute:#a59d88;--gh-gold:#dcb96c;--gh-gold-rgb:220,185,108;--gh-line:rgba(220,185,108,.24);--gh-line-strong:rgba(220,185,108,.55);--gh-pink:#e08aa6;--gh-pink-rgb:224,138,166;--gh-serif:"Nanum Myeongjo","Noto Serif KR",serif;--gh-numeral:"Cinzel","Nanum Myeongjo",serif;--ssp-accent:var(--gh-gold-rgb);--ssp-default-cue:var(--gh-gold-rgb)}}
 .ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg){--ssp-accent:var(--gh-gold-rgb);--ssp-default-cue:var(--gh-gold-rgb);background:radial-gradient(100% 40% at 50% 0,rgba(60,70,130,.35),transparent 75%),linear-gradient(180deg,#0f1430,var(--gh-night) 60%,#110d0a);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-ncolor){color:var(--gh-ink)}
 .ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-font){font-family:var(--gh-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-hogwarts-great-hall::before{inset:.35rem;border:1px solid var(--gh-line);box-shadow:none;filter:none;opacity:1}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-ambient{display:block}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-glint,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-f2,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-f4{display:none}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-fall{position:absolute;top:8%;width:4px;height:16px;background:linear-gradient(#fff6dc,#e9dcc0);box-shadow:0 -7px 8px -1px rgba(255,200,110,.7);animation:gh-float 7s ease-in-out infinite}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-fall::before{content:"";position:absolute;left:-1px;top:-8px;width:6px;height:8px;border-radius:50% 50% 40% 40%/60% 60% 40% 40%;background:radial-gradient(ellipse at 50% 70%,#fff4c8,#ffb347 60%,transparent 72%)}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-f1{left:12%}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-f3{left:54%;top:4%;animation-delay:-2.4s;animation-duration:8s}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-f5{left:88%;top:12%;animation-delay:-4.8s;animation-duration:9s}
-.ssp-message:not(.ssp-off-bg).ssp-skin-hogwarts-great-hall:not(.ssp-off-ncolor) .ssp-message-head{color:var(--gh-gold)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-hogwarts-great-hall:not(.ssp-off-font) .ssp-message-head{font:600 .78rem/1.3 var(--gh-numeral);letter-spacing:.16em}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-message-head::before{width:.32rem;height:.7rem;clip-path:none;background:linear-gradient(#fff6dc,#e9dcc0);box-shadow:0 -4px 5px rgba(255,200,110,.7)}
-.ssp-message-user.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-message-head::before{transform:none}
-.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,var(--gh-line-strong),transparent 82%)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-hogwarts-great-hall::before{inset:.35rem;border:1px solid var(--gh-line);box-shadow:none;filter:none;opacity:1}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-ambient{display:block}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-glint,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-f2,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-f4{display:none}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-fall{position:absolute;top:8%;width:4px;height:16px;background:linear-gradient(#fff6dc,#e9dcc0);box-shadow:0 -7px 8px -1px rgba(255,200,110,.7);animation:gh-float 7s ease-in-out infinite}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-fall::before{content:"";position:absolute;left:-1px;top:-8px;width:6px;height:8px;border-radius:50% 50% 40% 40%/60% 60% 40% 40%;background:radial-gradient(ellipse at 50% 70%,#fff4c8,#ffb347 60%,transparent 72%)}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-f1{left:12%}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-f3{left:54%;top:4%;animation-delay:-2.4s;animation-duration:8s}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-f5{left:88%;top:12%;animation-delay:-4.8s;animation-duration:9s}
+.ssp-message:not(.ssp-off-decor).ssp-skin-hogwarts-great-hall:not(.ssp-off-ncolor) .ssp-message-head{color:var(--gh-gold)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-hogwarts-great-hall:not(.ssp-off-font) .ssp-message-head{font:600 .78rem/1.3 var(--gh-numeral);letter-spacing:.16em}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-message-head::before{width:.32rem;height:.7rem;clip-path:none;background:linear-gradient(#fff6dc,#e9dcc0);box-shadow:0 -4px 5px rgba(255,200,110,.7)}
+.ssp-message-user.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-message-head::before{transform:none}
+.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-decor) .ssp-message-head::after{background:linear-gradient(90deg,var(--gh-line-strong),transparent 82%)}
 .ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-card) .ssp-image-shell{width:min(16rem,74%);margin:.9rem auto 1.6rem;padding:3px;background:linear-gradient(145deg,#f1d894,#a47a2c 30%,#e8c877 52%,#8a6418);clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%)}
 .ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-card) .ssp-avatar-frame{aspect-ratio:4/5;clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%);filter:none;-webkit-mask-image:none;mask-image:none;object-position:center 22%}
 .ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-hogwarts-great-hall:not(.ssp-off-card) .ssp-orbit-dot{display:none}

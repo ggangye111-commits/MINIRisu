@@ -1,17 +1,17 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400%3B500%3B700&family=Cormorant+Garamond:ital,wght@0,500%3B1,500&display=swap");
 /* Spark compiled skin (3-way color): mesu-therapy-salon — 메스 테라피 M · 살롱 */
-.ssp-message.ssp-skin-mesu-therapy-salon{--ms-ground:#1b1a1c;--ms-raise:#232124;--ms-ink:#ece9e2;--ms-strong:#f6f3ec;--ms-sub:#b8b2a5;--ms-rule:#3a3226;--ms-gold:#b9975b;--ms-gold-hi:#e2c58c;--ms-gold-rgb:226,197,140;--ms-rose:#e89aa8;--ms-rose-rgb:232,154,168;--ms-sans:"Noto Sans KR",sans-serif;--ms-italic:"Cormorant Garamond",serif}
+.ssp-message.ssp-skin-mesu-therapy-salon{--ms-ground:#1b1a1c;--ms-raise:#232124;--ms-ink:#ece9e2;--ms-strong:#f6f3ec;--ms-sub:#b8b2a5;--ms-rule:#3a3226;--ms-gold:#b9975b;--ms-gold-hi:#e2c58c;--ms-gold-rgb:226,197,140;--ms-rose:#e89aa8;--ms-rose-rgb:232,154,168;--ms-sans:"Noto Sans KR",sans-serif;--ms-italic:"Cormorant Garamond",serif;--ssp-accent:var(--ms-gold-rgb);--ssp-default-cue:var(--ms-gold-rgb)}}
 .ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-bg){--ssp-accent:var(--ms-gold-rgb);--ssp-default-cue:var(--ms-gold-rgb);background:var(--ms-ground);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-ncolor){color:var(--ms-ink)}
 .ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-font){font-family:var(--ms-sans)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-mesu-therapy-salon::before{inset:0;border:0;border-top:1px solid var(--ms-gold);box-shadow:none;filter:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-mesu-therapy-salon::after{display:none}
-.ssp-message:not(.ssp-off-bg).ssp-skin-mesu-therapy-salon:not(.ssp-off-ncolor) .ssp-message-head{color:var(--ms-gold-hi)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-mesu-therapy-salon:not(.ssp-off-font) .ssp-message-head{font:500 .76rem/1.3 var(--ms-sans);letter-spacing:.28em}
-.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-bg) .ssp-message-head::before{content:"M";width:auto;height:auto;clip-path:none;background:none;color:var(--ms-gold)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-mesu-therapy-salon:not(.ssp-off-font) .ssp-message-head::before{font:italic 500 1.05rem/1 var(--ms-italic);letter-spacing:0}
-.ssp-message-user.ssp-skin-mesu-therapy-salon:not(.ssp-off-bg) .ssp-message-head::before{transform:none}
-.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-bg) .ssp-message-head::after{background:var(--ms-rule)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-mesu-therapy-salon::before{inset:0;border:0;border-top:1px solid var(--ms-gold);box-shadow:none;filter:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-mesu-therapy-salon::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-mesu-therapy-salon:not(.ssp-off-ncolor) .ssp-message-head{color:var(--ms-gold-hi)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-mesu-therapy-salon:not(.ssp-off-font) .ssp-message-head{font:500 .76rem/1.3 var(--ms-sans);letter-spacing:.28em}
+.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-decor) .ssp-message-head::before{content:"M";width:auto;height:auto;clip-path:none;background:none;color:var(--ms-gold)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-mesu-therapy-salon:not(.ssp-off-font) .ssp-message-head::before{font:italic 500 1.05rem/1 var(--ms-italic);letter-spacing:0}
+.ssp-message-user.ssp-skin-mesu-therapy-salon:not(.ssp-off-decor) .ssp-message-head::before{transform:none}
+.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-decor) .ssp-message-head::after{background:var(--ms-rule)}
 .ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:1px solid var(--ms-gold);padding:5px;background:var(--ms-raise)}
 .ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-mesu-therapy-salon:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}

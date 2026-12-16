@@ -1,16 +1,16 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B700&family=Cormorant+Garamond:ital,wght@1,500%3B1,600&display=swap");
 /* Spark compiled skin (3-way color): diabolik-lovers — 디아볼릭 러버즈 · 장미 저택 */
-.ssp-message.ssp-skin-diabolik-lovers{--dv-wine:#2a0a10;--dv-deep:#1c060a;--dv-ink:#f4e8e4;--dv-strong:#fbf3f0;--dv-sub:#c8aeb0;--dv-rose:#e3a9b2;--dv-rose-rgb:227,169,178;--dv-crimson:#c4182b;--dv-crimson-rgb:196,24,43;--dv-blood:#6e0d18;--dv-line:rgba(227,169,178,.3);--dv-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--dv-italic:"Cormorant Garamond",serif}
+.ssp-message.ssp-skin-diabolik-lovers{--dv-wine:#2a0a10;--dv-deep:#1c060a;--dv-ink:#f4e8e4;--dv-strong:#fbf3f0;--dv-sub:#c8aeb0;--dv-rose:#e3a9b2;--dv-rose-rgb:227,169,178;--dv-crimson:#c4182b;--dv-crimson-rgb:196,24,43;--dv-blood:#6e0d18;--dv-line:rgba(227,169,178,.3);--dv-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--dv-italic:"Cormorant Garamond",serif;--ssp-accent:var(--dv-rose-rgb);--ssp-default-cue:var(--dv-rose-rgb)}}
 .ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-bg){--ssp-accent:var(--dv-rose-rgb);--ssp-default-cue:var(--dv-rose-rgb);background:radial-gradient(70% 40% at 50% 0,rgba(196,24,43,.22),transparent 72%),linear-gradient(180deg,var(--dv-wine),var(--dv-deep));backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-ncolor){color:var(--dv-ink)}
 .ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-font){font-family:var(--dv-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-diabolik-lovers::before{inset:.35rem;border:1px solid var(--dv-line);box-shadow:inset 0 0 0 3px var(--dv-wine),inset 0 0 0 4px rgba(227,169,178,.2);filter:none;opacity:1}
-.ssp-message:not(.ssp-off-bg).ssp-skin-diabolik-lovers::after{inset:.9rem .9rem auto .9rem;height:6px;background:radial-gradient(circle 2px,rgba(227,169,178,.45) 95%,transparent) 0 0/10px 6px repeat-x;opacity:1;animation:none}
-.ssp-message:not(.ssp-off-bg).ssp-skin-diabolik-lovers:not(.ssp-off-ncolor) .ssp-message-head{color:var(--dv-rose)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-diabolik-lovers:not(.ssp-off-font) .ssp-message-head{font:italic 600 .98rem/1.3 var(--dv-italic);letter-spacing:.06em}
-.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-bg) .ssp-message-head::before{width:.42rem;height:.42rem;clip-path:none;border-radius:50% 0 50% 50%;background:var(--dv-crimson);transform:rotate(-45deg)}
-.ssp-message-user.ssp-skin-diabolik-lovers:not(.ssp-off-bg) .ssp-message-head::before{transform:rotate(-45deg)}
-.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-bg) .ssp-message-head::after{background:var(--dv-line)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-diabolik-lovers::before{inset:.35rem;border:1px solid var(--dv-line);box-shadow:inset 0 0 0 3px var(--dv-wine),inset 0 0 0 4px rgba(227,169,178,.2);filter:none;opacity:1}
+.ssp-message:not(.ssp-off-decor).ssp-skin-diabolik-lovers::after{inset:.9rem .9rem auto .9rem;height:6px;background:radial-gradient(circle 2px,rgba(227,169,178,.45) 95%,transparent) 0 0/10px 6px repeat-x;opacity:1;animation:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-diabolik-lovers:not(.ssp-off-ncolor) .ssp-message-head{color:var(--dv-rose)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-diabolik-lovers:not(.ssp-off-font) .ssp-message-head{font:italic 600 .98rem/1.3 var(--dv-italic);letter-spacing:.06em}
+.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-decor) .ssp-message-head::before{width:.42rem;height:.42rem;clip-path:none;border-radius:50% 0 50% 50%;background:var(--dv-crimson);transform:rotate(-45deg)}
+.ssp-message-user.ssp-skin-diabolik-lovers:not(.ssp-off-decor) .ssp-message-head::before{transform:rotate(-45deg)}
+.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-decor) .ssp-message-head::after{background:var(--dv-line)}
 .ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-card) .ssp-image-shell{margin:.8rem auto 1.6rem;border:2px solid var(--dv-rose);outline:1px solid var(--dv-line);outline-offset:5px}
 .ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-diabolik-lovers:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}

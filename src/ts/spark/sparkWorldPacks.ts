@@ -12,11 +12,11 @@ export type CutinKind =
     | 'crow' | 'crack' | 'bubbles' | 'shoji' | 'ferris' | 'signpost' | 'pokedex'
     | 'trial' | 'talisman' | 'marble' | 'spider' | 'redlight' | 'salon' | 'radar'
     | 'seal' | 'constellation' | 'curtain' | 'rose' | 'hologram' | 'fullmoon' | 'blade'
-    | 'magic' | 'ledger'
+    | 'magic' | 'ledger' | 'chainsaw'
 
 export type ParticleKind =
     | 'sparkle' | 'petal' | 'slash' | 'ring' | 'flake' | 'drop' | 'ember'
-    | 'bubble' | 'firefly' | 'ink' | 'diamond' | 'pixel' | 'feather'
+    | 'bubble' | 'firefly' | 'ink' | 'diamond' | 'pixel' | 'feather' | 'chainsaw'
 
 export interface SparkWorldPack {
     id: string
@@ -120,6 +120,12 @@ export const SPARK_WORLD_PACKS: Record<string, SparkWorldPack> = {
         accent: '#59c9e6', accentText: '#0f2848', text: '#f7fbff', muted: '#b2d4ec',
         cutinKind: 'windchime', cutinSubtitle: '玉折의 여름', particleKind: 'drop', particleColor: '#9be7ff', particleSecondary: '#ffffff',
         tipLabel: '▶ TIP', radius: '2px',
+    },
+    'chainsaw-devil': {
+        id: 'chainsaw-devil', surface: '#0a0a09', surfaceAlt: '#151614', border: 'rgba(255,59,29,0.62)',
+        accent: '#ff3b1d', accentText: '#0a0a09', text: '#f4f3ee', muted: '#989c94',
+        cutinKind: 'chainsaw', cutinSubtitle: '公安対魔特異4課', particleKind: 'chainsaw', particleColor: '#39ff5a', particleSecondary: '#ff3b1d',
+        tipLabel: '⚡ 公安4課', radius: '0px',
     },
     'zenin-afterdark': {
         id: 'zenin-afterdark', surface: '#080707', surfaceAlt: '#141110', border: 'rgba(239,231,218,0.28)',

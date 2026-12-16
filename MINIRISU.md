@@ -47,6 +47,7 @@ Maven Central sometimes answers 429; just retry.
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
 - 홈·상단·하단바 탈리스화(`Risuai`·`봇 관리`·`최근 대화한 봇`·`RisuRealm` → `서재`·`서재 관리`·`최근 읽은 목록`) 및 원탭 **외출 모드(전자책 리더 위장)** 추가 (`src/ts/gui/ebookStealthMode.svelte.ts`, 리디·밀리풍 미색 종이 조판, 스파크 화려한 테두리·파티클·컷인·프사 숨김, 채팅 내 모든 스파크 사진 카드·에셋메이드 삽화·이미지를 `[첨부 1]` 줄로 접고 탭할 때만 잠깐 보기)
+- 내장 스파크 새 테마 **`체인소 맨 · 공안 데블 헌터`(`chainsaw-devil`)** 추가 (스킨·월드팩·X자 전기톱 진입 컷인·터치 톱날 스플래터 & 드래그 참격 효과) 및 부분 켜기/끄기에서 **`채팅 뒷배경`(`bg`)** 과 **`테두리 · 배경 장식`(`decor`)** 을 모든 39개 테마에 걸쳐 별도 버튼으로 완전 분리
 
 ## Not done yet (Jeongmin decides when)
 - (none)

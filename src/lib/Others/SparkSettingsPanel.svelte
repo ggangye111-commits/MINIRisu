@@ -565,7 +565,8 @@
                 <span class="sp-preview-skin-tag">{skinLabelOf(previewSkinId)}</span>
             </div>
             <div class="chattext sp-preview-stage">
-                <section class="x-risu-ssp-message x-risu-ssp-skin-{previewSkinId} x-risu-ssp-message-char x-risu-ssp-message-current {previewOffClassString}" style="margin:0;width:100%;padding:0.65rem 0.9rem 0.75rem;">
+                <section class="x-risu-ssp-message x-risu-ssp-skin-{previewSkinId} x-risu-ssp-message-char x-risu-ssp-message-current {previewOffClassString}" style="margin:0;width:100%;padding:0.65rem 0.9rem 0.75rem;overflow:hidden;">
+                    <span class="x-risu-ssp-ambient" aria-hidden="true"><i class="x-risu-ssp-fall x-risu-ssp-f1"></i><i class="x-risu-ssp-fall x-risu-ssp-white x-risu-ssp-f2"></i><i class="x-risu-ssp-glint x-risu-ssp-g1"></i></span>
                     <div class="x-risu-ssp-message-head">
                         <span>{currentCharName || '캐릭터'}</span>
                     </div>
@@ -783,7 +784,7 @@
             </div>
 
             {#each [
-                { key: 'color', title: '색상 분리 (배경 · 나레이션 · 대사창)' },
+                { key: 'color', title: '배경 · 장식 · 글씨색 분리' },
                 { key: 'skin', title: '메시지 모양 (스파크 기본 8종)' },
                 { key: 'world', title: '미니리스 화면 · 연출' },
             ] as grp (grp.key)}

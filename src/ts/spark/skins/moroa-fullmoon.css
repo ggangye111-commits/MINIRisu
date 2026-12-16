@@ -1,17 +1,17 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400%3B500%3B600%3B700&family=Gowun+Batang:wght@400%3B700&display=swap");
 /* Spark compiled skin (3-way color): moroa-fullmoon — 모로아 · 보름달 도시 */
-.ssp-message.ssp-skin-moroa-fullmoon{--mo-plum:#3a2845;--mo-plum-light:#5a3f66;--mo-cream:#fff6e2;--mo-paper:#fdfaf4;--mo-gold:#c98a2b;--mo-gold-rgb:201,138,43;--mo-ink:#24192c;--mo-body:#33283d;--mo-sub:#5c4f66;--mo-rule:rgba(58,40,69,.16);--mo-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--mo-moon:"Gowun Batang","Noto Serif KR",serif}
+.ssp-message.ssp-skin-moroa-fullmoon{--mo-plum:#3a2845;--mo-plum-light:#5a3f66;--mo-cream:#fff6e2;--mo-paper:#fdfaf4;--mo-gold:#c98a2b;--mo-gold-rgb:201,138,43;--mo-ink:#24192c;--mo-body:#33283d;--mo-sub:#5c4f66;--mo-rule:rgba(58,40,69,.16);--mo-serif:"Noto Serif KR","Noto Serif CJK KR",serif;--mo-moon:"Gowun Batang","Noto Serif KR",serif;--ssp-accent:58,40,69;--ssp-default-cue:201,138,43}}
 .ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-bg){--ssp-accent:58,40,69;--ssp-default-cue:201,138,43;--ssp-skin-pov-name:var(--mo-plum);--ssp-skin-history-bg:var(--mo-paper);background:radial-gradient(60% 30% at 50% 0,var(--mo-cream),var(--mo-paper) 70%);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-ncolor){--ssp-skin-strong:var(--mo-ink);--ssp-skin-translation:#5b4d65;--ssp-skin-history-ink:var(--mo-body);color:var(--mo-body)}
 .ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#6b5d75}
 .ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-font){font-family:var(--mo-serif)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-moroa-fullmoon::before{inset:0 0 auto 0;height:.9rem;border:0;box-shadow:none;filter:none;opacity:.9;background:linear-gradient(135deg,transparent 50%,var(--mo-plum) 50%) 0 100%/14px 7px repeat-x,linear-gradient(var(--mo-plum),var(--mo-plum)) 0 0/100% 3px no-repeat}
-.ssp-message:not(.ssp-off-bg).ssp-skin-moroa-fullmoon::after{display:none}
-.ssp-message:not(.ssp-off-bg).ssp-skin-moroa-fullmoon:not(.ssp-off-ncolor) .ssp-message-head{color:var(--mo-plum)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-moroa-fullmoon:not(.ssp-off-font) .ssp-message-head{font:700 .82rem/1.3 var(--mo-moon);letter-spacing:.14em}
-.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-bg) .ssp-message-head::before{width:.6rem;height:.6rem;clip-path:none;border-radius:50%;background:none;box-shadow:inset -.18rem .06rem 0 var(--mo-gold)}
-.ssp-message-user.ssp-skin-moroa-fullmoon:not(.ssp-off-bg) .ssp-message-head::before{transform:none}
-.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-bg) .ssp-message-head::after{background:var(--mo-rule)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-moroa-fullmoon::before{inset:0 0 auto 0;height:.9rem;border:0;box-shadow:none;filter:none;opacity:.9;background:linear-gradient(135deg,transparent 50%,var(--mo-plum) 50%) 0 100%/14px 7px repeat-x,linear-gradient(var(--mo-plum),var(--mo-plum)) 0 0/100% 3px no-repeat}
+.ssp-message:not(.ssp-off-decor).ssp-skin-moroa-fullmoon::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-moroa-fullmoon:not(.ssp-off-ncolor) .ssp-message-head{color:var(--mo-plum)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-moroa-fullmoon:not(.ssp-off-font) .ssp-message-head{font:700 .82rem/1.3 var(--mo-moon);letter-spacing:.14em}
+.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-decor) .ssp-message-head::before{width:.6rem;height:.6rem;clip-path:none;border-radius:50%;background:none;box-shadow:inset -.18rem .06rem 0 var(--mo-gold)}
+.ssp-message-user.ssp-skin-moroa-fullmoon:not(.ssp-off-decor) .ssp-message-head::before{transform:none}
+.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-decor) .ssp-message-head::after{background:var(--mo-rule)}
 .ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-card) .ssp-image-shell{width:min(16rem,74%);margin:1rem auto 1.6rem;border-radius:50%;aspect-ratio:1;box-shadow:0 0 0 3px var(--mo-cream),0 0 0 4px var(--mo-gold),0 0 30px 10px rgba(255,236,190,.8)}
 .ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-card) .ssp-avatar-frame{width:100%;height:100%;aspect-ratio:1;border-radius:50%;object-position:center 22%;filter:none;-webkit-mask-image:none;mask-image:none}
 .ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-moroa-fullmoon:not(.ssp-off-card) .ssp-orbit-dot{display:none}

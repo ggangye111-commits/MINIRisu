@@ -32,6 +32,7 @@ export const SPARK_SKINS: readonly SparkSkinMeta[] = [
     { id: 'hogwarts-great-hall', label: '호그와트 · 대연회장', description: '별이 뜬 천장, 떠다니는 촛불, 금빛 방패 문장.' },
     { id: 'hogwarts-pensieve', label: '호그와트 · 펜시브 은빛 기억', description: '은빛 수면과 짙은 남색 유리, 기억이 든 유리병.' },
     { id: 'jjk-jade-summer', label: '주술회전 · 옥절의 여름', description: '한여름 하늘, 사선 자막 띠와 이름표, 흔들리는 풍경.' },
+    { id: 'chainsaw-devil', label: '체인소 맨 · 공안 데블 헌터', description: '칠흑 잉크, 블러드 오렌지와 네온 애시드 그린 하프톤, 톱날 컷과 공안 블라인드.' },
     { id: 'zenin-afterdark', label: '젠인 · 밤의 남자', description: '검정과 상아색, 담뱃불 주황 불씨, 영화 레터박스.' },
     { id: 'uchiha-crow-ink', label: '우치하 · 까마귀와 먹', description: '비 그친 밤의 먹빛, 붉은 달, 까마귀와 사륜안.' },
     { id: 'shigaraki-decay-bar', label: '시가라키 · 영업 끝난 바', description: '낡은 바, 천장 등 호박색, 먼지 낀 회청색.' },
@@ -131,6 +132,29 @@ const SPARK_BILINGUAL_CONTRAST_CSS = risuClassSelectors(`
 `)
 
 const SPARK_WORLD_EXTRA_CSS = risuClassSelectors(`
+/* Independent Background (ssp-off-bg) vs. Border & Ambient Decoration (ssp-off-decor) separation */
+.ssp-message.ssp-off-bg{
+    background:transparent!important;
+    background-image:none!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+}
+.ssp-message.ssp-off-decor::before,
+.ssp-message.ssp-off-decor::after,
+.ssp-message.ssp-off-decor .ssp-ambient,
+.ssp-message.ssp-off-decor .ssp-message-head::before,
+.ssp-message.ssp-off-decor .ssp-message-head::after{
+    display:none!important;
+}
+.ssp-message.ssp-off-decor .ssp-message-head{
+    background:transparent!important;
+    clip-path:none!important;
+    box-shadow:none!important;
+    border:0!important;
+    padding-left:0!important;
+    padding-right:0!important;
+}
+
 /* Original Spark BASE_STYLE_RULES: prevent RisuAI's <mark risu-mark="quote1/2"> from overriding dialogue box text color! */
 .spark-edit-cue-dialogue mark[risu-mark="quote1"],
 .spark-edit-cue-dialogue mark[risu-mark="quote2"],

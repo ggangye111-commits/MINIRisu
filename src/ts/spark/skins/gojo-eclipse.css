@@ -1,15 +1,15 @@
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400%3B500%3B600%3B700&family=Zen+Kaku+Gothic+New:wght@500%3B700&display=swap");
 /* Spark compiled skin (3-way color): gojo-eclipse — 고죠 · 최강의 일식 */
-.ssp-message.ssp-skin-gojo-eclipse{--ge-bg:#040814;--ge-ink:#c6d2e6;--ge-strong:#f3f8ff;--ge-mute:#8d9bb4;--ge-cyan:#6fd4ff;--ge-cyan-rgb:111,212,255;--ge-ice:#c9f2ff;--ge-line:rgba(140,190,255,.18);--ge-line-strong:rgba(140,190,255,.46);--ge-disc:#02040a;--ge-thought:#a9bfe0;--ge-violet:#8a6bff;--ge-pink:#f3a9c4;--ge-pink-rgb:243,169,196;--ge-sans:"IBM Plex Sans KR","Noto Sans KR",sans-serif;--ge-latin:"Zen Kaku Gothic New","IBM Plex Sans KR",sans-serif}
+.ssp-message.ssp-skin-gojo-eclipse{--ge-bg:#040814;--ge-ink:#c6d2e6;--ge-strong:#f3f8ff;--ge-mute:#8d9bb4;--ge-cyan:#6fd4ff;--ge-cyan-rgb:111,212,255;--ge-ice:#c9f2ff;--ge-line:rgba(140,190,255,.18);--ge-line-strong:rgba(140,190,255,.46);--ge-disc:#02040a;--ge-thought:#a9bfe0;--ge-violet:#8a6bff;--ge-pink:#f3a9c4;--ge-pink-rgb:243,169,196;--ge-sans:"IBM Plex Sans KR","Noto Sans KR",sans-serif;--ge-latin:"Zen Kaku Gothic New","IBM Plex Sans KR",sans-serif;--ssp-accent:var(--ge-cyan-rgb);--ssp-default-cue:var(--ge-cyan-rgb)}}
 .ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-bg){--ssp-accent:var(--ge-cyan-rgb);--ssp-default-cue:var(--ge-cyan-rgb);background:radial-gradient(120% 60% at 50% 0,rgba(43,134,240,.16),transparent 70%),var(--ge-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-ncolor){color:var(--ge-ink)}
 .ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-font){font-family:var(--ge-sans)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-gojo-eclipse::before{border-color:var(--ge-line);box-shadow:0 0 18px rgba(var(--ge-cyan-rgb),.1),inset 0 0 22px rgba(var(--ge-cyan-rgb),.06)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-gojo-eclipse:not(.ssp-off-ncolor) .ssp-message-head{color:var(--ge-mute)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-gojo-eclipse:not(.ssp-off-font) .ssp-message-head{letter-spacing:.3em;font-weight:600}
-.ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-bg) .ssp-message-head::before{width:.6rem;height:.6rem;border-radius:50%;background:var(--ge-disc);clip-path:none;box-shadow:0 0 0 1px var(--ge-ice),0 0 8px 1px rgba(var(--ge-cyan-rgb),.8)}
-.ssp-message-user.ssp-skin-gojo-eclipse:not(.ssp-off-bg) .ssp-message-head::before{transform:none}
-.ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-bg) .ssp-message-head::after{background:linear-gradient(90deg,rgba(var(--ge-cyan-rgb),.45),transparent 82%)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-gojo-eclipse::before{border-color:var(--ge-line);box-shadow:0 0 18px rgba(var(--ge-cyan-rgb),.1),inset 0 0 22px rgba(var(--ge-cyan-rgb),.06)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-gojo-eclipse:not(.ssp-off-ncolor) .ssp-message-head{color:var(--ge-mute)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-gojo-eclipse:not(.ssp-off-font) .ssp-message-head{letter-spacing:.3em;font-weight:600}
+.ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-decor) .ssp-message-head::before{width:.6rem;height:.6rem;border-radius:50%;background:var(--ge-disc);clip-path:none;box-shadow:0 0 0 1px var(--ge-ice),0 0 8px 1px rgba(var(--ge-cyan-rgb),.8)}
+.ssp-message-user.ssp-skin-gojo-eclipse:not(.ssp-off-decor) .ssp-message-head::before{transform:none}
+.ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-decor) .ssp-message-head::after{background:linear-gradient(90deg,rgba(var(--ge-cyan-rgb),.45),transparent 82%)}
 .ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-card) .ssp-image-shell{width:min(17.5rem,80%);margin:1.1rem auto 1.6rem;border-radius:50%;aspect-ratio:1;box-shadow:0 0 0 2px var(--ge-ice),0 0 26px 6px rgba(var(--ge-cyan-rgb),.5),0 0 70px 14px rgba(43,134,240,.22)}
 .ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-card) .ssp-avatar-frame{width:100%;height:100%;aspect-ratio:1;border-radius:50%;object-position:center 22%;filter:none;-webkit-mask-image:none;mask-image:none}
 .ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-gojo-eclipse:not(.ssp-off-card) .ssp-image-shell::after{z-index:-1;width:auto;height:auto;border-radius:50%;opacity:1;background:none;transform:none}

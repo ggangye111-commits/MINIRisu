@@ -1,18 +1,18 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500%3B700%3B900&display=swap");
 /* Spark compiled skin (3-way color): pokemon-route — 포켓몬 · 모험의 길 */
-.ssp-message.ssp-skin-pokemon-route{--pr-blue:#2877ae;--pr-deep:#173f65;--pr-red:#df514b;--pr-yellow:#f4cf51;--pr-cream:#fff8e8;--pr-ink:#20344a;--pr-green:#4c865a;--pr-orange:#d28b32;--pr-sans:"Noto Sans KR",sans-serif}
+.ssp-message.ssp-skin-pokemon-route{--pr-blue:#2877ae;--pr-deep:#173f65;--pr-red:#df514b;--pr-yellow:#f4cf51;--pr-cream:#fff8e8;--pr-ink:#20344a;--pr-green:#4c865a;--pr-orange:#d28b32;--pr-sans:"Noto Sans KR",sans-serif;--ssp-accent:40,119,174;--ssp-default-cue:40,119,174}}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg){--ssp-accent:40,119,174;--ssp-default-cue:40,119,174;--ssp-skin-history-bg:var(--pr-cream);background:linear-gradient(180deg,#cfe8f7 0,var(--pr-cream) 22%);backdrop-filter:none;-webkit-backdrop-filter:none}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-ncolor){--ssp-skin-strong:var(--pr-ink);--ssp-skin-translation:#4a5d72;--ssp-skin-history-ink:var(--pr-ink);color:var(--pr-ink)}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-dcolor){--ssp-skin-thought-translation:#5a6d82}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-divider){--ssp-skin-pov-name:#fffaf0}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-font){font-family:var(--pr-sans)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-pokemon-route::before{inset:auto 0 0 0;height:.5rem;border:0;box-shadow:none;filter:none;opacity:1;background:repeating-linear-gradient(90deg,#4e9c55 0 6px,#5fb066 6px 12px)}
-.ssp-message:not(.ssp-off-bg).ssp-skin-pokemon-route::after{display:none}
-.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head{width:fit-content;padding:.2em .8em;color:#fff;background:var(--pr-blue);border-radius:3px}
-.ssp-message:not(.ssp-off-bg).ssp-skin-pokemon-route:not(.ssp-off-font) .ssp-message-head{font:900 .8rem/1.3 var(--pr-sans);letter-spacing:.06em}
-.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;border-radius:50%;background:var(--pr-yellow)}
-.ssp-message-user.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head::before{transform:none;background:var(--pr-red)}
-.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-bg) .ssp-message-head::after{display:none}
+.ssp-message:not(.ssp-off-decor).ssp-skin-pokemon-route::before{inset:auto 0 0 0;height:.5rem;border:0;box-shadow:none;filter:none;opacity:1;background:repeating-linear-gradient(90deg,#4e9c55 0 6px,#5fb066 6px 12px)}
+.ssp-message:not(.ssp-off-decor).ssp-skin-pokemon-route::after{display:none}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-decor) .ssp-message-head{width:fit-content;padding:.2em .8em;color:#fff;background:var(--pr-blue);border-radius:3px}
+.ssp-message:not(.ssp-off-decor).ssp-skin-pokemon-route:not(.ssp-off-font) .ssp-message-head{font:900 .8rem/1.3 var(--pr-sans);letter-spacing:.06em}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-decor) .ssp-message-head::before{width:.45rem;height:.45rem;clip-path:none;border-radius:50%;background:var(--pr-yellow)}
+.ssp-message-user.ssp-skin-pokemon-route:not(.ssp-off-decor) .ssp-message-head::before{transform:none;background:var(--pr-red)}
+.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-decor) .ssp-message-head::after{display:none}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-image-shell{margin:.7rem auto 1.5rem;border:3px solid #fff;border-radius:4px;box-shadow:0 0 0 2px var(--pr-deep),0 8px 16px rgba(23,63,101,.18)}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-image-shell::before,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-image-shell::after,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-orbit-star,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-orbit-dot{display:none}
 .ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-avatar,.ssp-message.ssp-skin-pokemon-route:not(.ssp-off-card) .ssp-avatar-frame{filter:none;-webkit-mask-image:none;mask-image:none}
