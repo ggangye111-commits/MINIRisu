@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tooltipRight } from "src/ts/gui/tooltip";
   import { getCharActivityBadge, getCharActivityLabel, type CharActivityState } from "src/ts/process/charActivity.svelte";
+  import { ebookStealthState } from "src/ts/gui/ebookStealthMode.svelte";
 
   interface Props {
     rounded: boolean;
@@ -49,7 +50,16 @@
       tabindex="0"
       data-char-id={chaId}
 >
-  {#if src}
+  {#if ebookStealthState.enabled && src !== "slot"}
+    <div
+      class="sidebar-avatar rounded-md flex items-center justify-center font-serif font-semibold text-sm select-none"
+      style:width={size + "px"}
+      style:height={size + "px"}
+      style:minWidth={size + "px"}
+    >
+      {(name ?? '').trim().slice(0, 1) || '·'}
+    </div>
+  {:else if src}
     {#if src === "slot"}
       {#await backgroundimg}
       <div
@@ -83,12 +93,12 @@
         style:width={size + "px"}
         style:height={size + "px"}
         style:minWidth={size + "px"}
-        style:background-image={resolvedBgImg ? `url('${resolvedBgImg}')` : undefined}
-        style:background-size={resolvedBgImg ? "cover" : undefined}
-        style:background-position={resolvedBgImg ? "center" : undefined}
+        style:background-image={!ebookStealthState.enabled && resolvedBgImg ? `url('${resolvedBgImg}')` : undefined}
+        style:background-size={!ebookStealthState.enabled && resolvedBgImg ? "cover" : undefined}
+        style:background-position={!ebookStealthState.enabled && resolvedBgImg ? "center" : undefined}
         class:rounded-md={!rounded} class:rounded-full={rounded}
       >
-      {#if !resolvedBgImg}
+      {#if !resolvedBgImg || ebookStealthState.enabled}
         {@render children?.()}
       {/if}
         </div>

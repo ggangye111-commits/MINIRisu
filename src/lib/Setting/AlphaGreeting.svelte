@@ -146,6 +146,8 @@
     let lineIsEgg = $state(false)
     let moodTimer: ReturnType<typeof setTimeout> | null = null
     let petTimer: ReturnType<typeof setTimeout> | null = null
+    import { ebookStealthState } from "src/ts/gui/ebookStealthMode.svelte";
+
     let petCount = 0
     let suppressNextClick = false
 
@@ -236,6 +238,27 @@
 </script>
 
 {#if variant === 'home'}
+    {#if ebookStealthState.enabled}
+        <section class="mb-4 rounded-lg border border-darkborderc/70 bg-darkbg/60 px-3 py-2.5" aria-label="메모 도우미">
+            <form class="flex items-center gap-2" onsubmit={submitQuickAsk}>
+                <input
+                    type="text"
+                    class="flex-1 min-w-0 bg-transparent text-xs text-textcolor placeholder:text-textcolor2 outline-none"
+                    placeholder="메모 검색 또는 질문 입력…"
+                    bind:value={quickInput}
+                />
+                {#if quickInput.trim()}
+                    <button type="submit" class="px-2 py-1 text-xs font-medium text-textcolor" aria-label="보내기">
+                        전송
+                    </button>
+                {:else}
+                    <button type="button" class="px-2 py-1 text-xs text-textcolor2 hover:text-textcolor" onclick={openChat}>
+                        메모창
+                    </button>
+                {/if}
+            </form>
+        </section>
+    {:else}
     <section class="alpha-home-card" aria-label="전담 개발자 A">
         <div class="alpha-home-top">
             <button
@@ -297,6 +320,7 @@
             </div>
         </div>
     </section>
+    {/if}
 {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->

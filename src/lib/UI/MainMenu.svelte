@@ -2,8 +2,8 @@
     import { DBState, settingsOpen } from 'src/ts/stores.svelte';
     import Hub from "./Realm/RealmMain.svelte";
     import { OpenRealmStore, RealmInitialOpenChar } from "src/ts/stores.svelte";
-    import { ArrowLeft, FolderCodeIcon, GlobeIcon, MailIcon, Send, BotIcon, HardDriveIcon, SettingsIcon, UserIcon, UsersIcon } from "@lucide/svelte";
-    import { getVersionString, openURL } from "src/ts/globalApi.svelte";
+    import { ArrowLeft, BookOpenIcon, FolderCodeIcon, GlobeIcon, MailIcon, Send, HardDriveIcon, SettingsIcon, UserIcon, UsersIcon } from "@lucide/svelte";
+    import { openURL } from "src/ts/globalApi.svelte";
     import { language } from "src/lang";
     import { getRisuHub, hubAdditionalHTML, type hubType } from "src/ts/characterCards";
     import { changeChar, getCharImage } from "src/ts/characters";
@@ -12,8 +12,8 @@
     import RisuHubIcon from "./Realm/RealmHubIcon.svelte";
     import RisuHubIconSkeleton from "./Realm/RealmHubIconSkeleton.svelte";
     import RealmBannerSkeleton from "./Realm/RealmBannerSkeleton.svelte";
-    import Title from "./Title.svelte";
     import AlphaGreeting from "../Setting/AlphaGreeting.svelte";
+    import { ebookStealthState, toggleEbookStealthMode } from "src/ts/gui/ebookStealthMode.svelte";
 
     const recentCharacters = $derived.by(() => {
         const chars = DBState.db?.characters ?? [];
@@ -104,14 +104,24 @@
     ];
 </script>
 <div class="h-full w-full flex flex-col overflow-y-auto items-center risu-home">
-    {#if !$OpenRealmStore}
-      <Title />
-      <h3 class="text-textcolor2 mt-1 risu-home-version">Version {getVersionString()}</h3>
-    {/if}
-    <div class="w-full flex p-4 flex-col text-textcolor max-w-4xl">
+    <div class="w-full flex p-4 pt-6 flex-col text-textcolor max-w-4xl">
       {#if !$OpenRealmStore}
-      {#if isTauriMobile}
-        <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
+      <div class="flex items-center justify-between pl-11 pr-10 mb-3">
+        <div class="flex items-baseline gap-2">
+          <h1 class="text-xl font-bold tracking-tight text-textcolor" style={ebookStealthState.enabled ? 'font-family: "Noto Serif KR", Georgia, serif;' : ''}>서재</h1>
+        </div>
+        <button
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all active:scale-95 {ebookStealthState.enabled ? 'bg-[#3a362e] text-[#f5f2eb] border-[#3a362e]' : 'bg-darkbg border-darkborderc/60 text-textcolor2 hover:text-textcolor'}"
+          onclick={() => toggleEbookStealthMode()}
+          title="밖에서 볼 때 전자책 리더 화면으로 전환하고 그림을 [첨부] 줄로 접습니다"
+        >
+          <BookOpenIcon size={13} />
+          <span>{ebookStealthState.enabled ? '전자책 모드 중' : '외출 모드'}</span>
+        </button>
+      </div>
+      {#if isTauriMobile || ebookStealthState.enabled}
+        <div class="mt-2 mb-4 w-full border-t border-t-selected"></div>
         <AlphaGreeting variant="home" />
         <div class="flex flex-wrap gap-2 mb-5">
           <button
@@ -119,8 +129,8 @@
             class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-darkbg border border-darkborderc/60 text-sm text-textcolor hover:bg-selected/60 active:scale-95 transition-all"
             onclick={() => { minirisuPanels.botManager = true }}
           >
-            <BotIcon size={16} />
-            <span>봇 관리</span>
+            <BookOpenIcon size={16} />
+            <span>서재 관리</span>
           </button>
           <button
             type="button"
@@ -138,48 +148,66 @@
             <SettingsIcon size={16} />
             <span>설정</span>
           </button>
-          {#if !DBState.db.hideRealm}
+          {#if !DBState.db.hideRealm && !ebookStealthState.enabled}
             <button
               type="button"
               class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-darkbg border border-darkborderc/60 text-sm text-textcolor2 hover:text-textcolor hover:bg-selected/60 active:scale-95 transition-all"
               onclick={() => { $OpenRealmStore = true }}
             >
               <GlobeIcon size={16} />
-              <span>RisuHub</span>
+              <span>카탈로그</span>
             </button>
           {/if}
         </div>
 
         {#if recentCharacters.length > 0}
-          <h2 class="text-lg font-bold mb-3 risu-home-section">
-            <span class="risu-home-heading">최근 대화한 봇</span>
+          <h2 class="text-base font-bold mb-3 risu-home-section">
+            <span class="risu-home-heading">최근 읽은 목록</span>
           </h2>
-          <div class="grid grid-cols-4 gap-3 w-full">
-            {#each recentCharacters as char (char.index)}
-              <button
-                type="button"
-                class="flex flex-col items-center gap-1.5 p-2 rounded-xl bg-darkbg border border-darkborderc/40 hover:bg-selected/50 active:scale-95 transition-all min-w-0"
-                onclick={() => { changeChar(char.index) }}
-              >
-                {#if char.image}
-                  {#await getCharImage(char.image, 'css')}
-                    <div class="w-14 h-14 rounded-lg bg-selected/60"></div>
-                  {:then styleCss}
-                    <div class="w-14 h-14 rounded-lg bg-cover bg-center shrink-0" style={styleCss}></div>
-                  {/await}
-                {:else}
-                  <div class="w-14 h-14 rounded-lg bg-selected flex items-center justify-center text-textcolor2 shrink-0">
-                    {#if char.type === 'group'}
-                      <UsersIcon size={22} />
-                    {:else}
-                      <UserIcon size={22} />
-                    {/if}
+          {#if ebookStealthState.enabled}
+            <div class="flex flex-col divide-y divide-darkborderc/50 border-y border-darkborderc/60 w-full">
+              {#each recentCharacters as char, idx (char.index)}
+                <button
+                  type="button"
+                  class="flex items-center justify-between py-2.5 px-2 text-left hover:bg-selected/40 active:bg-selected/60 transition-colors"
+                  onclick={() => { changeChar(char.index) }}
+                >
+                  <div class="flex items-baseline gap-3 min-w-0">
+                    <span class="text-xs text-textcolor2 tabular-nums shrink-0">{String(idx + 1).padStart(2, '0')}</span>
+                    <span class="text-sm text-textcolor truncate" style='font-family: "Noto Serif KR", Georgia, serif;'>{char.name}</span>
                   </div>
-                {/if}
-                <span class="text-xs text-textcolor w-full truncate text-center leading-tight">{char.name}</span>
-              </button>
-            {/each}
-          </div>
+                  <span class="text-xs text-textcolor2 shrink-0 ml-2">열기 ›</span>
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <div class="grid grid-cols-4 gap-3 w-full">
+              {#each recentCharacters as char (char.index)}
+                <button
+                  type="button"
+                  class="flex flex-col items-center gap-1.5 p-2 rounded-xl bg-darkbg border border-darkborderc/40 hover:bg-selected/50 active:scale-95 transition-all min-w-0"
+                  onclick={() => { changeChar(char.index) }}
+                >
+                  {#if char.image}
+                    {#await getCharImage(char.image, 'css')}
+                      <div class="w-14 h-14 rounded-lg bg-selected/60"></div>
+                    {:then styleCss}
+                      <div class="w-14 h-14 rounded-lg bg-cover bg-center shrink-0" style={styleCss}></div>
+                    {/await}
+                  {:else}
+                    <div class="w-14 h-14 rounded-lg bg-selected flex items-center justify-center text-textcolor2 shrink-0">
+                      {#if char.type === 'group'}
+                        <UsersIcon size={22} />
+                      {:else}
+                        <UserIcon size={22} />
+                      {/if}
+                    </div>
+                  {/if}
+                  <span class="text-xs text-textcolor w-full truncate text-center leading-tight">{char.name}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         {/if}
       {:else}
       <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>

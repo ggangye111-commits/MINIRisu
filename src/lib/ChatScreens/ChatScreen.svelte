@@ -11,6 +11,7 @@
     import BackgroundDom from "./BackgroundDom.svelte";
     import SideBarArrow from "../UI/GUI/SideBarArrow.svelte";
     import ModuleChatMenu from "../Setting/Pages/Module/ModuleChatMenu.svelte";
+    import { ebookStealthState } from "src/ts/gui/ebookStealthMode.svelte";
     let openChatList = $state(false)
     let openModuleList = $state(false)
 
@@ -32,7 +33,7 @@
     });
 </script>
 
-{#if DBState.db.theme === 'waifu'}
+{#if DBState.db.theme === 'waifu' && !ebookStealthState.enabled}
     <div class="grow h-full flex justify-center relative" style="{bgImg.length < 4 ? wallPaper : bgImg}">
         <SideBarArrow />
         <BackgroundDom />
@@ -47,7 +48,7 @@
             <DefaultChatScreen customStyle={`${externalStyles}backdrop-filter: blur(4px);`} bind:openChatList bind:openModuleList/>
         </div>
     </div>
-{:else if DBState.db.theme === 'waifuMobile'}
+{:else if DBState.db.theme === 'waifuMobile' && !ebookStealthState.enabled}
     <div class="grow h-full relative" style={bgImg.length < 4 ? wallPaper : bgImg}>
         <SideBarArrow />
         <BackgroundDom />
@@ -68,14 +69,16 @@
 {:else}
     <div class="grow h-full min-w-0 relative justify-center flex risu-main-stage" class:risu-stage-chat={$selectedCharID >= 0}>
         <SideBarArrow />
-        <BackgroundDom />
-        <div style={bgImg} class="h-full w-full" class:max-w-6xl={DBState.db.classicMaxWidth}>
-            {#if $selectedCharID >= 0}
+        {#if !ebookStealthState.enabled}
+            <BackgroundDom />
+        {/if}
+        <div style={ebookStealthState.enabled ? '' : bgImg} class="h-full w-full" class:max-w-6xl={DBState.db.classicMaxWidth}>
+            {#if $selectedCharID >= 0 && !ebookStealthState.enabled}
                 {#if DBState.db.characters[$selectedCharID].viewScreen !== 'none' && (DBState.db.characters[$selectedCharID].type === 'group' || (!DBState.db.characters[$selectedCharID].inlayViewScreen))}
                     <ResizeBox />
                 {/if}
             {/if}
-            <DefaultChatScreen customStyle={bgImg.length > 2 ? `${externalStyles}`: ''} bind:openChatList bind:openModuleList/>
+            <DefaultChatScreen customStyle={!ebookStealthState.enabled && bgImg.length > 2 ? `${externalStyles}`: ''} bind:openChatList bind:openModuleList/>
         </div>
     </div>
 {/if}

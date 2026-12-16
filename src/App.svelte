@@ -74,6 +74,7 @@
     import { RISU_APP_INTERNAL_DRAG_TYPE, RISU_SIDEBAR_DRAG_TYPE } from './ts/dragTypes';
     import { startAuroraArt } from './ts/gui/auroraArt';
     import { ColorSchemeTypeStore } from './ts/gui/colorscheme';
+    import { ebookStealthState, syncEbookStealthRootClass } from './ts/gui/ebookStealthMode.svelte';
 
 
   
@@ -96,6 +97,10 @@
     const markAppInternalDrag = (e:DragEvent) => {
         e.dataTransfer?.setData(RISU_APP_INTERNAL_DRAG_TYPE, 'true')
     }
+
+    $effect(() => {
+        syncEbookStealthRootClass(ebookStealthState.enabled)
+    })
 
     // The Aurora theme styles the whole app from styles.css, keyed on these classes
     $effect(() => {
@@ -162,7 +167,7 @@
 
     $effect(() => {
         const idx = $selectedCharID
-        if (idx < 0 || !activeSparkConfig.enabled || $sideBarStore || $settingsOpen) return
+        if (idx < 0 || ebookStealthState.enabled || !activeSparkConfig.enabled || $sideBarStore || $settingsOpen) return
         const char = DBState.db.characters?.[idx]
         if (!char?.chaId) return
         if (!shouldShowDailyCutin(char.chaId, char.name)) return
@@ -246,7 +251,7 @@
             })
             if('mediaSession' in navigator){
                 navigator.mediaSession.metadata = new MediaMetadata({
-                    title: 'Risuai'
+                    title: '서재'
                 })
             }
             break
@@ -395,7 +400,7 @@
     {#if readingModeState.activeVn}
         <VisualNovelReaderModal session={readingModeState.activeVn} />
     {/if}
-    {#if activeSparkCutin}
+    {#if activeSparkCutin && (!ebookStealthState.enabled || activeSparkCutin.preview)}
         <SparkCutinOverlay
             skinId={activeSparkCutin.skinId}
             name={activeSparkCutin.name}
@@ -406,7 +411,7 @@
         />
     {/if}
     <SparkTouchEffects
-        enabled={activeSparkConfig.enabled && activeSparkConfig.parts.touchEffects}
+        enabled={!ebookStealthState.enabled && activeSparkConfig.enabled && activeSparkConfig.parts.touchEffects}
         skinId={activeSparkConfig.partSkinMap.touchEffects ?? activeSparkConfig.skinId}
     />
     <ImageQuickZoom />

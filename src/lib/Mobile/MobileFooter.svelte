@@ -11,8 +11,8 @@
         <button class="flex justify-center items-center flex-col gap-2 w-20" class:text-textcolor={$MobileGUIStack === 0} onclick={() => {
             MobileGUIStack.set(0)
         }}>
-            <GlobeIcon size={24} />
-            <span class="text-xs">RisuRealm</span>
+            <BookIcon size={24} />
+            <span class="text-xs">서재</span>
         </button>
         <button class="flex justify-center items-center flex-col gap-2 w-20" class:text-textcolor={$MobileGUIStack === 1} onclick={() => {
             MobileGUIStack.set(1)

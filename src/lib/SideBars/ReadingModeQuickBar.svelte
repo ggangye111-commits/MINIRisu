@@ -1,6 +1,7 @@
 <script lang="ts">
     import { RotateCcwIcon } from "@lucide/svelte";
     import { DBState, selectedCharID } from "src/ts/stores.svelte";
+    import { ebookStealthState, toggleEbookStealthMode } from "src/ts/gui/ebookStealthMode.svelte";
     import {
         buildReadingMsgKey,
         ensureRoomReadingBaseline,
@@ -95,7 +96,16 @@
             onclick={() => setBreathSplitEnabled(!breathSplit)}
             title="긴 서술 문단을 1~2문장 호흡 단위로 자동 줄나눔"
         >
-            호흡 쪼개기
+            호흡
+        </button>
+        <button
+            type="button"
+            class="rmq-breath"
+            class:rmq-stealth-on={ebookStealthState.enabled}
+            onclick={() => toggleEbookStealthMode()}
+            title="외출 모드: 리디·밀리풍 전자책 페이지로 위장하고 그림을 [첨부] 줄로 접기"
+        >
+            외출
         </button>
     </div>
 </div>
@@ -166,5 +176,10 @@
         color: #6ee7b7;
         background: rgba(52, 211, 153, 0.14);
         border-color: rgba(52, 211, 153, 0.4);
+    }
+    .rmq-stealth-on {
+        color: #f5f2eb;
+        background: #3a362e;
+        border-color: #3a362e;
     }
 </style>

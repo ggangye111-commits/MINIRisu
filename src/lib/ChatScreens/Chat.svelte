@@ -28,6 +28,7 @@
     import PartialEditController from './PartialEditController.svelte';
     import { getLLMCache, setLLMCache } from "../../ts/translator/translator"
     import { bubbleActionConfig, type BubbleActionPlacement } from "src/ts/gui/chatBubbleActions.svelte"
+    import { ebookStealthState } from "src/ts/gui/ebookStealthMode.svelte"
 
     let translating = $state(false)
     let editMode = $state(false)
@@ -1031,7 +1032,7 @@
 {/snippet}
 
 {#snippet senderIcon(options:{rounded?:boolean,styleFix?:string} = {})}
-    {#if !blankMessage && !$HideIconStore}
+    {#if !blankMessage && !$HideIconStore && !ebookStealthState.enabled}
         {#if DBState.db.characters[selIdState.selId]?.chaId === "§playground"}
         <div class="shadow-lg border-textcolor2 border flex justify-center items-center text-textcolor2" style={options?.styleFix ?? `height:${DBState.db.iconsize * 3.5 / 100}rem;width:${DBState.db.iconsize * 3.5 / 100}rem;min-width:${DBState.db.iconsize * 3.5 / 100}rem`}
             class:rounded-md={options?.rounded} class:rounded-full={options?.rounded}>

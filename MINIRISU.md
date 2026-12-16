@@ -46,7 +46,7 @@ Maven Central sometimes answers 429; just retry.
 ## Waiting for the next build
 Changes pushed to `main` but not yet in a released APK. Whoever bumps the version moves these into
 `src-tauri/android-release-notes.md` and empties this list.
-- (none — 1.6.0 released 2026-12-16)
+- 홈·상단·하단바 탈리스화(`Risuai`·`봇 관리`·`최근 대화한 봇`·`RisuRealm` → `서재`·`서재 관리`·`최근 읽은 목록`) 및 원탭 **외출 모드(전자책 리더 위장)** 추가 (`src/ts/gui/ebookStealthMode.svelte.ts`, 리디·밀리풍 미색 종이 조판, 스파크 화려한 테두리·파티클·컷인·프사 숨김, 채팅 내 모든 스파크 사진 카드·에셋메이드 삽화·이미지를 `[첨부 1]` 줄로 접고 탭할 때만 잠깐 보기)
 
 ## Not done yet (Jeongmin decides when)
 - (none)

@@ -2276,3 +2276,242 @@ html.risu-aurora .risu-flag-grid > button[aria-pressed="true"] {
     color: var(--risu-theme-textcolor);
     opacity: 0.92;
 }
+
+/* ==========================================================================
+   MINIRisu Outing / E-Book Reader Stealth Mode (`html.minirisu-ebook-mode`)
+   Disguises the entire app as a calm paper e-book reader (Ridi / Millie tone).
+   ========================================================================== */
+html.minirisu-ebook-mode,
+html.minirisu-ebook-mode body {
+    --risu-theme-bgcolor: #f5f2eb !important;
+    --risu-theme-darkbg: #ece8df !important;
+    --risu-theme-borderc: #d6d0c4 !important;
+    --risu-theme-darkborderc: #ddd7cb !important;
+    --risu-theme-selected: #e2ddd2 !important;
+    --risu-theme-textcolor: #22201c !important;
+    --risu-theme-textcolor2: #6f6a60 !important;
+    --risu-theme-darkbutton: #e5e0d5 !important;
+    --aurora-bg: #f5f2eb !important;
+    --aurora-surface: #ece8df !important;
+    --aurora-fill: #e8e3d9 !important;
+    --aurora-bubble: #f5f2eb !important;
+    --aurora-line: rgba(34, 32, 28, 0.12) !important;
+    background: #f5f2eb !important;
+    color: #22201c !important;
+}
+
+/* Hide aurora canvas / custom wallpapers / neon glows in e-book mode */
+html.minirisu-ebook-mode canvas.risu-aurora-canvas,
+html.minirisu-ebook-mode .risu-main-stage::before,
+html.minirisu-ebook-mode .risu-main-stage::after {
+    display: none !important;
+}
+
+html.minirisu-ebook-mode .risu-main-stage,
+html.minirisu-ebook-mode .default-chat-screen,
+html.minirisu-ebook-mode .risu-home {
+    background: #f5f2eb !important;
+    color: #22201c !important;
+}
+
+/* Flatten Spark skin frames, ambient petals/stars, neon borders & dark cards into a clean book page */
+html.minirisu-ebook-mode .x-risu-ssp-message,
+html.minirisu-ebook-mode .ssp-message {
+    background: transparent !important;
+    background-image: none !important;
+    color: #22201c !important;
+    -webkit-text-fill-color: #22201c !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    text-shadow: none !important;
+    padding-top: 0.45rem !important;
+    padding-bottom: 0.65rem !important;
+    font-family: "Noto Serif KR", "RIDIBatang", "Nanum Myeongjo", Georgia, Batang, serif !important;
+}
+
+html.minirisu-ebook-mode .x-risu-ssp-message::before,
+html.minirisu-ebook-mode .x-risu-ssp-message::after,
+html.minirisu-ebook-mode .ssp-message::before,
+html.minirisu-ebook-mode .ssp-message::after,
+html.minirisu-ebook-mode .x-risu-ssp-ambient,
+html.minirisu-ebook-mode .ssp-ambient,
+html.minirisu-ebook-mode .x-risu-ssp-orbit-star,
+html.minirisu-ebook-mode .ssp-orbit-star,
+html.minirisu-ebook-mode .x-risu-ssp-message-head,
+html.minirisu-ebook-mode .ssp-message-head,
+html.minirisu-ebook-mode .x-risu-spark-cue-spark,
+html.minirisu-ebook-mode .spark-cue-spark {
+    display: none !important;
+}
+
+/* Book typography for narration, dialogue, bilingual subtitles, and inline quotes */
+html.minirisu-ebook-mode .x-risu-ssp-copy,
+html.minirisu-ebook-mode .ssp-copy,
+html.minirisu-ebook-mode .spark-body-host {
+    font-family: "Noto Serif KR", "RIDIBatang", "Nanum Myeongjo", Georgia, Batang, serif !important;
+    color: #22201c !important;
+    line-height: 1.82 !important;
+    letter-spacing: -0.005em !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-edit-narration,
+html.minirisu-ebook-mode .spark-edit-narration {
+    color: #22201c !important;
+    -webkit-text-fill-color: #22201c !important;
+    text-shadow: none !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-edit-cue-label,
+html.minirisu-ebook-mode .spark-edit-cue-label {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+    padding: 0 !important;
+    margin: 0.7em 0 0.15em !important;
+    color: #3d3932 !important;
+    -webkit-text-fill-color: #3d3932 !important;
+    font-family: "Noto Serif KR", "RIDIBatang", Georgia, serif !important;
+    font-size: 0.86em !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em !important;
+    text-shadow: none !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-edit-cue-label::before,
+html.minirisu-ebook-mode .x-risu-spark-edit-cue-label::after,
+html.minirisu-ebook-mode .spark-edit-cue-label::before,
+html.minirisu-ebook-mode .spark-edit-cue-label::after {
+    display: none !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-edit-cue,
+html.minirisu-ebook-mode .x-risu-spark-edit-cue-dialogue,
+html.minirisu-ebook-mode .spark-edit-cue,
+html.minirisu-ebook-mode .spark-edit-cue-dialogue {
+    background: transparent !important;
+    background-image: none !important;
+    border: 0 !important;
+    border-left: 2px solid rgba(34, 32, 28, 0.2) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+    padding: 0.08em 0 0.08em 0.72em !important;
+    color: #1c1a17 !important;
+    -webkit-text-fill-color: #1c1a17 !important;
+    text-shadow: none !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-edit-cue::before,
+html.minirisu-ebook-mode .x-risu-spark-edit-cue::after,
+html.minirisu-ebook-mode .spark-edit-cue::before,
+html.minirisu-ebook-mode .spark-edit-cue::after {
+    display: none !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-bilingual-original,
+html.minirisu-ebook-mode .spark-bilingual-original,
+html.minirisu-ebook-mode .x-risu-spark-quote-nested,
+html.minirisu-ebook-mode .spark-quote-nested,
+html.minirisu-ebook-mode .x-risu-spark-inline-quote,
+html.minirisu-ebook-mode .spark-inline-quote {
+    color: #1c1a17 !important;
+    -webkit-text-fill-color: #1c1a17 !important;
+    background: rgba(34, 32, 28, 0.055) !important;
+    text-shadow: none !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-bilingual-original,
+html.minirisu-ebook-mode .spark-bilingual-original {
+    background: transparent !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-bilingual-translation,
+html.minirisu-ebook-mode .spark-bilingual-translation,
+html.minirisu-ebook-mode .x-risu-spark-inline-bilingual-translation,
+html.minirisu-ebook-mode .spark-inline-bilingual-translation {
+    color: #615c52 !important;
+    -webkit-text-fill-color: #615c52 !important;
+    border-top-color: rgba(34, 32, 28, 0.12) !important;
+}
+
+html.minirisu-ebook-mode .x-risu-spark-quote-shell::before,
+html.minirisu-ebook-mode .x-risu-spark-quote-shell::after,
+html.minirisu-ebook-mode .spark-quote-shell::before,
+html.minirisu-ebook-mode .spark-quote-shell::after {
+    color: #5c574e !important;
+    -webkit-text-fill-color: #5c574e !important;
+}
+
+/* Chapter / POV / Scene dividers styled like understated book headings */
+html.minirisu-ebook-mode .x-risu-ssp-story-heading,
+html.minirisu-ebook-mode .ssp-story-heading,
+html.minirisu-ebook-mode .x-risu-spark-pov-marker,
+html.minirisu-ebook-mode .spark-pov-marker,
+html.minirisu-ebook-mode .x-risu-spark-pov-marker-name,
+html.minirisu-ebook-mode .spark-pov-marker-name,
+html.minirisu-ebook-mode .x-risu-ip-scene,
+html.minirisu-ebook-mode .ip-scene,
+html.minirisu-ebook-mode .x-risu-ip-scene-place,
+html.minirisu-ebook-mode .ip-scene-place {
+    background: transparent !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+    color: #6b665c !important;
+    -webkit-text-fill-color: #6b665c !important;
+    text-shadow: none !important;
+    border-color: rgba(34, 32, 28, 0.15) !important;
+}
+
+/* Collapsed image / illustration attachment pill (`[첨부 1]`) */
+.ebook-att-folded {
+    display: none !important;
+}
+
+.ebook-att-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0.25rem 0.35rem 0.25rem 0;
+    padding: 0.12rem 0.48rem;
+    font-family: "Noto Serif KR", Georgia, serif;
+    font-size: 0.76rem;
+    line-height: 1.4;
+    color: #6f6a60;
+    background: rgba(34, 32, 28, 0.045);
+    border: 1px dashed rgba(34, 32, 28, 0.22);
+    border-radius: 4px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.ebook-att-toggle:hover,
+.ebook-att-toggle[aria-expanded="true"] {
+    color: #2f2c26;
+    background: rgba(34, 32, 28, 0.09);
+    border-style: solid;
+}
+
+html.minirisu-ebook-mode .ebook-att-open {
+    display: block !important;
+    max-width: min(100%, 17rem) !important;
+    margin: 0.35rem 0 0.6rem !important;
+    border-radius: 4px !important;
+    cursor: pointer;
+}
+
+/* Hide sidebar / mobile list character portrait images in e-book mode, leaving neutral book-spine tiles */
+html.minirisu-ebook-mode .sidebar-avatar,
+html.minirisu-ebook-mode .ico {
+    background-image: none !important;
+    background-color: #dfd9cd !important;
+    color: #4a453c !important;
+    box-shadow: none !important;
+    border: 1px solid rgba(34, 32, 28, 0.14) !important;
+}
+
+html.minirisu-ebook-mode .sidebar-avatar img {
+    display: none !important;
+}

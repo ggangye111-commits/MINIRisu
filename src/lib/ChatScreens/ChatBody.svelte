@@ -23,6 +23,7 @@
     } from "src/ts/spark/sparkReadingMode.svelte";
     import { markCharacterDirtyByIndex } from "src/ts/storage/saveTracker";
     import SparkTapEditModal from "../Others/SparkTapEditModal.svelte";
+    import { applyStealthImageFolds, ebookStealthState, handleStealthAttachmentTap } from "src/ts/gui/ebookStealthMode.svelte";
 
     interface Props {
         character?: simpleCharacterArgument|string|null
@@ -307,6 +308,11 @@
         if (target.closest('img, a, button, input, textarea, select, label, summary, .x-risu-spark-tts, .x-risu-spark-gt-original, .x-risu-ssp-view-toggle')) return
 
         // Focus Blur (Unlock-as-you-read): first tap on a locked block reveals it; second tap opens edit
+        if (handleStealthAttachmentTap(target)) {
+            e.stopPropagation()
+            return
+        }
+
         if (readingModeState.settings.mode === 'blur' && isUnreadReadingTarget && activeRoomMeta.roomKey) {
             const blurEl = target.closest<HTMLElement>('[data-spark-block], [data-reading-fb-block]')
             if (blurEl) {
@@ -691,6 +697,13 @@
             prepared.loaders.length = 0
         })
     })
+    $effect(() => {
+        const stealthOn = ebookStealthState.enabled
+        shownHtml
+        if (sparkHostEl) {
+            applyStealthImageFolds(sparkHostEl, stealthOn)
+        }
+    })
 </script>
 
 {#if shouldRenderRawStreaming}
@@ -779,7 +792,19 @@
         />
     {/if}
 {:else}
-    {@html addMetadataToElement(shownHtml, modelShortName)}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+        class="spark-body-host spark-nonspark-host"
+        bind:this={sparkHostEl}
+        onclick={(e) => {
+            if (handleStealthAttachmentTap(e.target as HTMLElement | null)) {
+                e.stopPropagation()
+            }
+        }}
+    >
+        {@html addMetadataToElement(shownHtml, modelShortName)}
+    </div>
 {/if}
 
 <style>
