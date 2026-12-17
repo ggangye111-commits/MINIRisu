@@ -1,18 +1,113 @@
 <script lang="ts">
-    import { alertCardExport, alertConfirm, alertError } from "../../ts/alert";
+    import { alertCardExport, alertConfirm, alertError, alertInput, alertNormal, alertSelect } from "../../ts/alert";
     import { language } from "../../lang";
     import { changeToPreset, copyPreset, downloadPreset, importPreset } from "../../ts/storage/database.svelte";
     import { DBState } from 'src/ts/stores.svelte';
-    import { CopyIcon, Share2Icon, PencilIcon, HardDriveUploadIcon, PlusIcon, TrashIcon, XIcon, GitCompare } from "@lucide/svelte";
+    import { CopyIcon, Share2Icon, PencilIcon, HardDriveUploadIcon, PlusIcon, TrashIcon, XIcon, GitCompare, RefreshCw, Link2 } from "@lucide/svelte";
     import TextInput from "../UI/GUI/TextInput.svelte";
     import { prebuiltPresets } from "src/ts/process/templates/templates";
     import { ShowRealmFrameStore } from "src/ts/stores.svelte";
     import PromptDiffModal from "../Others/PromptDiffModal.svelte";
     import { RISU_PRESET_DRAG_TYPE } from "src/ts/dragTypes";
+    import { onMount } from "svelte";
+    import {
+        checkPresetUpdateAvailable,
+        getPresetSourceSpec,
+        setPresetSourceUrl,
+        updatePresetFromSource,
+        type ContentUpdateCheckResult,
+    } from "src/ts/contentUpdater";
 
     let editMode = $state(false)
     let isDragging = $state(false)
     let dragOverIndex = $state(-1)
+    let presetUpdates = $state<Record<number, ContentUpdateCheckResult>>({})
+    let updatingPresetIndex = $state<number | null>(null)
+    let checkingPresetUpdates = $state(false)
+
+    async function checkAllPresetUpdates() {
+        if (checkingPresetUpdates) return
+        checkingPresetUpdates = true
+        try {
+            const next: Record<number, ContentUpdateCheckResult> = {}
+            await Promise.all(
+                DBState.db.botPresets.map(async (preset, idx) => {
+                    if (!preset) return
+                    try {
+                        const info = await checkPresetUpdateAvailable(preset, idx)
+                        if (info) next[idx] = info
+                    } catch {
+                        // Ignore individual network check errors silently
+                    }
+                })
+            )
+            presetUpdates = next
+        } finally {
+            checkingPresetUpdates = false
+        }
+    }
+
+    async function handlePresetUpdate(index: number) {
+        if (updatingPresetIndex !== null) return
+        const preset = DBState.db.botPresets[index]
+        if (!preset) return
+        const choice = parseInt(await alertSelect([
+            '프롬프트·정규식만 업데이트 (내 모델·파라미터 유지 · 추천)',
+            '원본 설정 포함 전체 덮어쓰기 (API 키는 유지)',
+            '취소',
+        ], `${preset.name} 업데이트 방식 선택`))
+        if (choice !== 0 && choice !== 1) return
+
+        updatingPresetIndex = index
+        try {
+            const res = await updatePresetFromSource(index, {
+                preserveModelSettings: choice === 0,
+            })
+            const cur = presetUpdates[index]
+            if (cur) {
+                presetUpdates = {
+                    ...presetUpdates,
+                    [index]: { ...cur, hasUpdate: false, localVersion: res.version },
+                }
+            }
+            alertNormal(`${res.presetName} (${res.version}) 업데이트 완료`)
+        } catch (err: any) {
+            alertError(`프리셋 업데이트 실패: ${err?.message ?? String(err)}`)
+        } finally {
+            updatingPresetIndex = null
+        }
+    }
+
+    async function handlePresetSourceConfig(index: number) {
+        const preset = DBState.db.botPresets[index]
+        if (!preset) return
+        const cur = getPresetSourceSpec(preset, index)?.url ?? ''
+        const nextUrl = await alertInput(
+            `${preset.name}의 GitHub 폴더/파일 또는 HTTPS 주소를 입력하세요. (비우면 자동 업데이트 해제)`,
+            undefined,
+            cur,
+        )
+        if (nextUrl === null || nextUrl === undefined) return
+        setPresetSourceUrl(preset.name, index, nextUrl)
+        if (!nextUrl.trim()) {
+            const copy = { ...presetUpdates }
+            delete copy[index]
+            presetUpdates = copy
+            return
+        }
+        try {
+            const info = await checkPresetUpdateAvailable(preset, index)
+            if (info) {
+                presetUpdates = { ...presetUpdates, [index]: info }
+            }
+        } catch (err: any) {
+            alertError(`주소 확인 실패: ${err?.message ?? String(err)}`)
+        }
+    }
+
+    onMount(() => {
+        checkAllPresetUpdates()
+    })
 
     interface Props {
         close?: any;
@@ -200,7 +295,59 @@
                     {/if}
                     <span>{preset.name}</span>
                 {/if}
-                <div class="grow flex justify-end">
+                <div class="grow flex justify-end items-center">
+                    {#if presetUpdates[i]?.hasUpdate}
+                        <div
+                            class="mr-2 px-2 py-0.5 text-xs rounded bg-blue-600 hover:bg-blue-500 text-white cursor-pointer flex items-center gap-1"
+                            role="button"
+                            tabindex="0"
+                            onclick={(e) => {
+                                e.stopPropagation()
+                                handlePresetUpdate(i)
+                            }}
+                            onkeydown={(e) => {
+                                if(e.key === 'Enter' && e.currentTarget instanceof HTMLElement){
+                                    e.currentTarget.click()
+                                }
+                            }}
+                        >
+                            <RefreshCw size={12} class={updatingPresetIndex === i ? 'animate-spin' : ''} />
+                            <span>{updatingPresetIndex === i ? '업데이트 중…' : `업데이트${presetUpdates[i].remoteVersion ? ' ' + presetUpdates[i].remoteVersion : ''}`}</span>
+                        </div>
+                    {:else if presetUpdates[i]}
+                        <div
+                            class="mr-2 px-1.5 py-0.5 text-xs rounded border border-darkborderc text-textcolor2 hover:text-green-400 cursor-pointer"
+                            role="button"
+                            tabindex="0"
+                            onclick={(e) => {
+                                e.stopPropagation()
+                                handlePresetUpdate(i)
+                            }}
+                            onkeydown={(e) => {
+                                if(e.key === 'Enter' && e.currentTarget instanceof HTMLElement){
+                                    e.currentTarget.click()
+                                }
+                            }}
+                        >
+                            {updatingPresetIndex === i ? '…' : '최신'}
+                        </div>
+                    {/if}
+                    <div
+                        class="text-textcolor2 hover:text-blue-400 cursor-pointer mr-2"
+                        role="button"
+                        tabindex="0"
+                        onclick={(e) => {
+                            e.stopPropagation()
+                            handlePresetSourceConfig(i)
+                        }}
+                        onkeydown={(e) => {
+                            if(e.key === 'Enter' && e.currentTarget instanceof HTMLElement){
+                                e.currentTarget.click()
+                            }
+                        }}
+                    >
+                        <Link2 size={17}/>
+                    </div>
                     {#if DBState.db.showPromptComparison}
                         <div class="{selectedDiffPreset === i ? 'text-green-500' : 'text-textcolor2 hover:text-green-500'} cursor-pointer mr-2" role="button" tabindex="0" onclick={(e) => {
                             e.stopPropagation()
@@ -307,10 +454,19 @@
             }}>
                 <HardDriveUploadIcon size={18}/>
             </button>
-            <button class="text-textcolor2 hover:text-green-500 cursor-pointer" onclick={() => {
+            <button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer" onclick={() => {
                 editMode = !editMode
             }}>
                 <PencilIcon size={18}/>
+            </button>
+            <button
+                class="text-textcolor2 hover:text-blue-400 cursor-pointer disabled:opacity-50"
+                disabled={checkingPresetUpdates}
+                onclick={() => {
+                    checkAllPresetUpdates()
+                }}
+            >
+                <RefreshCw size={18} class={checkingPresetUpdates ? 'animate-spin' : ''}/>
             </button>
         </div>
         <span class="text-textcolor2 text-sm">{language.quickPreset}</span>

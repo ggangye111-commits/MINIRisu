@@ -38,3 +38,9 @@
 - 기본 자동 연결 저장소(`DEFAULT_KNOWN_PLUGIN_SOURCES`): `AssetMaid`(`asset-maid-mini`), `memory_note`(`memory_notes`), `provider-manager`(`provider-manager-mini`), `AssetGod v3`(`assetgod`), `godoforganization_v3`(`organize-god`), `DiaryLog`(`diarylog-aftertone`), `RisuS2D.TTS`(`tts`), `snsgod_postman` / `SNSGod`(`snsgod`), `risu_usage_tracker` / `Waifu & Husbando Tracker`(`husband_tracker`), `anchan_cache_guard`(`an-chan-mini`). (`spark-theme` 개인판 플러그인은 내장 스파크 전환으로 사용 중단되어 기본 목록에서 제외.) 펼침 메뉴의 **[주소 변경]**에서 언제든 다른 URL로 바꿀 수 있다.
 - 플러그인 탭 진입 시 연결된 저장소의 최신 코드와 설치된 스크립트를 비교(`checkPluginUpdateAvailable`)해 **실제 변경이 있을 때만 `[업데이트]` 버튼이 표시**되며, 이미 최신이거나 업데이트를 마치면 버튼이 사라지고 `최신`으로 바뀐다.
 - **업데이트 로그(변경 내역) 보기 (`0.3.24+`)**: 각 플러그인 줄의 **[로그]** 버튼으로 GitHub Commits API(`per_page=8`, `no-cache`, 비공개 저장소는 저장된 PAT 사용)에서 최근 커밋 기록과 미적용 변경을 바로 확인할 수 있으며, 일반 URL은 파일 상단 주석 변경 로그로 자동 폴백한다 (`minirisu_plugin_update_meta_v1`에 마지막 적용 SHA 기록).
+
+## 원클릭 GitHub 모듈·프리셋 업데이트 (`src/ts/contentUpdater.ts`)
+- `설정 → 모듈` (`ModuleSettings.svelte`) 및 프리셋 목록 (`botpreset.svelte`) 진입 시 연결된 GitHub 폴더·파일의 최신 버전을 자동 확인해 새 버전이 있을 때만 **[업데이트 vX.Y]** 버튼을 표시한다 (플러그인 업데이터의 기기 로컬 PAT `minirisu_github_pat_v1` 공용 사용).
+- **모듈 (`.risum`)**: `readModule`로 바이너리·에셋을 풀고 기존 슬롯의 `id`를 유지한 채 단건 제자리 교체하므로 전역·봇·채팅방 활성화 상태와 채팅 변수(`imh_*` 등)가 그대로 보존된다. 기본 연결: `🌿 이파리 상태창` (`ipari_status` → `ggangye111-commits/Ipari_Status/tree/main/dist`, 접두사 `이파리_상태창_`).
+- **프리셋 (`.risup` / `.risupreset` / `.json`)**: 기본 안전 업데이트 모드는 프롬프트·정규식·토글 정의 등 콘텐츠 필드만 새 버전으로 갈아 끼우고 정민의 API 키·모델·온도·토큰 파라미터 설정을 보존한다 (현재 사용 중인 프리셋이면 `setPreset`으로 즉시 반영). 기본 연결: `🌿콜라맛 이파리` (`ggangye111-commits/ipari-prompt/tree/main/managem/build`).
+- 어느 모듈·프리셋이든 링크 아이콘(`Link2`)으로 GitHub 폴더/파일 또는 HTTPS 주소를 자유롭게 연결·변경·해제할 수 있다.
