@@ -43,6 +43,7 @@ import {
     getFolderActivityBadge,
     handleReplyProgressForActivity,
     markCharActivitySeen,
+    reloadPersistedCharUnread,
     resolveCharActivityPriority,
 } from './charActivity.svelte'
 import { chatQueueState } from './chatQueue.svelte'
@@ -51,6 +52,7 @@ describe('charActivity (character list simple activity dot)', () => {
     beforeEach(() => {
         for (const k of Object.keys(charActivityState.unread)) delete charActivityState.unread[k]
         for (const k of Object.keys(charActivityState.replying)) delete charActivityState.replying[k]
+        if (typeof localStorage !== 'undefined') localStorage.clear()
         chatQueueState.items = []
         mockSelectedCharID.set(0) // viewing bot-a
         mockSettingsOpen.set(false)
@@ -98,5 +100,38 @@ describe('charActivity (character list simple activity dot)', () => {
 
         charActivityState.unread['bot-b'] = true
         expect(getFolderActivityBadge(['bot-a', 'bot-b'])).toBe('unread')
+    })
+
+    it('persists unread badge across app restarts and removes it from storage once opened', () => {
+        const memStore = new Map<string, string>()
+        const mockStorage = {
+            getItem: (k: string) => memStore.get(k) ?? null,
+            setItem: (k: string, v: string) => { memStore.set(k, v) },
+            removeItem: (k: string) => { memStore.delete(k) },
+            clear: () => { memStore.clear() },
+        }
+        vi.stubGlobal('localStorage', mockStorage)
+        try {
+            handleReplyProgressForActivity({
+                type: 'end',
+                outcome: 'done',
+                reply: { key: 'bot-b::chat-0', target: { charIndex: 1, chatIndex: 0 }, charName: 'B봇', startedAt: 1, receivedChars: 120, messageIndex: 2 },
+            })
+            expect(getCharActivityBadge('bot-b')).toBe('unread')
+            expect(memStore.get('minirisu_char_unread_v1')).toContain('bot-b')
+
+            // Simulate app restart (in-memory state cleared, then restored from storage)
+            delete charActivityState.unread['bot-b']
+            expect(getCharActivityBadge('bot-b')).toBeNull()
+            reloadPersistedCharUnread()
+            expect(getCharActivityBadge('bot-b')).toBe('unread')
+
+            // Opening bot-b clears both in-memory state and persisted storage
+            markCharActivitySeen('bot-b')
+            expect(getCharActivityBadge('bot-b')).toBeNull()
+            expect(memStore.get('minirisu_char_unread_v1')).toBeUndefined()
+        } finally {
+            vi.unstubAllGlobals()
+        }
     })
 })

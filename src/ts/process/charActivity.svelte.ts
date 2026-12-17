@@ -13,10 +13,70 @@ import { CHAR_REPLY_INSERTED_EVENT, type IllustrationBatchSettledDetail } from '
 
 export type CharActivityState = 'unread' | 'replying' | 'queued' | null
 
+const UNREAD_STORAGE_KEY = 'minirisu_char_unread_v1'
+
+function loadPersistedUnread(): Record<string, boolean> {
+    if (typeof localStorage === 'undefined') return {}
+    try {
+        const raw = localStorage.getItem(UNREAD_STORAGE_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) {
+            const map: Record<string, boolean> = {}
+            for (const id of parsed) {
+                if (typeof id === 'string' && id) map[id] = true
+            }
+            return map
+        }
+        if (parsed && typeof parsed === 'object') {
+            const map: Record<string, boolean> = {}
+            for (const [k, v] of Object.entries(parsed)) {
+                if (k && v) map[k] = true
+            }
+            return map
+        }
+    } catch {
+        // Ignore storage errors
+    }
+    return {}
+}
+
+function persistUnread(): void {
+    if (typeof localStorage === 'undefined') return
+    try {
+        const ids = Object.keys(charActivityState.unread).filter((k) => charActivityState.unread[k])
+        if (ids.length === 0) {
+            localStorage.removeItem(UNREAD_STORAGE_KEY)
+        } else {
+            localStorage.setItem(UNREAD_STORAGE_KEY, JSON.stringify(ids))
+        }
+    } catch {
+        // Ignore quota / privacy mode errors
+    }
+}
+
 export const charActivityState = $state({
-    unread: {} as Record<string, boolean>,
+    unread: loadPersistedUnread(),
     replying: {} as Record<string, boolean>,
 })
+
+export function reloadPersistedCharUnread(): void {
+    const restored = loadPersistedUnread()
+    for (const k of Object.keys(charActivityState.unread)) {
+        if (!restored[k]) delete charActivityState.unread[k]
+    }
+    for (const k of Object.keys(restored)) {
+        charActivityState.unread[k] = true
+    }
+}
+
+export function markCharActivityUnread(chaId: string | undefined | null): void {
+    if (!chaId) return
+    if (!charActivityState.unread[chaId]) {
+        charActivityState.unread[chaId] = true
+        persistUnread()
+    }
+}
 
 let initialized = false
 
@@ -45,6 +105,7 @@ export function markCharActivitySeen(chaId: string | undefined | null): void {
     if (!chaId) return
     if (charActivityState.unread[chaId]) {
         delete charActivityState.unread[chaId]
+        persistUnread()
     }
 }
 
@@ -69,7 +130,7 @@ export function handleReplyProgressForActivity(event: ReplyProgressEvent): void 
     if (event.type === 'end') {
         delete charActivityState.replying[chaId]
         if (event.outcome === 'done' && !isActivelyViewingChar(chaId, event.reply.target.charIndex)) {
-            charActivityState.unread[chaId] = true
+            markCharActivityUnread(chaId)
         }
     }
 }
@@ -88,7 +149,7 @@ export function ensureCharActivityTracking(): void {
             if (!detail) return
             const chaId = DBState.db.characters?.[detail.characterIndex]?.chaId ?? ''
             if (chaId && !isActivelyViewingChar(chaId, detail.characterIndex)) {
-                charActivityState.unread[chaId] = true
+                markCharActivityUnread(chaId)
             }
         })
     }

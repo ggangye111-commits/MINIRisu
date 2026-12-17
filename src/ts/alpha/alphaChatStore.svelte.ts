@@ -109,6 +109,25 @@ function loadPersistedDraft(): string {
     }
 }
 
+function loadPersistedUnreadReply(): boolean {
+    if (typeof localStorage === 'undefined') return false
+    try {
+        return localStorage.getItem('minirisu_alpha_unread_reply_v1') === '1'
+    } catch {
+        return false
+    }
+}
+
+function persistUnreadReply(unread: boolean): void {
+    if (typeof localStorage === 'undefined') return
+    try {
+        if (unread) localStorage.setItem('minirisu_alpha_unread_reply_v1', '1')
+        else localStorage.removeItem('minirisu_alpha_unread_reply_v1')
+    } catch {
+        // Ignore storage errors
+    }
+}
+
 export const alphaChatState = $state({
     messages: loadPersistedMessages(),
     inputDraft: loadPersistedDraft(),
@@ -116,7 +135,7 @@ export const alphaChatState = $state({
     elapsedTenths: 0,
     busyActionId: null as string | null,
     portraitIdx: 0,
-    unreadReply: false,
+    unreadReply: loadPersistedUnreadReply(),
 })
 
 export function persistAlphaMessages(): void {
@@ -149,6 +168,7 @@ export function setAlphaDraft(next: string): void {
 
 export function onAlphaModalOpened(): void {
     alphaChatState.unreadReply = false
+    persistUnreadReply(false)
     const hasUserTurn = alphaChatState.messages.some((m) => m.role === 'user')
     if (!hasUserTurn && !alphaChatState.sending) {
         alphaChatState.messages = [makeAlphaIntroMessage(true)]
@@ -214,6 +234,7 @@ export async function sendAlphaMessage(customQuery?: string): Promise<void> {
         persistAlphaMessages()
         if (!minirisuPanels.alphaChat) {
             alphaChatState.unreadReply = true
+            persistUnreadReply(true)
         }
     } catch (err: any) {
         const aborted = ctrl.signal.aborted || err?.name === 'AbortError' || err?.message === 'ALPHA_ABORTED'
@@ -296,6 +317,7 @@ export function resetAlphaConversation(): void {
         // Ignore storage errors
     }
     alphaChatState.unreadReply = false
+    persistUnreadReply(false)
     alphaChatState.messages = [makeAlphaIntroMessage(true)]
 }
 
