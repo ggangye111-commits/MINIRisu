@@ -485,4 +485,34 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
         expect(decorOnlyCss).toContain(':not(.x-risu-ssp-off-decor)')
         expect(decorOnlyCss).not.toContain(':not(.x-risu-ssp-off-bg)')
     })
+
+    it('preserves Ipari status inner-thought lines containing quotes even when module regex starts with \\n*', () => {
+        const thoughtText = `[💗 | Speaker: 早川アキ | ...くそっ、さっきの顔が頭から離れん…！本当に唇が触れるかと思って心臓が止まるかと思ったのに『なにが？』だと…！？ だが今、外の下水の方から嫌な音がした…岸辺さんの言ってた『親』がもう近くまで来てるのか…！？ (...젠장, 아까 그 얼굴이 머릿속에서 안 떠나...! 진짜로 입술이 닿는 줄 알고 심장이 멎는 줄 알았는데 '뭐가?'라고...!? 방금 밖 하수도 쪽에서 기분 나쁜 소리가 났다... 키시베 씨가 말했던 '어미'가 벌써 근처까지 온 건가...!?)]`
+        const msg = `빗소리가 창문을 두드렸다.\n\n<imh-now cal="1997년" date="10월 18일" wd="토" time="01:51" place="네리마구 하야카와 아파트 아키의 방" />\n${thoughtText}`
+
+        for (const prefix of ['\\n*', '']) {
+            const thoughtPattern = `${prefix}\\[\\s*\\(?\\s*([^|\\[\\]\\n()]{1,16}?)\\s*\\)?\\s*\\|(?:\\s*Date:[^|\\n]*\\|\\s*Time:[^|\\n]*\\|\\s*Location:[^|\\n]*\\|)?\\s*Speaker:\\s*([^|\\n]*?)\\s*\\|\\s*([^\\n]*?)\\s*\\]`
+            const scripts: customscript[] = [
+                {
+                    comment: '🌿 이파리 상태창 · 속마음 줄',
+                    type: 'editdisplay',
+                    in: thoughtPattern,
+                    out: '',
+                    ableFlag: true,
+                    flag: 'g',
+                },
+            ]
+            const out = decorateSparkDisplay(msg, {
+                chaId: 'cha-csm',
+                charName: '早川アキ',
+                userName: '정민',
+                foreignEditDisplayScripts: scripts,
+            })
+            // Spark must not split `'뭐가?'` or wrap `『なにが？』` inside the claimed thought line
+            expect(out).toContain(thoughtText)
+            const afterModuleHide = out.replace(new RegExp(thoughtPattern, 'g'), '')
+            expect(afterModuleHide).not.toContain('Speaker: 早川アキ')
+            expect(afterModuleHide).not.toContain('뭐가?')
+        }
+    })
 })

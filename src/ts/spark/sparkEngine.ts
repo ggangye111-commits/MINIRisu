@@ -405,9 +405,16 @@ export function computeForeignDisplayClaims(text: string, scripts?: readonly cus
             if (re.test(PROSE_QUOTE_CANARY)) continue
             re.lastIndex = 0
             for (const m of text.matchAll(re)) {
-                if (!m[0] || m[0].includes('<') || m[0].includes('\n') || m.index === undefined) continue
+                if (!m[0] || m[0].includes('<') || m.index === undefined) continue
                 if (m[0].length >= text.length) continue
-                claims.push([m.index, m.index + m[0].length])
+                const leadNl = m[0].length - m[0].replace(/^[\r\n]+/, '').length
+                const trailNl = m[0].length - m[0].replace(/[\r\n]+$/, '').length
+                const coreStart = m.index + leadNl
+                const coreEnd = m.index + m[0].length - trailNl
+                if (coreEnd <= coreStart) continue
+                const core = text.slice(coreStart, coreEnd)
+                if (core.includes('\n')) continue
+                claims.push([coreStart, coreEnd])
             }
         } catch {
             // Skip malformed user regex
