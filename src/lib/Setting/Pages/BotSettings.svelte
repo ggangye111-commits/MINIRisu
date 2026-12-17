@@ -38,6 +38,7 @@
     import { getModelInfo, LLMFlags, LLMFormat, LLMProvider } from "src/ts/model/modellist";
     import { resolveClaudeThinkingType } from "src/ts/model/types";
     import RegexList from "src/lib/SideBars/Scripts/RegexList.svelte";
+    import OrganizeGodPanel from "src/lib/Others/OrganizeGodPanel.svelte";
     import SettingRenderer from "../SettingRenderer.svelte";
     import { allBasicParameterItems } from "src/ts/setting/botSettingsParamsData";
     import SeparateParametersSection from "./SeparateParametersSection.svelte";
@@ -47,6 +48,7 @@
         { id: 'risu/free',       displayName: 'Free Auto',       providerName: 'Risu'       },
         { id: 'openrouter/auto', displayName: 'OpenRouter Auto', providerName: 'OpenRouter' },
     ]
+    let presetRegexViewMode: 'organize' | 'stock' = $state('organize')
 
     // Reset model selection and display name when subscription mode toggles
     let _nanogptSubModeInitialized = false
@@ -793,7 +795,17 @@
     </Accordion>
     
     <Accordion styled name={language.regexScript}>
-        <RegexList bind:value={DBState.db.presetRegex} buttons />
+        <div class="flex items-center justify-end mb-2">
+            <div class="flex rounded-md border border-darkborderc overflow-hidden text-xs">
+                <button type="button" class="px-2.5 py-1 min-h-[30px]" class:bg-selected={presetRegexViewMode === 'organize'} onclick={() => { presetRegexViewMode = 'organize' }}>정리의 신 뷰</button>
+                <button type="button" class="px-2.5 py-1 min-h-[30px]" class:bg-selected={presetRegexViewMode === 'stock'} onclick={() => { presetRegexViewMode = 'stock' }}>리스 기본 뷰</button>
+            </div>
+        </div>
+        {#if presetRegexViewMode === 'organize'}
+            <OrganizeGodPanel mode="presetRegex" />
+        {:else}
+            <RegexList bind:value={DBState.db.presetRegex} buttons />
+        {/if}
     </Accordion>
 
     <Accordion styled name={language.icon}>

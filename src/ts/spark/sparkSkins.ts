@@ -7,7 +7,7 @@
 
 import { SPARK_MODULE_BASE_CSS } from './sparkModuleAssets'
 import { quotePairClass, SPARK_QUOTE_PAIRS } from './sparkEngine'
-import type { SparkPartId } from './sparkSettings.svelte'
+import { updateGlobalLayoutOptions, sparkStore, defaultLayoutOptions, type SparkPartId } from './sparkSettings.svelte'
 import { getSparkWorldPack } from './sparkWorldPacks'
 
 export interface SparkSkinMeta {
@@ -155,6 +155,62 @@ const SPARK_WORLD_EXTRA_CSS = risuClassSelectors(`
     padding-right:0!important;
 }
 
+/* Built-in Spark Module Custom Toggles & PC Vertical Image Rail (replaces 스파크 테마 모듈 개인판.risum toggles + SSP_VIEW_RAIL) */
+.ssp-message.ssp-message-char.ssp-hide-char-avatar .ssp-image-shell,
+.ssp-message.ssp-message-user.ssp-hide-user-avatar .ssp-image-shell{
+    display:none!important;
+}
+.ssp-message.ssp-focus-center .ssp-avatar{
+    object-position:center center!important;
+}
+.ssp-message.ssp-focus-top .ssp-avatar{
+    object-position:center top!important;
+}
+@media (min-width:769px){
+    .ssp-message.ssp-rail-on .ssp-layout{
+        display:grid;
+        grid-template-columns:minmax(13.5rem,29%) minmax(0,1fr);
+        gap:1.45rem;
+        align-items:start;
+    }
+    .ssp-message.ssp-rail-on .ssp-image-shell{
+        position:sticky;
+        top:1rem;
+        width:100%;
+        max-width:none;
+        margin:.08rem 0 .55rem;
+    }
+    .ssp-message.ssp-rail-on .ssp-avatar{
+        width:100%;
+        height:clamp(25rem,62vh,44rem);
+        aspect-ratio:auto;
+        object-fit:cover;
+        -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 95%,transparent 100%);
+        mask-image:linear-gradient(to bottom,#000 0%,#000 95%,transparent 100%);
+    }
+    .ssp-message.ssp-rail-on .ssp-copy{
+        padding-top:.04rem;
+    }
+    .ssp-message.ssp-rail-on .ssp-view-toggle{
+        color:rgba(var(--ssp-accent),.96)!important;
+        filter:drop-shadow(0 0 7px rgba(var(--ssp-accent),.46));
+    }
+    .ssp-message.ssp-rail-on .ssp-view-toggle::before{
+        background:rgba(var(--ssp-accent),.22);
+        transform:rotate(45deg);
+    }
+}
+/* DOMPurify strips x-risu-cue-spark attributes (r047 note), so style thought cue-spark via :has(+.spark-edit-thought) */
+.spark-edit-cue-label:has(+.spark-edit-thought) .spark-cue-spark{
+    opacity:.52;
+    transform:scale(.82) rotate(45deg);
+}
+.ssp-message.ssp-skin-flower .spark-edit-cue-label:has(+.spark-edit-thought) .spark-cue-spark{
+    background-image:var(--ssp-bud)!important;
+    transform:none;
+    opacity:.92;
+}
+
 /* Original Spark BASE_STYLE_RULES: prevent RisuAI's <mark risu-mark="quote1/2"> from overriding dialogue box text color! */
 .spark-edit-cue-dialogue mark[risu-mark="quote1"],
 .spark-edit-cue-dialogue mark[risu-mark="quote2"],
@@ -286,6 +342,7 @@ const SKIN_STYLE_EL_ID = 'minirisu-spark-skin-style'
 const PREVIEW_STYLE_EL_ID = 'minirisu-spark-preview-style'
 
 let baseStyleInstalled = false
+let railClickListenerInstalled = false
 
 function ensureBaseStyleInstalled(): void {
     if (baseStyleInstalled || typeof document === 'undefined') return
@@ -298,6 +355,18 @@ function ensureBaseStyleInstalled(): void {
         '\n' +
         SPARK_WORLD_EXTRA_CSS
     baseStyleInstalled = true
+    if (!railClickListenerInstalled) {
+        railClickListenerInstalled = true
+        document.addEventListener('click', (e) => {
+            const target = e.target as HTMLElement | null
+            const btn = target?.closest?.('.x-risu-ssp-view-toggle, .ssp-view-toggle')
+            if (!btn) return
+            e.preventDefault()
+            e.stopPropagation()
+            const cur = (sparkStore.runtime.layoutOptions ?? defaultLayoutOptions()).pcViewRail
+            updateGlobalLayoutOptions({ pcViewRail: !cur })
+        })
+    }
 }
 
 export async function ensurePreviewSkinLoaded(skinId: string): Promise<void> {

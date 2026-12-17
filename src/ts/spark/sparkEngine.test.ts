@@ -35,15 +35,24 @@ import {
     ttsSpeakerKey,
 } from './sparkEngine'
 import {
+    bindSpeakerAliasToGroup,
     colorDifference,
     detectLegacySparkConflicts,
     disableConfirmedLegacySpark,
+    exportSparkBackupJson,
+    importSparkBackupJson,
+    isCharSpeakerName,
     isUserSpeakerName,
     reloadSparkFromPluginStorage,
     resolveSparkConfigForBot,
     resolveSpeakerColor,
+    setBotDefaultSpeaker,
     setGlobalPartMode,
+    setSpeakerDisplayName,
+    SIMILAR_COLOR_LIMIT,
+    sparkStore,
     toggleSparkPartForScope,
+    updateBotLayoutOptions,
 } from './sparkSettings.svelte'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -514,5 +523,140 @@ describe('sparkEngine & sparkSettings (root-cause fixes & r070 fidelity)', () =>
             expect(afterModuleHide).not.toContain('Speaker: 早川アキ')
             expect(afterModuleHide).not.toContain('뭐가?')
         }
+    })
+
+    it('promotes unlabelled orphan dialogue & thoughts when defaultSpeaker is configured and remaps speakerDisplayNames losslessly', () => {
+        setBotDefaultSpeaker('cha-kazuki', '카즈키', '카즈키')
+        setSpeakerDisplayName('Kazuki', '쿠로사와 카즈키')
+
+        const raw = [
+            `"기다렸어. 많이 추웠지?"`,
+            `'손이 아직 차갑네.'`,
+            `Kazuki: "따뜻한 홍차부터 마셔."`,
+        ].join('\n')
+
+        const out = decorateSparkDisplay(raw, {
+            chaId: 'cha-kazuki',
+            charName: '카즈키',
+            userName: '정민',
+        })
+
+        // All 3 lines render with named speaker cue labels (2 promoted via defaultSpeaker + 1 remapped display name)
+        expect((out.match(/spark-edit-cue-label/g) ?? []).length).toBe(3)
+        expect(out).toContain('spark-speaker-char')
+        expect(out).toContain('spark-edit-thought')
+        expect(out).toContain('쿠로사와 카즈키')
+
+        // Tap-to-edit still resolves back to the untouched raw lines!
+        const orphanBlock = resolveRawTapEditBlock(raw, '기다렸어. 많이 추웠지?')
+        expect(orphanBlock?.rawText).toBe(`"기다렸어. 많이 추웠지?"`)
+        const remappedBlock = resolveRawTapEditBlock(raw, '따뜻한 홍차부터 마셔.')
+        expect(remappedBlock?.rawText).toBe(`Kazuki: "따뜻한 홍차부터 마셔."`)
+    })
+
+    it('matches r055 multi-char overlapping aliases (蜜杏 -> 篠崎蜜杏, 寿騎 -> 黒澤寿騎) while blocking 1-char false positives', () => {
+        sparkStore.skins.userAliases = ['정민', '蜜杏', '민', 'al']
+        sparkStore.skins.charAliases = { 카즈키: ['쿠로사와 카즈키', '寿騎'] }
+
+        expect(isUserSpeakerName('篠崎蜜杏')).toBe(true)
+        expect(isUserSpeakerName('蜜杏')).toBe(true)
+        expect(isUserSpeakerName('민')).toBe(true)
+        expect(isUserSpeakerName('지민')).toBe(false)
+        expect(isUserSpeakerName('Alice')).toBe(false)
+
+        expect(isCharSpeakerName('黒澤寿騎', '카즈키')).toBe(true)
+        expect(isCharSpeakerName('쿠로사와', '카즈키')).toBe(true)
+        expect(isCharSpeakerName('사토루', '카즈키')).toBe(false)
+    })
+
+    it('enforces 25-color CIEDE2000 room collision avoidance and migrates legacy v1 numeric auto-color indices', async () => {
+        DBState.db.pluginCustomStorage.public_soft_spark_auto_assignments_v1 = JSON.stringify({
+            legacy_mob_a: 0,
+            legacy_mob_b: 3,
+        })
+        delete DBState.db.pluginCustomStorage.public_soft_spark_auto_colors_v2
+        await reloadSparkFromPluginStorage()
+
+        const cA = resolveSpeakerColor('legacy_mob_a')
+        const cB = resolveSpeakerColor('legacy_mob_b')
+        expect(cA).toMatch(/^#[0-9A-F]{6}$/)
+        expect(cB).toMatch(/^#[0-9A-F]{6}$/)
+        expect(cA).not.toBe(cB)
+
+        const roomSpeakers = Array.from({ length: 12 }, (_, idx) => `모브학생_${idx + 1}`)
+        const assigned = roomSpeakers.map((sp) => resolveSpeakerColor(sp, 'room-shinjuku', '정민'))
+        for (let i = 0; i < assigned.length; i++) {
+            for (let j = i + 1; j < assigned.length; j++) {
+                expect(colorDifference(assigned[i], assigned[j])).toBeGreaterThanOrEqual(SIMILAR_COLOR_LIMIT)
+            }
+        }
+    })
+
+    it('renders GigaTrans <!--GTN:...--> star toggle without splitting inline quotes, preserves annotated quotes, and protects Lightboard --- lines', () => {
+        const origJp = '彼は「待っていたよ」と静かに微笑んだ。'
+        const origBytes = new TextEncoder().encode(origJp)
+        let djb = 5381
+        for (const b of origBytes) djb = (djb * 33 + b) % 2147483647
+
+        const msg = [
+            `<!--GTN:1:${origBytes.length}:${djb}-->그는 "기다리고 있었어."라고 조용히 미소 지었다.<!--/GTN-->`,
+            `<!--GTN:1:3:999-->---<!--/GTN-->`,
+            `"해독된 문장" <!--호미사이퍼 원문 툴팁-->`,
+            `---`,
+            `[LBDATA START]`,
+            `{"board":"ok"}`,
+            `[LBDATA END]`,
+            `---`,
+            `<GigaTrans>`,
+            origJp,
+            `</GigaTrans>`,
+        ].join('\n')
+
+        const out = decorateSparkDisplay(msg, {
+            chaId: 'cha-kazuki',
+            charName: '카즈키',
+            userName: '정민',
+        })
+
+        // 1) GigaTrans star toggle attached with decoded original Japanese & NO inline split inside GTN!
+        expect(out).toContain('spark-gt-original')
+        expect(out).toContain('彼は&#12300;待っていたよ&#12301;と静かに微笑んだ。')
+        expect(out).not.toContain('spark-split-quote')
+
+        // 2) Scene break inside GTN converted, while Lightboard's surrounding `---` lines stay literal `---`!
+        expect((out.match(/spark-scene-break"/g) ?? []).length).toBe(1)
+        expect(out).toContain('---\n[LBDATA START]\n{"board":"ok"}\n[LBDATA END]\n---')
+
+        // 3) Annotated quote kept its HTML comment tooltip intact
+        expect(out).toContain('<!--호미사이퍼 원문 툴팁-->')
+    })
+
+    it('emits per-bot layout tokens (avatar hide/focus/rail) and round-trips full Spark backup JSON losslessly', () => {
+        updateBotLayoutOptions('cha-kazuki', '카즈키', {
+            showCharAvatar: false,
+            showUserAvatar: true,
+            avatarFocus: 'center',
+            pcViewRail: true,
+        })
+        bindSpeakerAliasToGroup(0, '고죠 사토루')
+
+        const decorated = decorateSparkDisplay('조용한 밤이었다.', {
+            chaId: 'cha-kazuki',
+            charName: '카즈키',
+            userName: '정민',
+        })
+        expect(decorated).toContain('ssp-hide-char-avatar')
+        expect(decorated).toContain('ssp-focus-center')
+        expect(decorated).toContain('ssp-rail-on')
+
+        const backupJson = exportSparkBackupJson()
+        updateBotLayoutOptions('cha-kazuki', '카즈키', null)
+        expect(decorateSparkDisplay('조용한 밤이었다.', { chaId: 'cha-kazuki', charName: '카즈키' })).not.toContain('ssp-rail-on')
+
+        const stats = importSparkBackupJson(backupJson)
+        expect(stats.botSkinsCount).toBeGreaterThanOrEqual(1)
+        expect(stats.paletteGroupsCount).toBe(1)
+        expect(sparkStore.palette.entries[0].names).toContain('고죠 사토루')
+        expect(resolveSparkConfigForBot('cha-kazuki', '카즈키').layout.pcViewRail).toBe(true)
     })
 })

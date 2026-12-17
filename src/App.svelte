@@ -61,7 +61,7 @@
     import { resetScriptCache } from './ts/process/scripts';
     import { SPARK_SKINS, syncSparkStylesToDom } from './ts/spark/sparkSkins';
     import { getFileSrc } from './ts/globalApi.svelte';
-    import { bigEditor, requestCloseBigEditor } from './ts/gui/bigEditor.svelte';
+    import { bigEditor } from './ts/gui/bigEditor.svelte';
     import LoadoutModal from './lib/Others/LoadoutModal.svelte';
     import OnboardingModal from './lib/Others/OnboardingModal.svelte';
     import IrisModal from './lib/Others/IrisModal.svelte';
@@ -382,12 +382,12 @@
         <BackLayer onback={() => { minirisuPanels.executionOrder = false }} />
     {/if}
     {#if minirisuPanels.assetGod}
-        <AssetGodPanel fullscreen={true} />
-        <BackLayer onback={() => { minirisuPanels.assetGod = false }} />
+        <BackLayer onback={() => { minirisuPanels.assetGod = false; minirisuPanels.assetGodContext = null }} />
+        <AssetGodPanel fullscreen={true} initialContext={minirisuPanels.assetGodContext} onClose={() => { minirisuPanels.assetGod = false; minirisuPanels.assetGodContext = null }} />
     {/if}
     {#if minirisuPanels.organizeGod}
-        <OrganizeGodPanel fullscreen={true} />
-        <BackLayer onback={() => { minirisuPanels.organizeGod = false }} />
+        <BackLayer onback={() => { minirisuPanels.organizeGod = false; minirisuPanels.organizeGodContext = null }} />
+        <OrganizeGodPanel fullscreen={true} initialContext={minirisuPanels.organizeGodContext} onClose={() => { minirisuPanels.organizeGod = false; minirisuPanels.organizeGodContext = null }} />
     {/if}
     {#if minirisuPanels.sparkTheme}
         <SparkSettingsPanel />
@@ -420,7 +420,6 @@
     {/if}
     {#if bigEditor.open}
         <BigTextEditor />
-        <BackLayer onback={requestCloseBigEditor} />
     {/if}
     {#if loadoutModalStore.open}
         <LoadoutModal />

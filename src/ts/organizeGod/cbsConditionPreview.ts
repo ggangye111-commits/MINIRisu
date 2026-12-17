@@ -182,6 +182,48 @@ function resolveHeaderValueHints(
 const SENTINEL_TRUE = '__MINIRISU_CBS_PREVIEW_TRUE__'
 const SENTINEL_FALSE = '__MINIRISU_CBS_PREVIEW_FALSE__'
 
+const CBS_MEMO_MAX = 256
+const cbsPreviewMemo = new Map<string, CbsPreviewResult>()
+
+function buildCbsRuntimeSignature(
+    chara: character | groupChat | null | undefined,
+    chatIndexOverride?: number
+): string {
+    const db = DBState.db
+    const gVars = db?.globalChatVariables
+    let gPart = ''
+    if (gVars) {
+        const keys = Object.keys(gVars).sort()
+        for (const k of keys) {
+            gPart += `${k}=${gVars[k]};`
+        }
+    }
+    const chatPage = typeof chatIndexOverride === 'number' && chatIndexOverride >= 0
+        ? chatIndexOverride
+        : (chara?.chatPage ?? 0)
+    const chat = chara?.chats?.[chatPage]
+    let sPart = ''
+    if (chat?.scriptstate) {
+        const keys = Object.keys(chat.scriptstate).sort()
+        for (const k of keys) {
+            sPart += `${k}=${String(chat.scriptstate[k])};`
+        }
+    }
+    let glPart = ''
+    if ((chat as any)?.GLGlobalVariables) {
+        const gl = (chat as any).GLGlobalVariables
+        const keys = Object.keys(gl).sort()
+        for (const k of keys) {
+            glPart += `${k}=${String(gl[k])};`
+        }
+    }
+    return `${chara?.chaId ?? 'none'}::p${chatPage}::fm${chat?.fmIndex ?? -1}::m${chat?.message?.length ?? 0}::g{${gPart}}::gl{${glPart}}::s{${sPart}}`
+}
+
+export function clearCbsPreviewMemo(): void {
+    cbsPreviewMemo.clear()
+}
+
 function evaluateOpenCondition(
     token: CbsTagToken,
     evalRaw: (cbs: string) => string,
@@ -211,6 +253,7 @@ export function evaluateCbsConditionPreview(
     content: string | undefined | null,
     options?: {
         chara?: character | groupChat | null
+        chatIndex?: number
         evaluator?: (cbs: string) => string
     },
 ): CbsPreviewResult {
@@ -230,13 +273,51 @@ export function evaluateCbsConditionPreview(
         return idx >= 0 ? DBState.db?.characters?.[idx] ?? null : null
     })()
 
-    const evalRaw = options?.evaluator ?? ((cbs: string) =>
-        risuChatParser(cbs, {
+    const effectiveChatIndex = typeof options?.chatIndex === 'number' && options.chatIndex >= 0
+        ? options.chatIndex
+        : (activeChara?.chatPage ?? 0)
+
+    const canMemoize = !options?.evaluator
+    const memoKey = canMemoize ? `${buildCbsRuntimeSignature(activeChara, effectiveChatIndex)}\0${src}` : ''
+    if (canMemoize) {
+        const hit = cbsPreviewMemo.get(memoKey)
+        if (hit) return hit
+    }
+
+    const evalRaw = options?.evaluator ?? ((cbs: string) => {
+        const targetChat = activeChara?.chats?.[effectiveChatIndex]
+        const viewedChar = DBState.db?.characters?.[get(selectedCharID)]
+        const viewedChat = viewedChar?.chats?.[viewedChar?.chatPage ?? 0]
+
+        let preprocessed = cbs
+        if (targetChat && targetChat !== viewedChat) {
+            // Safely substitute chat-specific macros (`firstmsgindex`, `getvar::`, chat-pinned `getglobalvar::`)
+            // against the selected chat room without mutating `activeChara.chatPage` or `selectedCharID`!
+            preprocessed = preprocessed.replace(/\{\{\s*(?:firstmsgindex|firstmessageindex|first_msg_index)\s*\}\}/gi, () => {
+                return String(targetChat.fmIndex ?? -1)
+            })
+            preprocessed = preprocessed.replace(/\{\{\s*getvar::([^}]+)\}\}/gi, (_m, rawKey: string) => {
+                const key = rawKey.trim()
+                const val = targetChat.scriptstate?.[`$${key}`]
+                if (val !== undefined && val !== null) return String(val)
+                return _m
+            })
+            if (targetChat.GLGlobalVariables) {
+                preprocessed = preprocessed.replace(/\{\{\s*getglobalvar::([^}]+)\}\}/gi, (_m, rawKey: string) => {
+                    const key = rawKey.trim()
+                    const chatPinned = targetChat.GLGlobalVariables?.[key]
+                    if (chatPinned !== undefined && chatPinned !== 'null') return String(chatPinned)
+                    return _m
+                })
+            }
+        }
+
+        return risuChatParser(preprocessed, {
             chara: activeChara ?? undefined,
             db: DBState.db,
             runVar: false,
         })
-    )
+    })
 
     const tokens = scanCbsConditionalTags(src)
     if (tokens.length === 0) {
@@ -351,11 +432,21 @@ export function evaluateCbsConditionPreview(
         return false
     }
 
-    return {
+    const result: CbsPreviewResult = {
         hasConditionals: true,
         nodes: rootChildren,
         activeBranchCount,
         inactiveBranchCount,
         hasAnyActiveContent: hasActiveText(rootChildren),
     }
+
+    if (canMemoize) {
+        if (cbsPreviewMemo.size >= CBS_MEMO_MAX) {
+            const oldestKey = cbsPreviewMemo.keys().next().value
+            if (oldestKey !== undefined) cbsPreviewMemo.delete(oldestKey)
+        }
+        cbsPreviewMemo.set(memoKey, result)
+    }
+
+    return result
 }

@@ -14,6 +14,7 @@ import {
     normalizeName,
     resolveSparkConfigForBot,
     resolveSpeakerColor,
+    resolveSpeakerDisplayName,
     sparkStore,
     type SparkAvatarRoleConfig,
 } from './sparkSettings.svelte'
@@ -308,7 +309,8 @@ export function renderInlineQuotes(text: string, bilingualMode: string = 'parall
 // ------------------------------------------------------------------ Avatar Card Token Builder (r070 exact!)
 
 const AVATAR_MAIN_REF = 'main'
-const AVATAR_SEED_CBS = '{{? {{chat_index}} + 1 }}'
+// Matches original 스파크 개인판.js r070: message index + timestamp hash so each message keeps a stable card across re-renders while regenerations re-roll!
+const AVATAR_SEED_CBS = '{{hash::{{chat_index}}|{{messagetime}}}}'
 
 function parseAvatarRef(ref: string): { kind: 'main' | 'asset' | 'emotion' | 'modasset'; namespace?: string; name: string } | null {
     if (ref === AVATAR_MAIN_REF) return { kind: 'main', name: '' }
@@ -385,6 +387,13 @@ type SpanRange = [number, number]
 
 const PROSE_QUOTE_CANARY = '그는 조용히 ‘안녕’ 하고 중얼거렸다.\n그녀가 “그래.” 하고 고개를 끄덕였다.'
 
+export function isSparkOwnScript(s: Partial<customscript> | null | undefined): boolean {
+    if (!s) return false
+    const inPat = String(s.in ?? '')
+    const outPat = String(s.out ?? '')
+    return outPat.includes('ssp-message') || /spark-|ssp-|\uE000|\\uE000/u.test(inPat)
+}
+
 export function computeForeignDisplayClaims(text: string, scripts?: readonly customscript[]): SpanRange[] {
     if (!scripts || scripts.length === 0) return []
     const claims: SpanRange[] = []
@@ -392,7 +401,7 @@ export function computeForeignDisplayClaims(text: string, scripts?: readonly cus
         if (!s || s.type !== 'editdisplay' || !s.in) continue
         // Match original 스파크 개인판.js foreignScriptRecords: skip Spark readers and CBS-dependent patterns
         if (s.in.includes('{{') || s.flag?.includes('<cbs>')) continue
-        if (String(s.out ?? '').includes('ssp-message') || /spark-|ssp-|\uE000|\\uE000/u.test(s.in)) continue
+        if (isSparkOwnScript(s)) continue
         if (/^\^.*\[\\s\\S\]|^\^.*\[\\S\\s\]/u.test(s.in)) continue
         try {
             const rawFlag = s.ableFlag && s.flag ? s.flag : 'g'
@@ -590,6 +599,63 @@ function renderQuotedContent(text: string, pair: MatchedQuotePair | null, accent
     return renderQuoteShell(renderNestedQuotes(text, pair, hue), pair, `--spark-quote-color:${accentColor}`)
 }
 
+// Annotated quotes (`"..." <!--tooltip-->`, e.g. Homicipher hover-cheat regexes):
+// Original 스파크 개인판.js r033/r070 preserves the literal quote characters + trailing HTML comment untouched
+// inside the Spark cue box so downstream module regexes reading `"..." <!--...-->` match cleanly!
+const ANNOTATION_GAP_RE = /[ \t\u00A0]/u
+
+export interface AnnotatedQuoteMatch {
+    pair: MatchedQuotePair
+    openIndex: number
+    closeIndex: number
+    end: number
+}
+
+function annotatedQuoteBefore(text: string, floor: number, commentStart: number): AnnotatedQuoteMatch | null {
+    let quoteEnd = commentStart
+    while (quoteEnd > floor && ANNOTATION_GAP_RE.test(text[quoteEnd - 1])) quoteEnd -= 1
+    if (quoteEnd <= floor) return null
+    const commentClose = text.indexOf('-->', commentStart + 4)
+    if (commentClose < 0) return null
+    const lineStart = Math.max(floor, text.lastIndexOf('\n', quoteEnd - 1) + 1)
+    let best: AnnotatedQuoteMatch | null = null
+    for (const pair of SPARK_QUOTE_PAIRS) {
+        for (const close of [pair.close, ...pair.alternates]) {
+            const closeIndex = quoteEnd - close.length
+            if (closeIndex <= lineStart || !text.startsWith(close, closeIndex)) continue
+            if (text[closeIndex - 1] === '\\' || isApostropheInsideWord(text, closeIndex, close)) continue
+            for (let openIndex = closeIndex - pair.open.length; openIndex >= lineStart; openIndex -= 1) {
+                if (!text.startsWith(pair.open, openIndex)) continue
+                if (text[openIndex - 1] === '\\' || isApostropheInsideWord(text, openIndex, pair.open)) continue
+                const closing = findClosingQuote(text.slice(0, quoteEnd), pair, openIndex, false)
+                if (
+                    closing?.index === closeIndex &&
+                    closeIndex > openIndex + pair.open.length &&
+                    (best === null || openIndex > best.openIndex)
+                ) {
+                    best = {
+                        pair: { open: pair.open, close, kind: pair.kind },
+                        openIndex,
+                        closeIndex,
+                        end: commentClose + 3,
+                    }
+                }
+                break
+            }
+        }
+    }
+    return best
+}
+
+export function findAnnotatedQuote(text: string, from = 0): AnnotatedQuoteMatch | null {
+    for (let commentStart = text.indexOf('<!--', from); commentStart >= 0; commentStart = text.indexOf('<!--', commentStart + 4)) {
+        if (text.startsWith('<!--GTN:', commentStart)) continue
+        const annotated = annotatedQuoteBefore(text, from, commentStart)
+        if (annotated) return annotated
+    }
+    return null
+}
+
 export function renderBilingualDialogueBody(
     body: string,
     bilingualMode: string,
@@ -606,6 +672,15 @@ export function renderBilingualDialogueBody(
         return escapeText(bilingual.leading) + `<span class="spark-bilingual spark-bilingual-mode-${mode}" x-risu-bilingual="1" x-risu-bilingual-mode="${mode}">${visible}</span>`
     }
 
+    const annotated = findAnnotatedQuote(body)
+    if (annotated) {
+        const after = body.slice(annotated.end)
+        const afterHtml = after.trim()
+            ? `<span class="spark-cue-tail" x-risu-cue-tail="1">${escapeText(after)}</span>`
+            : escapeText(after)
+        return escapeText(body.slice(0, annotated.openIndex)) + body.slice(annotated.openIndex, annotated.end) + afterHtml
+    }
+
     const outer = findOuterQuote(body)
     if (!outer) return escapeText(body)
     const { pair, openIndex, closeIndex } = outer
@@ -620,6 +695,14 @@ export function renderBilingualDialogueBody(
 function orphanQuoteOf(line: string): { pair: MatchedQuotePair; openIndex: number; closeIndex: number } | null {
     if (!line || line.includes('x-risu-cue=')) return null
     if (POV_LINE_RE.test(line)) return null
+    const annotated = findAnnotatedQuote(line)
+    const leadingLen = line.length - line.trimStart().length
+    if (annotated && annotated.openIndex === leadingLen) {
+        const tail = line.slice(annotated.end)
+        if (!tail.trim() && line.slice(annotated.openIndex + annotated.pair.open.length, annotated.closeIndex).trim()) {
+            return annotated
+        }
+    }
     const outer = findOuterQuote(line)
     if (!outer) return null
     const { pair, openIndex, closeIndex } = outer
@@ -784,6 +867,64 @@ function splitInlineDialogueInLine(raw: string): SplitSegment[] | null {
     return merged
 }
 
+// ------------------------------------------------------------------ GigaTrans Original-Text Star Toggle (r042/r070 exact!)
+
+function gtChecksum(bytes: Uint8Array): string {
+    let hash = 5381
+    for (const byte of bytes) {
+        hash = (hash * 33 + byte) % 2147483647
+    }
+    return String(hash)
+}
+
+const GTN_INLINE_BLOCK_RE = /^(\s*)(<!--GTN:(\d+):(\d+):(\d+)-->)([\s\S]*?)(<!--\/GTN-->)(\s*)$/u
+
+function extractGigaTransArchiveBytes(text: string): { bytes: Uint8Array; archiveStart: number } | null {
+    if (!text.includes('<!--GTN:')) return null
+    const m = /<GigaTrans>\r?\n([\s\S]*?)\r?\n<\/GigaTrans>/u.exec(text)
+    if (!m || m.index === undefined) return null
+    return {
+        bytes: new TextEncoder().encode(m[1]),
+        archiveStart: m.index,
+    }
+}
+
+function decodeGigaTransOriginal(
+    fromStr: string,
+    toStr: string,
+    checksumStr: string,
+    archiveBytes: Uint8Array | null,
+): string | null {
+    if (!archiveBytes) return null
+    const from = Number(fromStr)
+    const to = Number(toStr)
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < from || to > archiveBytes.length) {
+        return null
+    }
+    const slice = archiveBytes.slice(from - 1, to)
+    if (gtChecksum(slice) !== checksumStr) return null
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(slice)
+    } catch {
+        return null
+    }
+}
+
+function renderGigaTransStarHtml(original: string | null): string {
+    if (original === null) return ''
+    return `<label class="spark-gt-original" aria-label="원문 보기"><input type="checkbox" class="spark-gt-check"><span class="spark-gt-toggle">✦</span><span class="spark-gt-original-text">${escapeText(original)}</span></label>`
+}
+
+function buildLayoutClassTokens(cfg: ReturnType<typeof resolveSparkConfigForBot>): string[] {
+    const extra: string[] = []
+    if (!cfg.layout.showCharAvatar) extra.push('ssp-hide-char-avatar')
+    if (!cfg.layout.showUserAvatar) extra.push('ssp-hide-user-avatar')
+    if (cfg.layout.avatarFocus === 'center') extra.push('ssp-focus-center')
+    else if (cfg.layout.avatarFocus === 'top') extra.push('ssp-focus-top')
+    if (cfg.layout.pcViewRail) extra.push('ssp-rail-on')
+    return extra
+}
+
 /**
  * Main Spark display decorator — runs inside `processScriptFull(..., 'editdisplay')` BEFORE
  * `risuChatParser` and BEFORE `editdisplay` regexes (including the 4 built-in Spark layout regexes).
@@ -793,7 +934,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
     const cfg = resolveSparkConfigForBot(ctx.chaId, ctx.charName, ctx.charAltName)
     if (!cfg.enabled) return text
 
-    const skinValue = [cfg.skinId, ...cfg.offClasses].join(' ')
+    const skinValue = [cfg.skinId, ...cfg.offClasses, ...buildLayoutClassTokens(cfg)].join(' ')
     const skinToken = `${SKIN_TOKEN_OPEN}${skinValue}${SKIN_TOKEN_CLOSE}\n`
 
     // If a still-loaded legacy Spark plugin already decorated the body, DO NOT bail out with stale skin!
@@ -814,6 +955,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
     // Normalize CRLF -> LF so line-end anchored patterns (`CUE_LINE_RE`, `TIP_LINE_RE`, quote boundary checks) never fail on `\r`
     text = text.replace(/\r\n?/g, '\n')
 
+    const gtnArchive = extractGigaTransArchiveBytes(text)
     const foreignClaims = computeForeignDisplayClaims(text, ctx.foreignEditDisplayScripts)
     const lines = text.split('\n')
     const lineStarts: number[] = []
@@ -857,9 +999,27 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             }
             continue
         }
-        if (trimmed === '[LBDATA START]' && lines.slice(i + 1).some((ahead) => ahead.trim() === '[LBDATA END]')) {
-            bracketCloseTag = '[LBDATA END]'
+        // Protect Lightboard `--- \n [LBDATA START] ... [LBDATA END] \n ---` including its leading & trailing `---` lines! (r049)
+        if (
+            SCENE_BREAK_RE.test(trimmed) &&
+            i + 1 < lines.length &&
+            lines[i + 1].trim() === '[LBDATA START]' &&
+            lines.slice(i + 2).some((ahead) => ahead.trim() === '[LBDATA END]')
+        ) {
             outLines.push(line)
+            continue
+        }
+        if (trimmed === '[LBDATA START]' && lines.slice(i + 1).some((ahead) => ahead.trim() === '[LBDATA END]')) {
+            let lbEndIdx = i + 1
+            while (lbEndIdx < lines.length && lines[lbEndIdx].trim() !== '[LBDATA END]') lbEndIdx++
+            for (let k = i; k <= Math.min(lbEndIdx, lines.length - 1); k++) {
+                outLines.push(lines[k])
+            }
+            i = Math.min(lbEndIdx, lines.length - 1)
+            if (i + 1 < lines.length && SCENE_BREAK_RE.test(lines[i + 1].trim())) {
+                i += 1
+                outLines.push(lines[i])
+            }
             continue
         }
         const bracketOpen = stripMarkdownEmphasisWrap(trimmed).match(BRACKET_BLOCK_OPEN_RE)
@@ -903,6 +1063,63 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             }
             outLines.push(line)
             continue
+        }
+
+        // 2.5. GigaTrans `<!--GTN:from:to:checksum-->...<!--/GTN-->` paragraph support (r042 + r044 + r070!):
+        //      - Scene breaks & POV markers inside GTN render cleanly.
+        //      - Narration inside GTN NEVER splits inline dialogue (r070) and attaches `✦` original-text star toggle when archive matches!
+        if (trimmed.startsWith('<!--GTN:')) {
+            let gtnChunk = line
+            let gtnEndIdx = i
+            if (!gtnChunk.includes('<!--/GTN-->')) {
+                for (let probe = i + 1; probe < lines.length && probe <= i + 20; probe++) {
+                    gtnChunk += `\n${lines[probe]}`
+                    if (lines[probe].includes('<!--/GTN-->')) {
+                        gtnEndIdx = probe
+                        break
+                    }
+                }
+            }
+            const gtnMatch = (!gtnArchive || lineStart < gtnArchive.archiveStart)
+                ? gtnChunk.match(GTN_INLINE_BLOCK_RE)
+                : null
+            if (gtnMatch) {
+                i = gtnEndIdx
+                const [, leadWs, openComment, fromStr, toStr, sumStr, innerRaw, closeComment, trailWs] = gtnMatch
+                const innerTrim = innerRaw.trim()
+                if (!innerTrim) {
+                    outLines.push(gtnChunk)
+                    continue
+                }
+                if (SCENE_BREAK_RE.test(innerTrim)) {
+                    outLines.push(`${leadWs}${openComment}\n<div class="spark-scene-break" x-risu-cue="scene-break" aria-hidden="true"><span class="spark-scene-break-mark">✦</span></div>\n${closeComment}${trailWs}`)
+                    continue
+                }
+                const gtnPov = innerTrim.match(POV_LINE_RE)
+                if (gtnPov) {
+                    const povName = (gtnPov[1] || gtnPov[2] || '').trim()
+                    if (povName && povName.length <= 60) {
+                        outLines.push(
+                            `${leadWs}${openComment}\n<div class="spark-pov-marker" x-risu-cue="pov-marker">` +
+                            `<span class="spark-pov-marker-mark" aria-hidden="true"></span>` +
+                            `<span class="spark-pov-marker-name">${escapeText(povName)}</span>` +
+                            `<span class="spark-pov-marker-stem" aria-hidden="true"></span>` +
+                            `</div>\n${closeComment}${trailWs}`,
+                        )
+                        continue
+                    }
+                }
+                // r070: GTN translated paragraphs are NEVER split by splitInlineDialogue!
+                const originalText = decodeGigaTransOriginal(fromStr, toStr, sumStr, gtnArchive?.bytes ?? null)
+                const starHtml = renderGigaTransStarHtml(originalText)
+                const bIdx = blockIndex++
+                const cleanInner = dropStrayClosingTags(innerTrim)
+                const decoratedInner = cleanInner.includes('<') ? cleanInner : renderInlineQuotes(cleanInner, cfg.bilingualMode)
+                outLines.push(
+                    `${leadWs}${openComment}<span class="spark-edit-narration" data-spark-block="${bIdx}">${decoratedInner}</span>${starHtml}${closeComment}${trailWs}`,
+                )
+                continue
+            }
         }
 
         // 3. Preserve blank lines, headings, markdown lists/tables, single-line HTML, CBS/Scene/bracket tags,
@@ -1002,12 +1219,16 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             const color = resolveSpeakerColor(speaker, ctx.roomKey, ctx.userName)
             const { r, g, b, hue } = hexToRgbTuple(color)
             const labelText = mixWithWhite(color, 0.5)
-            const outerQuote = findOuterQuote(body)
+            const outerQuote = findAnnotatedQuote(body) ?? findOuterQuote(body)
             const isThought = outerQuote ? outerQuote.pair.kind === 'single' : (bodyTrimStart.startsWith('(') || bodyTrimStart.startsWith('（'))
             const cueKind = isThought ? 'thought' : 'dialogue'
             const cueBg = `rgba(${r},${g},${b},${isThought ? 0.065 : 0.15})`
-            const isChar = isCharSpeakerName(speaker, ctx.charName) || (ctx.charAltName ? isCharSpeakerName(speaker, ctx.charAltName) : false)
-            const isUser = !isChar && isUserSpeakerName(speaker, ctx.userName)
+            const shownSpeaker = resolveSpeakerDisplayName(speaker)
+            const isChar =
+                isCharSpeakerName(speaker, ctx.charName) ||
+                (ctx.charAltName ? isCharSpeakerName(speaker, ctx.charAltName) : false) ||
+                (shownSpeaker !== speaker && isCharSpeakerName(shownSpeaker, ctx.charName))
+            const isUser = !isChar && (isUserSpeakerName(speaker, ctx.userName) || (shownSpeaker !== speaker && isUserSpeakerName(shownSpeaker, ctx.userName)))
             const roleClass = isChar ? ' spark-speaker-char' : (isUser ? ' spark-speaker-user' : '')
             const bodyClass = isThought
                 ? 'spark-edit-cue spark-edit-cue-dialogue spark-edit-thought'
@@ -1017,7 +1238,7 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
             const bIdx = blockIndex++
 
             outLines.push(
-                `${indent}<span class="spark-edit-cue-label${roleClass}" data-spark-block="${bIdx}" style="--spark-label-text:${labelText};--spark-accent:${color}"><span class="spark-cue-spark" x-risu-cue-spark="${cueKind}"></span><span x-risu-cue-name="1">${escapeText(speaker)}</span>${tts}</span>` +
+                `${indent}<span class="spark-edit-cue-label${roleClass}" data-spark-block="${bIdx}" style="--spark-label-text:${labelText};--spark-accent:${color}"><span class="spark-cue-spark" x-risu-cue-spark="${cueKind}"></span><span x-risu-cue-name="1">${escapeText(shownSpeaker)}</span>${tts}</span>` +
                 `<span class="${bodyClass}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg};--spark-cue-text:#F8FAFC">${displayBody}</span>`
             )
             continue
@@ -1059,8 +1280,35 @@ export function decorateSparkDisplay(text: string, ctx: SparkDisplayContext): st
                 const isThought = outer.pair.kind === 'single'
                 const cueKind = isThought ? 'thought' : 'dialogue'
                 const indent = rawOrphan.slice(0, outer.openIndex)
-                const displayBody = renderBilingualDialogueBody(rawOrphan.slice(outer.openIndex), cfg.bilingualMode, isThought, '#B8CFF2', 215)
                 const bIdx = blockIndex++
+
+                // If Jeongmin configured a Default Speaker ("화자 없는 대사의 기본 주연 이름") for this bot,
+                // promote the orphan quote into that speaker's named cue box with speaker color & role styling!
+                if (cfg.defaultSpeaker) {
+                    const speaker = cfg.defaultSpeaker
+                    const shownSpeaker = resolveSpeakerDisplayName(speaker)
+                    const color = resolveSpeakerColor(speaker, ctx.roomKey, ctx.userName)
+                    const { r, g, b, hue } = hexToRgbTuple(color)
+                    const labelText = mixWithWhite(color, 0.5)
+                    const cueBg = `rgba(${r},${g},${b},${isThought ? 0.065 : 0.15})`
+                    const isChar =
+                        isCharSpeakerName(speaker, ctx.charName) ||
+                        (ctx.charAltName ? isCharSpeakerName(speaker, ctx.charAltName) : false)
+                    const isUser = !isChar && isUserSpeakerName(speaker, ctx.userName)
+                    const roleClass = isChar ? ' spark-speaker-char' : (isUser ? ' spark-speaker-user' : '')
+                    const bodyClass = isThought
+                        ? 'spark-edit-cue spark-edit-cue-dialogue spark-edit-thought'
+                        : 'spark-edit-cue spark-edit-cue-dialogue spark-edit-spoken'
+                    const displayBody = renderBilingualDialogueBody(rawOrphan.slice(outer.openIndex), cfg.bilingualMode, isThought, color, hue)
+                    const tts = !isThought ? makeTtsDotHtml(speaker, rawOrphan, cfg.ttsDots) : ''
+                    outLines.push(
+                        `${escapeText(indent)}<span class="spark-edit-cue-label${roleClass}" data-spark-block="${bIdx}" style="--spark-label-text:${labelText};--spark-accent:${color}"><span class="spark-cue-spark" x-risu-cue-spark="${cueKind}"></span><span x-risu-cue-name="1">${escapeText(shownSpeaker)}</span>${tts}</span>` +
+                        `<span class="${bodyClass}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}" style="--spark-accent:${color};--spark-cue-background:${cueBg};--spark-cue-text:#F8FAFC">${displayBody}</span>`
+                    )
+                    continue
+                }
+
+                const displayBody = renderBilingualDialogueBody(rawOrphan.slice(outer.openIndex), cfg.bilingualMode, isThought, '#B8CFF2', 215)
                 outLines.push(
                     `${escapeText(indent)}<span class="spark-edit-cue spark-edit-cue-dialogue spark-edit-orphan ${isThought ? 'spark-edit-thought' : 'spark-edit-spoken'}" x-risu-cue-orphan="${cueKind}" x-risu-cue-dialogue="1" x-risu-cue-kind="${cueKind}" data-spark-block="${bIdx}">${displayBody}</span>`
                 )
@@ -1580,10 +1828,13 @@ export function resolveRawTapEditBlock(
         const cue = line.match(CUE_LINE_RE)
         if (cue) {
             const bodyNorm = cue[4].replace(/\s+/g, ' ').trim()
+            const rawSpeaker = cue[3].trim()
+            const remappedSpeaker = resolveSpeakerDisplayName(rawSpeaker)
             if (
                 bodyNorm === cleanTarget ||
                 stripWrappingQuotes(bodyNorm) === cleanTarget ||
-                cue[3].trim() === cleanTarget
+                rawSpeaker === cleanTarget ||
+                remappedSpeaker === cleanTarget
             ) {
                 exactMatches.push({ start, end, rawText: line, kind: 'line' })
                 continue

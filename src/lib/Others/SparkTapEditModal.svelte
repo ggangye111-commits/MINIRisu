@@ -14,10 +14,13 @@
     } from "@lucide/svelte";
     import BackLayer from "src/lib/UI/BackLayer.svelte";
     import {
+        bindSpeakerAliasToGroup,
         clearSpeakerCustomColor,
         hasExplicitSpeakerColor,
         resolveSpeakerColor,
+        resolveSpeakerDisplayName,
         setSpeakerCustomColor,
+        setSpeakerDisplayName,
         sparkStore,
     } from "src/ts/spark/sparkSettings.svelte";
     import {
@@ -192,6 +195,33 @@
         if (!liveSpeaker) return false
         return hasExplicitSpeakerColor(liveSpeaker)
     })
+
+    let showSpeakerTools = $state(false)
+    let displayAliasDraft = $state('')
+    let bindGroupIdx = $state(-1)
+
+    $effect(() => {
+        sparkStore.revision
+        const sp = liveSpeaker
+        if (!sp) {
+            displayAliasDraft = ''
+            return
+        }
+        const mapped = resolveSpeakerDisplayName(sp)
+        displayAliasDraft = mapped !== sp ? mapped : ''
+    })
+
+    function handleSaveDisplayAlias() {
+        if (!liveSpeaker) return
+        setSpeakerDisplayName(liveSpeaker, displayAliasDraft)
+    }
+
+    function handleBindToPaletteGroup() {
+        if (!liveSpeaker || bindGroupIdx < 0) return
+        if (bindSpeakerAliasToGroup(bindGroupIdx, liveSpeaker)) {
+            bindGroupIdx = -1
+        }
+    }
 
     let matchPositions = $derived.by(() => {
         const q = findQuery.trim().toLowerCase()
@@ -461,8 +491,55 @@
                             <RotateCcwIcon size={11} /> 자동
                         </button>
                     {/if}
+                    <button
+                        type="button"
+                        class="ste-color-reset"
+                        class:ste-chip-on={showSpeakerTools}
+                        onclick={() => { showSpeakerTools = !showSpeakerTools }}
+                    >
+                        이름·묶기 {showSpeakerTools ? '▴' : '▾'}
+                    </button>
                 </div>
             </div>
+            {#if showSpeakerTools}
+                <div class="ste-speaker-tools">
+                    <div class="ste-tool-row">
+                        <span class="ste-tool-label">표시 이름</span>
+                        <input
+                            type="text"
+                            class="ste-tool-input"
+                            placeholder={`비워두면 「${liveSpeaker}」 그대로 표시`}
+                            bind:value={displayAliasDraft}
+                            onkeydown={(e) => { if (e.key === 'Enter') handleSaveDisplayAlias() }}
+                        />
+                        <button type="button" class="ste-tool-btn" onclick={handleSaveDisplayAlias}>적용</button>
+                        {#if displayAliasDraft}
+                            <button
+                                type="button"
+                                class="ste-tool-btn"
+                                onclick={() => { displayAliasDraft = ''; handleSaveDisplayAlias() }}
+                            >해제</button>
+                        {/if}
+                    </div>
+                    {#if sparkStore.palette.entries.length > 0}
+                        <div class="ste-tool-row">
+                            <span class="ste-tool-label">별명 묶기</span>
+                            <select class="ste-tool-select" bind:value={bindGroupIdx}>
+                                <option value={-1}>기존 화자 색상 그룹 선택…</option>
+                                {#each sparkStore.palette.entries as grp, gIdx (gIdx)}
+                                    <option value={gIdx}>{grp.names.join(', ')} ({grp.color})</option>
+                                {/each}
+                            </select>
+                            <button
+                                type="button"
+                                class="ste-tool-btn"
+                                disabled={bindGroupIdx < 0}
+                                onclick={handleBindToPaletteGroup}
+                            >묶기</button>
+                        </div>
+                    {/if}
+                </div>
+            {/if}
         {/if}
 
         <div class="ste-editor-wrap">
@@ -531,4 +608,10 @@
     .ste-color-picker-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); cursor: pointer; flex-shrink: 0; }
     .ste-color-native { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
     .ste-color-reset { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; border: 1px solid var(--risu-theme-darkborderc); background: transparent; color: var(--risu-theme-textcolor2); white-space: nowrap; }
+    .ste-speaker-tools { display: flex; flex-direction: column; gap: 6px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-darkbg); }
+    .ste-tool-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .ste-tool-label { font-size: 11px; font-weight: 700; color: var(--risu-theme-textcolor2); width: 52px; flex-shrink: 0; }
+    .ste-tool-input, .ste-tool-select { flex: 1; min-width: 120px; height: 28px; padding: 0 8px; border-radius: 5px; font-size: 12px; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); outline: none; }
+    .ste-tool-btn { height: 28px; padding: 0 9px; border-radius: 5px; font-size: 11px; font-weight: 700; border: 1px solid var(--risu-theme-darkborderc); background: var(--risu-theme-bgcolor); color: var(--risu-theme-textcolor); white-space: nowrap; }
+    .ste-tool-btn:disabled { opacity: 0.4; }
 </style>

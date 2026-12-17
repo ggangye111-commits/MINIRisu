@@ -176,7 +176,7 @@ describe('Full ParseMarkdown + Spark end-to-end pipeline (jsdom + DOMPurify)', (
 
         const html = await ParseMarkdown(
             rawMessage,
-            mockDb.characters[0],
+            mockDb.characters[0] as any,
             'normal',
             0,
             { chatRole: 'char' },
@@ -282,7 +282,7 @@ describe('Full ParseMarkdown + Spark end-to-end pipeline (jsdom + DOMPurify)', (
             '[/인상 깊은 장면]',
         ].join('\n')
 
-        const html = await ParseMarkdown(skipMsg, mockDb.characters[0], 'normal', 0, { chatRole: 'char' })
+        const html = await ParseMarkdown(skipMsg, mockDb.characters[0] as any, 'normal', 0, { chatRole: 'char' })
         const doc = new DOMParser().parseFromString(`<body><div class="chattext">${html}</div></body>`, 'text/html')
 
         expect(doc.querySelector('.x-risu-jmr')).not.toBeNull()
@@ -309,7 +309,7 @@ describe('Full ParseMarkdown + Spark end-to-end pipeline (jsdom + DOMPurify)', (
             '',
             '[인상 깊은 장면]',
         ].join('\n')
-        const html = await ParseMarkdown(msg, mockDb.characters[0], 'normal', 0, { chatRole: 'char' })
+        const html = await ParseMarkdown(msg, mockDb.characters[0] as any, 'normal', 0, { chatRole: 'char' })
         const doc = new DOMParser().parseFromString(`<body><div class="chattext">${html}</div></body>`, 'text/html')
         const narrations = Array.from(doc.querySelectorAll('.x-risu-spark-edit-narration')).map((n) => n.textContent ?? '')
         expect(narrations.some((t) => t.includes('조용한 정적이 흘렀다'))).toBe(true)

@@ -105,6 +105,10 @@ export interface SparkSkinsData {
     charById: Record<string, string>
     charAliases: Record<string, string[]>
     userAliases: string[]
+    /** Per-bot default speaker name applied to unlabelled orphan quotes (`"대사"` / `'속마음'`), keyed by bot name or `id:<chaId>`. */
+    defaultSpeakers?: Record<string, string>
+    /** Per-speaker display name remapping (`원본 이름표` -> `화면에 표시할 이름`), keyed by normalized or raw speaker name. */
+    speakerDisplayNames?: Record<string, string>
     parts: {
         global: Partial<Record<SparkPartId, boolean>>
         characters: Record<string, Partial<Record<SparkPartId, boolean>>>
@@ -114,6 +118,14 @@ export interface SparkSkinsData {
 
 export type GlobalPartMode = 'global' | 'bot' | 'off'
 export type BotPartMode = 'inherit' | 'bot' | 'off'
+export type SparkAvatarFocusMode = 'top25' | 'center' | 'top'
+
+export interface SparkLayoutOptions {
+    showCharAvatar: boolean
+    showUserAvatar: boolean
+    avatarFocus: SparkAvatarFocusMode
+    pcViewRail: boolean
+}
 
 export interface SparkRuntimeData {
     enabled: boolean
@@ -121,6 +133,10 @@ export interface SparkRuntimeData {
     lastCutinDateByBot: Record<string, string>
     /** Per-part global mode: 'global' (force global theme), 'bot' (use bot theme if set, else global), 'off' (disabled globally). */
     globalPartMode?: Partial<Record<SparkPartId, GlobalPartMode>>
+    /** Built-in replacement for original `스파크 테마 모듈 개인판.risum` customModuleToggle + SSP_VIEW_RAIL trigger. */
+    layoutOptions?: SparkLayoutOptions
+    /** Optional per-bot overrides for layoutOptions (keyed by chaId or normalized bot name). */
+    botLayoutOptions?: Record<string, Partial<SparkLayoutOptions>>
 }
 
 export interface SparkBotIdentity {
@@ -160,9 +176,11 @@ export interface ResolvedSparkBotConfig {
     splitInlineDialogue: boolean
     ttsDots: boolean
     bilingualMode: string
+    defaultSpeaker: string
+    layout: SparkLayoutOptions
 }
 
-// ------------------------------------------------------------------ Name Normalization & CIELAB Speaker Palette (S5)
+// ------------------------------------------------------------------ Name Normalization & Exact r048/r050 25-Color CIEDE2000 Palette
 
 export function normalizeName(name: string): string {
     return String(name ?? '').normalize('NFKC').trim().replace(/[ \t]+/g, ' ').toLocaleLowerCase()
@@ -176,16 +194,25 @@ export function isHexColor(value: unknown): value is string {
     return typeof value === 'string' && /^#[0-9a-f]{6}$/iu.test(value.trim())
 }
 
-const AUTO_SPEAKER_PALETTE = [
-    '#7EB6FF', '#8EE3C8', '#F6C177', '#C4A7E7', '#9CCFD8',
-    '#E8B4B8', '#A6D189', '#EF9F76', '#85C1DC', '#CA9EE6',
-    '#F4B8E4', '#E5C890', '#81C8BE', '#BABBF1', '#EA999C',
-    '#99D1DB',
+/** Exact 25 muted high-contrast pastel speaker colors from 스파크 개인판.js r048 (contrast >= 7:1 on #2E2E33). */
+export const AUTO_SPEAKER_COLORS: readonly string[] = [
+    '#B4C8E8', '#E2D9A4', '#E8ADA7', '#8BCDBF', '#EDC9F5',
+    '#CCBAAA', '#A3E3F8', '#B6C2AF', '#EAD0D5', '#BBE4BC',
+    '#FECBAF', '#C0BACF', '#A8C4C7', '#E1ACC4', '#E6C598',
+    '#C9C3F6', '#B8C592', '#DFD7C2', '#C5DBE9', '#B7E2DE',
+    '#99C5DF', '#86CBD3', '#D3DCBC', '#C4BF9E', '#D3D6EC',
 ]
+export const SIMILAR_COLOR_LIMIT = 10
+const EXTRA_CANDIDATE_HUE_STEP = 30
+const LEGACY_AUTO_SPEAKER_ROUND_HUE_SHIFT = 13
+const AUTO_SPEAKER_REFERENCE_BACKGROUND = '#2E2E33'
+const AUTO_SPEAKER_MIN_CONTRAST = 7
+const ROOM_MEMORY_LIMIT = 400
+const ROOM_SPEAKER_LIMIT = 200
 const USER_DEFAULT_PINK = '#F3A9C4'
 
-function hexToRgb(hex: string): [number, number, number] {
-    const clean = hex.replace('#', '')
+export function hexToRgb(hex: string): [number, number, number] {
+    const clean = String(hex).replace('#', '')
     return [
         parseInt(clean.slice(0, 2), 16) || 0,
         parseInt(clean.slice(2, 4), 16) || 0,
@@ -193,25 +220,168 @@ function hexToRgb(hex: string): [number, number, number] {
     ]
 }
 
-function rgbToLab([r, g, b]: [number, number, number]): [number, number, number] {
+export function rgbToHex(r: number, g: number, b: number): string {
+    const ch = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')
+    return `#${ch(r)}${ch(g)}${ch(b)}`.toUpperCase()
+}
+
+export function hslToHex(hue: number, saturation: number, lightness: number): string {
+    const h = ((hue % 360) + 360) % 360
+    const s = Math.max(0, Math.min(100, saturation)) / 100
+    const l = Math.max(0, Math.min(100, lightness)) / 100
+    const chroma = (1 - Math.abs(2 * l - 1)) * s
+    const section = h / 60
+    const second = chroma * (1 - Math.abs((section % 2) - 1))
+    let r1 = 0, g1 = 0, b1 = 0
+    if (section < 1) [r1, g1] = [chroma, second]
+    else if (section < 2) [r1, g1] = [second, chroma]
+    else if (section < 3) [g1, b1] = [chroma, second]
+    else if (section < 4) [g1, b1] = [second, chroma]
+    else if (section < 5) [r1, b1] = [second, chroma]
+    else [r1, b1] = [chroma, second]
+    const offset = l - chroma / 2
+    return rgbToHex((r1 + offset) * 255, (g1 + offset) * 255, (b1 + offset) * 255)
+}
+
+export function hexToHsl(hex: string): { h: number; s: number; l: number } {
+    const [r, g, b] = hexToRgb(hex)
+    const red = r / 255, green = g / 255, blue = b / 255
+    const max = Math.max(red, green, blue)
+    const min = Math.min(red, green, blue)
+    const delta = max - min
+    let hue = 0
+    if (delta) {
+        if (max === red) hue = 60 * (((green - blue) / delta) % 6)
+        else if (max === green) hue = 60 * ((blue - red) / delta + 2)
+        else hue = 60 * ((red - green) / delta + 4)
+    }
+    if (hue < 0) hue += 360
+    const lightness = (max + min) / 2
+    const saturation = delta ? delta / (1 - Math.abs(2 * lightness - 1)) : 0
+    return { h: hue, s: saturation * 100, l: lightness * 100 }
+}
+
+function relativeLuminance(hex: string): number {
+    const [r, g, b] = hexToRgb(hex)
+    const ch = (v: number) => {
+        const c = v / 255
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+}
+
+function contrastRatio(a: string, b: string): number {
+    const la = relativeLuminance(a)
+    const lb = relativeLuminance(b)
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+function rotatedAutoColor(base: string, degrees: number): string {
+    const hsl = hexToHsl(base)
+    const hue = (hsl.h + degrees) % 360
+    let lightness = hsl.l
+    let color = hslToHex(hue, hsl.s, lightness)
+    while (contrastRatio(color, AUTO_SPEAKER_REFERENCE_BACKGROUND) < AUTO_SPEAKER_MIN_CONTRAST && lightness < 96) {
+        lightness += 1
+        color = hslToHex(hue, hsl.s, lightness)
+    }
+    return color
+}
+
+export function legacyAutoSpeakerColor(index: number): string {
+    const count = AUTO_SPEAKER_COLORS.length
+    const safeIdx = Number.isSafeInteger(index) && index >= 0 ? index : 0
+    const base = AUTO_SPEAKER_COLORS[safeIdx % count]
+    const round = Math.floor(safeIdx / count)
+    return round === 0 ? base : rotatedAutoColor(base, round * LEGACY_AUTO_SPEAKER_ROUND_HUE_SHIFT)
+}
+
+let extraAutoCandidateList: string[] | null = null
+function extraAutoCandidates(): string[] {
+    if (extraAutoCandidateList) return extraAutoCandidateList
+    const seen = new Set<string>(AUTO_SPEAKER_COLORS)
+    extraAutoCandidateList = []
+    for (let deg = EXTRA_CANDIDATE_HUE_STEP; deg < 360; deg += EXTRA_CANDIDATE_HUE_STEP) {
+        for (const base of AUTO_SPEAKER_COLORS) {
+            const color = rotatedAutoColor(base, deg)
+            if (!seen.has(color)) {
+                seen.add(color)
+                extraAutoCandidateList.push(color)
+            }
+        }
+    }
+    return extraAutoCandidateList
+}
+
+const labCache = new Map<string, { l: number; a: number; b: number }>()
+function hexToLab(hex: string): { l: number; a: number; b: number } {
+    const upper = hex.toUpperCase()
+    const cached = labCache.get(upper)
+    if (cached) return cached
+    const [r, g, b] = hexToRgb(upper)
     const lin = (c: number) => {
         const s = c / 255
         return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
     }
-    const rl = lin(r), gl = lin(g), bl = lin(b)
-    const x = (rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375) / 0.95047
-    const y = (rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750) / 1.00000
-    const z = (rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041) / 1.08883
-    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116)
-    const fx = f(x), fy = f(y), fz = f(z)
-    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
+    const [lr, lg, lb] = [lin(r), lin(g), lin(b)]
+    const x = (0.4124 * lr + 0.3576 * lg + 0.1805 * lb) / 0.95047
+    const y = (0.2126 * lr + 0.7152 * lg + 0.0722 * lb) / 1.00000
+    const z = (0.0193 * lr + 0.1192 * lg + 0.9505 * lb) / 1.08883
+    const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116)
+    const lab = { l: 116 * f(y) - 16, a: 500 * (f(x) - f(y)), b: 200 * (f(y) - f(z)) }
+    labCache.set(upper, lab)
+    return lab
 }
 
-/** Perceptual CIELAB Delta-E color distance (matches 스파크 개인판.js colorDifference). */
+/** Exact perceptual CIEDE2000 color difference (matches 스파크 개인판.js r050 colorDifference). */
 export function colorDifference(hexA: string, hexB: string): number {
-    const [l1, a1, b1] = rgbToLab(hexToRgb(hexA))
-    const [l2, a2, b2] = rgbToLab(hexToRgb(hexB))
-    return Math.hypot(l1 - l2, a1 - a2, b1 - b2)
+    const p = hexToLab(hexA)
+    const q = hexToLab(hexB)
+    const rad = Math.PI / 180
+    const c1 = Math.hypot(p.a, p.b)
+    const c2 = Math.hypot(q.a, q.b)
+    const cMean7 = Math.pow((c1 + c2) / 2, 7)
+    const g = 0.5 * (1 - Math.sqrt(cMean7 / (cMean7 + Math.pow(25, 7))))
+    const a1 = p.a * (1 + g)
+    const a2 = q.a * (1 + g)
+    const c1p = Math.hypot(a1, p.b)
+    const c2p = Math.hypot(a2, q.b)
+    const h1 = c1p ? ((Math.atan2(p.b, a1) / rad) + 360) % 360 : 0
+    const h2 = c2p ? ((Math.atan2(q.b, a2) / rad) + 360) % 360 : 0
+    let dh = h2 - h1
+    if (!c1p || !c2p) dh = 0
+    else if (dh > 180) dh -= 360
+    else if (dh < -180) dh += 360
+    const dL = q.l - p.l
+    const dC = c2p - c1p
+    const dH = 2 * Math.sqrt(c1p * c2p) * Math.sin((dh / 2) * rad)
+    const lMean = (p.l + q.l) / 2
+    const cpMean = (c1p + c2p) / 2
+    let hMean = h1 + h2
+    if (c1p && c2p) {
+        if (Math.abs(h1 - h2) > 180) hMean += hMean < 360 ? 360 : -360
+        hMean /= 2
+    }
+    const t =
+        1 -
+        0.17 * Math.cos((hMean - 30) * rad) +
+        0.24 * Math.cos(2 * hMean * rad) +
+        0.32 * Math.cos((3 * hMean + 6) * rad) -
+        0.2 * Math.cos((4 * hMean - 63) * rad)
+    const sl = 1 + (0.015 * Math.pow(lMean - 50, 2)) / Math.sqrt(20 + Math.pow(lMean - 50, 2))
+    const sc = 1 + 0.045 * cpMean
+    const sh = 1 + 0.015 * cpMean * t
+    const cpMean7 = Math.pow(cpMean, 7)
+    const rt =
+        -2 *
+        Math.sqrt(cpMean7 / (cpMean7 + Math.pow(25, 7))) *
+        Math.sin(60 * Math.exp(-Math.pow((hMean - 275) / 25, 2)) * rad)
+    return Math.sqrt(
+        Math.pow(dL / sl, 2) +
+        Math.pow(dC / sc, 2) +
+        Math.pow(dH / sh, 2) +
+        rt * (dC / sc) * (dH / sh),
+    )
 }
 
 // ------------------------------------------------------------------ Direct pluginCustomStorage I/O (S3, X1)
@@ -261,12 +431,49 @@ function writeStorageJson(key: string, value: unknown): void {
     }
 }
 
+export function defaultLayoutOptions(): SparkLayoutOptions {
+    return {
+        showCharAvatar: true,
+        showUserAvatar: true,
+        avatarFocus: 'top25',
+        pcViewRail: false,
+    }
+}
+
+function sanitizeLayoutOptions(raw: any): SparkLayoutOptions {
+    const base = defaultLayoutOptions()
+    if (!raw || typeof raw !== 'object') return base
+    if (typeof raw.showCharAvatar === 'boolean') base.showCharAvatar = raw.showCharAvatar
+    if (typeof raw.showUserAvatar === 'boolean') base.showUserAvatar = raw.showUserAvatar
+    if (raw.avatarFocus === 'top25' || raw.avatarFocus === 'center' || raw.avatarFocus === 'top') {
+        base.avatarFocus = raw.avatarFocus
+    }
+    if (typeof raw.pcViewRail === 'boolean') base.pcViewRail = raw.pcViewRail
+    return base
+}
+
+function sanitizeBotLayoutPatch(raw: any): Partial<SparkLayoutOptions> | null {
+    if (!raw || typeof raw !== 'object') return null
+    const out: Partial<SparkLayoutOptions> = {}
+    let count = 0
+    if (typeof raw.showCharAvatar === 'boolean') { out.showCharAvatar = raw.showCharAvatar; count++ }
+    if (typeof raw.showUserAvatar === 'boolean') { out.showUserAvatar = raw.showUserAvatar; count++ }
+    if (raw.avatarFocus === 'top25' || raw.avatarFocus === 'center' || raw.avatarFocus === 'top') {
+        out.avatarFocus = raw.avatarFocus
+        count++
+    }
+    if (typeof raw.pcViewRail === 'boolean') { out.pcViewRail = raw.pcViewRail; count++ }
+    return count > 0 ? out : null
+}
+
 function defaultSkinsData(): SparkSkinsData {
     return {
         characters: {},
         charById: {},
         charAliases: {},
         userAliases: [],
+        defaultSpeakers: {},
+        speakerDisplayNames: {},
         parts: { global: {}, characters: {}, charById: {} },
     }
 }
@@ -346,7 +553,59 @@ function defaultRuntimeData(): SparkRuntimeData {
         defaultSkinId: 'star',
         lastCutinDateByBot: {},
         globalPartMode: {},
+        layoutOptions: defaultLayoutOptions(),
+        botLayoutOptions: {},
     }
+}
+
+function sanitizeAutoColors(raw: unknown): Record<string, string> {
+    const out: Record<string, string> = {}
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+    for (const [k, v] of Object.entries(raw).slice(0, 5000)) {
+        const key = normalizeRuleName(k).slice(0, 100)
+        if (!key || !isHexColor(v)) continue
+        out[key] = v.trim().toUpperCase()
+    }
+    return out
+}
+
+/** Exact r050 migration from legacy `public_soft_spark_auto_assignments_v1` (name -> numeric index) to hex colors. */
+function legacyAssignmentsToColors(raw: unknown): Record<string, string> {
+    const out: Record<string, string> = {}
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+    const usedIndices = new Set<number>()
+    for (const [k, v] of Object.entries(raw).slice(0, 5000)) {
+        const key = normalizeRuleName(k).slice(0, 100)
+        if (!key) continue
+        if (isHexColor(v)) {
+            out[key] = v.trim().toUpperCase()
+            continue
+        }
+        const idx = Number(v)
+        if (!Number.isInteger(idx) || idx < 0 || idx > 99999 || usedIndices.has(idx)) continue
+        usedIndices.add(idx)
+        out[key] = legacyAutoSpeakerColor(idx)
+    }
+    return out
+}
+
+function sanitizeRooms(raw: unknown): Record<string, { seen: number; names: string[] }> {
+    const out: Record<string, { seen: number; names: string[] }> = {}
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+    const entries = Object.entries(raw)
+        .filter(([key, room]: [string, any]) => key && room && typeof room === 'object' && Array.isArray(room.names))
+        .sort((a: any, b: any) => (Number(b[1].seen) || 0) - (Number(a[1].seen) || 0))
+        .slice(0, ROOM_MEMORY_LIMIT)
+    for (const [key, room] of entries as Array<[string, { seen?: number; names: unknown[] }]>) {
+        const names: string[] = []
+        for (const rawName of room.names) {
+            const norm = normalizeRuleName(String(rawName ?? '')).slice(0, 100)
+            if (norm && !names.includes(norm)) names.push(norm)
+            if (names.length >= ROOM_SPEAKER_LIMIT) break
+        }
+        out[String(key).slice(0, 200)] = { seen: Number(room.seen) || 0, names }
+    }
+    return out
 }
 
 function sanitizeSkinsData(raw: any): SparkSkinsData {
@@ -371,6 +630,24 @@ function sanitizeSkinsData(raw: any): SparkSkinsData {
     }
     if (Array.isArray(raw.userAliases)) {
         base.userAliases = raw.userAliases.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
+    }
+    if (raw.defaultSpeakers && typeof raw.defaultSpeakers === 'object') {
+        const ds: Record<string, string> = {}
+        for (const [k, v] of Object.entries(raw.defaultSpeakers)) {
+            if (typeof k === 'string' && typeof v === 'string' && v.trim()) {
+                ds[k] = v.trim()
+            }
+        }
+        base.defaultSpeakers = ds
+    }
+    if (raw.speakerDisplayNames && typeof raw.speakerDisplayNames === 'object') {
+        const dn: Record<string, string> = {}
+        for (const [k, v] of Object.entries(raw.speakerDisplayNames)) {
+            if (typeof k === 'string' && k.trim() && typeof v === 'string' && v.trim()) {
+                dn[k.trim()] = v.trim()
+            }
+        }
+        base.speakerDisplayNames = dn
     }
     if (raw.parts && typeof raw.parts === 'object') {
         base.parts.global = parseGlobalPartsRecord(raw.parts.global)
@@ -475,6 +752,13 @@ export async function reloadSparkFromPluginStorage(): Promise<{
                 }
             }
         }
+        const cleanBotLayouts: Record<string, Partial<SparkLayoutOptions>> = {}
+        if (runtimeRaw.botLayoutOptions && typeof runtimeRaw.botLayoutOptions === 'object') {
+            for (const [k, v] of Object.entries(runtimeRaw.botLayoutOptions)) {
+                const patch = sanitizeBotLayoutPatch(v)
+                if (patch) cleanBotLayouts[k] = patch
+            }
+        }
         sparkStore.runtime = {
             enabled: Boolean(runtimeRaw.enabled),
             defaultSkinId: typeof runtimeRaw.defaultSkinId === 'string' && runtimeRaw.defaultSkinId ? runtimeRaw.defaultSkinId : 'star',
@@ -482,15 +766,23 @@ export async function reloadSparkFromPluginStorage(): Promise<{
                 ? { ...runtimeRaw.lastCutinDateByBot }
                 : {},
             globalPartMode: cleanModes,
+            layoutOptions: sanitizeLayoutOptions(runtimeRaw.layoutOptions),
+            botLayoutOptions: cleanBotLayouts,
         }
+    } else {
+        sparkStore.runtime = defaultRuntimeData()
     }
     sparkStore.skins = sanitizeSkinsData(skinsRaw)
     sparkStore.palette = sanitizePaletteData(paletteRaw)
-    const mergedAuto = autoRaw && typeof autoRaw === 'object'
-        ? autoRaw
-        : (legacyAutoRaw && typeof legacyAutoRaw === 'object' ? legacyAutoRaw : null)
-    autoColorsCache = mergedAuto ? { ...mergedAuto } : {}
-    roomSpeakersCache = roomsRaw && typeof roomsRaw === 'object' ? { ...roomsRaw } : {}
+    const hasV2Auto = autoRaw && typeof autoRaw === 'object' && !Array.isArray(autoRaw)
+    const hasLegacyAuto = !hasV2Auto && legacyAutoRaw && typeof legacyAutoRaw === 'object' && !Array.isArray(legacyAutoRaw)
+    autoColorsCache = hasV2Auto
+        ? sanitizeAutoColors(autoRaw)
+        : (hasLegacyAuto ? legacyAssignmentsToColors(legacyAutoRaw) : {})
+    roomSpeakersCache = sanitizeRooms(roomsRaw)
+    if (hasLegacyAuto) {
+        queueAutoColorFlush()
+    }
     sparkStore.avatarCards = sanitizeAvatarCardsData(avatarRaw)
     sparkStore.revision++
     hydratedOnce = true
@@ -615,7 +907,122 @@ export function getBotPartMode(chaId?: string, charName?: string, altName?: stri
     return val ? 'bot' : 'off'
 }
 
-/** Pure read-only resolver — safe to call inside Svelte `$derived`. */
+export function getBotDefaultSpeaker(chaId?: string, charName?: string, altName?: string): string {
+    const map = sparkStore.skins.defaultSpeakers ?? {}
+    if (chaId && map[`id:${chaId}`]) return map[`id:${chaId}`]
+    const byName = findByNormalizedKey(map, charName)
+    if (byName) return byName
+    const byAlt = findByNormalizedKey(map, altName)
+    return byAlt ?? ''
+}
+
+export function setBotDefaultSpeaker(
+    chaId: string | undefined,
+    charName: string | undefined,
+    speaker: string,
+    altName?: string,
+): void {
+    const clean = String(speaker ?? '').trim()
+    const next = { ...(sparkStore.skins.defaultSpeakers ?? {}) }
+    const removeMatching = (target?: string) => {
+        if (!target) return
+        delete next[target]
+        const norm = normalizeName(target)
+        for (const k of Object.keys(next)) {
+            if (!k.startsWith('id:') && normalizeName(k) === norm) delete next[k]
+        }
+    }
+    if (!clean) {
+        if (chaId) delete next[`id:${chaId}`]
+        removeMatching(charName)
+        removeMatching(altName)
+    } else {
+        if (chaId) next[`id:${chaId}`] = clean
+        if (charName) next[charName] = clean
+        if (altName && altName !== charName) next[altName] = clean
+    }
+    sparkStore.skins.defaultSpeakers = next
+    saveSparkSkins()
+}
+
+export function resolveSpeakerDisplayName(rawSpeaker: string): string {
+    const map = sparkStore.skins.speakerDisplayNames ?? {}
+    if (Object.prototype.hasOwnProperty.call(map, rawSpeaker)) return map[rawSpeaker]
+    const key = normalizeRuleName(rawSpeaker)
+    if (!key) return rawSpeaker
+    for (const [src, dst] of Object.entries(map)) {
+        if (normalizeRuleName(src) === key && dst.trim()) return dst
+    }
+    return rawSpeaker
+}
+
+export function setSpeakerDisplayName(sourceName: string, displayName: string): void {
+    const src = String(sourceName ?? '').trim()
+    const dst = String(displayName ?? '').trim()
+    if (!src) return
+    const srcKey = normalizeRuleName(src)
+    const next = { ...(sparkStore.skins.speakerDisplayNames ?? {}) }
+    for (const k of Object.keys(next)) {
+        if (normalizeRuleName(k) === srcKey) delete next[k]
+    }
+    if (dst && dst !== src) {
+        next[src] = dst
+    }
+    sparkStore.skins.speakerDisplayNames = next
+    saveSparkSkins()
+}
+
+export function resolveLayoutOptionsForBot(chaId?: string, charName?: string, altName?: string): SparkLayoutOptions {
+    const globalOpts = sparkStore.runtime.layoutOptions ?? defaultLayoutOptions()
+    const botMap = sparkStore.runtime.botLayoutOptions ?? {}
+    const patch =
+        (chaId ? botMap[`id:${chaId}`] : undefined) ??
+        findByNormalizedKey(botMap, charName) ??
+        findByNormalizedKey(botMap, altName)
+    return patch ? { ...globalOpts, ...patch } : { ...globalOpts }
+}
+
+export function hasBotOwnLayoutOptions(chaId?: string, charName?: string, altName?: string): boolean {
+    const botMap = sparkStore.runtime.botLayoutOptions ?? {}
+    if (chaId && botMap[`id:${chaId}`] && Object.keys(botMap[`id:${chaId}`]!).length > 0) return true
+    const byName = findByNormalizedKey(botMap, charName)
+    if (byName && Object.keys(byName).length > 0) return true
+    const byAlt = findByNormalizedKey(botMap, altName)
+    return Boolean(byAlt && Object.keys(byAlt).length > 0)
+}
+
+export function updateGlobalLayoutOptions(patch: Partial<SparkLayoutOptions>): void {
+    sparkStore.runtime.layoutOptions = {
+        ...(sparkStore.runtime.layoutOptions ?? defaultLayoutOptions()),
+        ...patch,
+    }
+    saveSparkRuntime()
+}
+
+export function updateBotLayoutOptions(
+    chaId: string | undefined,
+    charName: string | undefined,
+    patch: Partial<SparkLayoutOptions> | null,
+    altName?: string,
+): void {
+    const next = { ...(sparkStore.runtime.botLayoutOptions ?? {}) }
+    const keyId = chaId ? `id:${chaId}` : ''
+    if (patch === null) {
+        if (keyId) delete next[keyId]
+        if (charName) delete next[charName]
+        if (altName) delete next[altName]
+    } else {
+        const merged = {
+            ...(resolveLayoutOptionsForBot(chaId, charName, altName)),
+            ...patch,
+        }
+        if (keyId) next[keyId] = merged
+        if (charName) next[charName] = merged
+        if (altName && altName !== charName) next[altName] = merged
+    }
+    sparkStore.runtime.botLayoutOptions = next
+    saveSparkRuntime()
+}
 export function resolveSparkConfigForBot(chaId?: string, charName?: string, altName?: string): ResolvedSparkBotConfig {
     const globalSkinId = sparkStore.runtime.defaultSkinId || 'star'
     const botSkinId =
@@ -687,6 +1094,8 @@ export function resolveSparkConfigForBot(chaId?: string, charName?: string, altN
         splitInlineDialogue: sparkStore.palette.splitInlineDialogue,
         ttsDots: sparkStore.palette.ttsDots,
         bilingualMode: sparkStore.palette.bilingualMode,
+        defaultSpeaker: getBotDefaultSpeaker(chaId, charName, altName),
+        layout: resolveLayoutOptionsForBot(chaId, charName, altName),
     }
 }
 
@@ -823,15 +1232,22 @@ export function resetBotOverrides(chaId: string | undefined, charName: string | 
     if (chaId) {
         delete sparkStore.skins.charById[chaId]
         delete sparkStore.skins.parts.charById[chaId]
+        if (sparkStore.skins.defaultSpeakers) delete sparkStore.skins.defaultSpeakers[`id:${chaId}`]
+        if (sparkStore.runtime.botLayoutOptions) delete sparkStore.runtime.botLayoutOptions[`id:${chaId}`]
     }
     if (charName) {
         delete sparkStore.skins.characters[charName]
         delete sparkStore.skins.parts.characters[charName]
+        if (sparkStore.skins.defaultSpeakers) delete sparkStore.skins.defaultSpeakers[charName]
+        if (sparkStore.runtime.botLayoutOptions) delete sparkStore.runtime.botLayoutOptions[charName]
     }
     if (altName && altName !== charName) {
         delete sparkStore.skins.characters[altName]
         delete sparkStore.skins.parts.characters[altName]
+        if (sparkStore.skins.defaultSpeakers) delete sparkStore.skins.defaultSpeakers[altName]
+        if (sparkStore.runtime.botLayoutOptions) delete sparkStore.runtime.botLayoutOptions[altName]
     }
+    writeStorageJson(SPARK_KEY_RUNTIME, sparkStore.runtime)
     saveSparkSkins()
 }
 
@@ -840,6 +1256,9 @@ export interface CustomBotSkinEntry {
     key: string
     displayName: string
     skinId: string
+    hasOwnParts: boolean
+    defaultSpeaker: string
+    aliases: string[]
     chaId?: string
     name?: string
 }
@@ -858,12 +1277,32 @@ export function listBotsWithCustomSkins(): CustomBotSkinEntry[] {
         const name = String(c?.nickname || c?.name || chaId)
         if (c?.name) seenNames.add(c.name)
         if (c?.nickname) seenNames.add(c.nickname)
-        list.push({ keyType: 'chaId', key: chaId, displayName: name, skinId, chaId, name: c?.name })
+        list.push({
+            keyType: 'chaId',
+            key: chaId,
+            displayName: name,
+            skinId,
+            hasOwnParts: hasBotOwnPartSettings(chaId, name, c?.name),
+            defaultSpeaker: getBotDefaultSpeaker(chaId, name, c?.name),
+            aliases: sparkStore.skins.charAliases[name] ?? (c?.name ? sparkStore.skins.charAliases[c.name] : undefined) ?? [],
+            chaId,
+            name: c?.name || name,
+        })
     }
     for (const [name, skinId] of Object.entries(sparkStore.skins.characters)) {
         if (!skinId || seenNames.has(name)) continue
-        list.push({ keyType: 'name', key: name, displayName: name, skinId, name })
+        list.push({
+            keyType: 'name',
+            key: name,
+            displayName: name,
+            skinId,
+            hasOwnParts: hasBotOwnPartSettings(undefined, name),
+            defaultSpeaker: getBotDefaultSpeaker(undefined, name),
+            aliases: sparkStore.skins.charAliases[name] ?? [],
+            name,
+        })
     }
+    list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'ko'))
     return list
 }
 
@@ -875,21 +1314,35 @@ export function clearAllBotSkins(): number {
     return count
 }
 
-// ------------------------------------------------------------------ Exact Speaker Role & Color (Fixes S5!)
+// ------------------------------------------------------------------ Exact r054/r055 Speaker Role & r050 25-Color CIEDE2000 Room Solver
 
 /**
- * Checks whether a speaker name matches the active user/persona by EXACT normalized equality
- * against DB persona names + `userAliases`. Never uses loose `.includes('민')` substring matching!
+ * Safe alias overlap helper (matches 스파크 개인판.js r055 `nameOverlaps` while guarding 1-char Latin/Korean collisions):
+ * - Exact normalized match ALWAYS matches (even 1-char names like `'민'` == `'민'` or `'N'` == `'n'`).
+ * - Multi-character aliases (>= 2 chars, e.g. `'蜜杏'` -> `'篠崎蜜杏'`, `'寿騎'` -> `'黒澤寿騎'`, `'쿠로사와'` -> `'쿠로사와 카즈키'`)
+ *   match when either side contains the other, just like r055!
+ * - 1-character Korean/Latin names (e.g. `'민'`, `'M'`) do NOT substring-match unrelated names like `'지민'` or `'Admin'`.
  */
+export function safeAliasOverlaps(speakerKey: string, aliasRaw: string): boolean {
+    const aliasKey = normalizeRuleName(aliasRaw)
+    if (!speakerKey || !aliasKey) return false
+    if (speakerKey === aliasKey) return true
+    const minLen = Math.min(Array.from(speakerKey).length, Array.from(aliasKey).length)
+    if (minLen < 2) return false
+    // For Latin tokens, require >= 3 chars or word-like boundary so 'al' doesn't match 'alice'
+    if (/^[a-z0-9]+$/u.test(aliasKey) && aliasKey.length < 3) return false
+    return speakerKey.includes(aliasKey) || aliasKey.includes(speakerKey)
+}
+
 export function isUserSpeakerName(speakerName: string, currentUserName?: string): boolean {
     const key = normalizeRuleName(speakerName)
     if (!key) return false
-    if (currentUserName && normalizeRuleName(currentUserName) === key) return true
+    if (currentUserName && safeAliasOverlaps(key, currentUserName)) return true
     for (const alias of sparkStore.skins.userAliases) {
-        if (normalizeRuleName(alias) === key) return true
+        if (safeAliasOverlaps(key, alias)) return true
     }
     for (const p of DBState.db?.personas ?? []) {
-        if (p?.name && normalizeRuleName(p.name) === key) return true
+        if (p?.name && safeAliasOverlaps(key, p.name)) return true
     }
     return false
 }
@@ -897,72 +1350,381 @@ export function isUserSpeakerName(speakerName: string, currentUserName?: string)
 export function isCharSpeakerName(speakerName: string, currentCharName?: string): boolean {
     const key = normalizeRuleName(speakerName)
     if (!key || !currentCharName) return false
-    if (normalizeRuleName(currentCharName) === key) return true
-    const aliases = sparkStore.skins.charAliases[currentCharName] ?? []
-    return aliases.some((a) => normalizeRuleName(a) === key)
+    if (safeAliasOverlaps(key, currentCharName)) return true
+    const directAliases = sparkStore.skins.charAliases[currentCharName]
+    if (directAliases?.some((a) => safeAliasOverlaps(key, a))) return true
+    const foundAliases = findByNormalizedKey(sparkStore.skins.charAliases, currentCharName)
+    return Boolean(foundAliases?.some((a) => safeAliasOverlaps(key, a)))
+}
+
+function findExplicitPaletteColor(normKey: string): string | null {
+    for (const entry of sparkStore.palette.entries) {
+        if (entry.names.some((n) => normalizeRuleName(n) === normKey)) {
+            return entry.color
+        }
+    }
+    return null
+}
+
+function activeSpeakerColorByKey(normKey: string, currentUserName?: string): string | undefined {
+    const explicit = findExplicitPaletteColor(normKey)
+    if (explicit) return explicit
+    if (isUserSpeakerName(normKey, currentUserName)) return USER_DEFAULT_PINK
+    return autoColorsCache[normKey]
+}
+
+function closestColorDistance(color: string, avoidColors: readonly string[]): number {
+    let closest = Infinity
+    for (const other of avoidColors) {
+        closest = Math.min(closest, colorDifference(color, other))
+    }
+    return closest
+}
+
+function pickAutoSpeakerColor(avoidColors: readonly string[]): string {
+    for (const color of AUTO_SPEAKER_COLORS) {
+        if (closestColorDistance(color, avoidColors) >= SIMILAR_COLOR_LIMIT) {
+            return color
+        }
+    }
+    let best = AUTO_SPEAKER_COLORS[0]
+    let bestDistance = -1
+    for (const color of [...AUTO_SPEAKER_COLORS, ...extraAutoCandidates()]) {
+        const dist = closestColorDistance(color, avoidColors)
+        if (dist > bestDistance) {
+            best = color
+            bestDistance = dist
+        }
+    }
+    return best
+}
+
+function neighborColorsOfSpeaker(normKey: string, currentUserName?: string): string[] {
+    const neighbors = new Set<string>()
+    for (const room of Object.values(roomSpeakersCache)) {
+        if (!room.names.includes(normKey)) continue
+        for (const other of room.names) {
+            if (other !== normKey) neighbors.add(other)
+        }
+    }
+    const colors: string[] = []
+    for (const other of neighbors) {
+        const c = activeSpeakerColorByKey(other, currentUserName)
+        if (c && isHexColor(c)) colors.push(c)
+    }
+    return colors
+}
+
+function recolorIfClearer(normKey: string, currentUserName?: string): boolean {
+    const avoid = neighborColorsOfSpeaker(normKey, currentUserName)
+    const current = autoColorsCache[normKey]
+    const next = pickAutoSpeakerColor(avoid)
+    if (!current || closestColorDistance(next, avoid) > closestColorDistance(current, avoid)) {
+        if (autoColorsCache[normKey] !== next) {
+            autoColorsCache[normKey] = next
+            return true
+        }
+    }
+    return false
+}
+
+function forgetOldRooms(): void {
+    const keys = Object.keys(roomSpeakersCache)
+    if (keys.length <= ROOM_MEMORY_LIMIT) return
+    keys.sort((a, b) => (roomSpeakersCache[a]?.seen ?? 0) - (roomSpeakersCache[b]?.seen ?? 0))
+    for (const k of keys.slice(0, keys.length - ROOM_MEMORY_LIMIT)) {
+        delete roomSpeakersCache[k]
+    }
+}
+
+export function resolveRoomSpeakerCollisions(roomKey: string, currentUserName?: string): boolean {
+    const room = roomSpeakersCache[roomKey]
+    if (!room) return false
+    let changed = false
+    const isFixed = (k: string) => Boolean(findExplicitPaletteColor(k)) || isUserSpeakerName(k, currentUserName)
+    for (const name of room.names) {
+        if (!isFixed(name) && !autoColorsCache[name]) {
+            autoColorsCache[name] = pickAutoSpeakerColor(neighborColorsOfSpeaker(name, currentUserName))
+            changed = true
+        }
+    }
+    for (let later = 1; later < room.names.length; later++) {
+        for (let earlier = 0; earlier < later; earlier++) {
+            const earlierName = room.names[earlier]
+            const laterName = room.names[later]
+            const earlierColor = activeSpeakerColorByKey(earlierName, currentUserName)
+            const laterColor = activeSpeakerColorByKey(laterName, currentUserName)
+            if (!earlierColor || !laterColor) continue
+            if (colorDifference(earlierColor, laterColor) >= SIMILAR_COLOR_LIMIT) continue
+            if (!isFixed(laterName)) {
+                if (recolorIfClearer(laterName, currentUserName)) changed = true
+            } else if (!isFixed(earlierName)) {
+                if (recolorIfClearer(earlierName, currentUserName)) changed = true
+            }
+        }
+    }
+    if (changed) queueAutoColorFlush()
+    return changed
 }
 
 export function resolveSpeakerColor(speakerName: string, roomKey?: string, currentUserName?: string): string {
     const key = normalizeRuleName(speakerName)
-    if (!key) return AUTO_SPEAKER_PALETTE[0]
+    if (!key) return AUTO_SPEAKER_COLORS[0]
 
-    // 1. Explicit user-configured palette entries (exact normalized match)
-    for (const entry of sparkStore.palette.entries) {
-        if (entry.names.some((n) => normalizeRuleName(n) === key)) {
-            return entry.color
+    let dirty = false
+    if (roomKey) {
+        let room = roomSpeakersCache[roomKey]
+        if (!room) {
+            room = { seen: Date.now(), names: [] }
+            roomSpeakersCache[roomKey] = room
+            forgetOldRooms()
+            dirty = true
+        }
+        if (!room.names.includes(key) && room.names.length < ROOM_SPEAKER_LIMIT) {
+            room.names.push(key)
+            room.seen = Date.now()
+            dirty = true
+            resolveRoomSpeakerCollisions(roomKey, currentUserName)
         }
     }
 
-    // 2. Exact user/persona match -> signature soft pink
+    // 1. Explicit user-configured palette entries
+    const explicit = findExplicitPaletteColor(key)
+    if (explicit) {
+        if (dirty) queueAutoColorFlush()
+        return explicit
+    }
+
+    // 2. User / persona match -> signature soft pink
     if (isUserSpeakerName(speakerName, currentUserName)) {
+        if (dirty) queueAutoColorFlush()
         return USER_DEFAULT_PINK
     }
 
-    // 3. Previously memorized auto-color for this speaker (consistent across rooms)
+    // 3. Existing auto-color (consistent across rooms, resolved against room neighbors)
     const existing = autoColorsCache[key]
     if (existing && isHexColor(existing)) {
+        if (dirty) queueAutoColorFlush()
         return existing
     }
 
-    // 4. Pick a new color maximally distant (CIELAB) from other speakers in the same room
-    const roomNames = roomKey ? (roomSpeakersCache[roomKey]?.names ?? []) : []
-    const peerColors: string[] = []
-    for (const peer of roomNames) {
-        if (peer === key) continue
-        const c = autoColorsCache[peer]
-        if (c && isHexColor(c)) peerColors.push(c)
-    }
-
-    let bestColor = AUTO_SPEAKER_PALETTE[0]
-    let bestMinDist = -1
-    let hash = 0
-    for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0
-    const startIdx = Math.abs(hash) % AUTO_SPEAKER_PALETTE.length
-
-    for (let offset = 0; offset < AUTO_SPEAKER_PALETTE.length; offset++) {
-        const candidate = AUTO_SPEAKER_PALETTE[(startIdx + offset) % AUTO_SPEAKER_PALETTE.length]
-        if (peerColors.length === 0) {
-            bestColor = candidate
-            break
-        }
-        const minDist = Math.min(...peerColors.map((pc) => colorDifference(candidate, pc)))
-        if (minDist > bestMinDist) {
-            bestMinDist = minDist
-            bestColor = candidate
-        }
-    }
-
-    autoColorsCache[key] = bestColor
-    if (roomKey) {
-        const cur = roomSpeakersCache[roomKey] ?? { seen: Date.now(), names: [] }
-        if (!cur.names.includes(key)) {
-            cur.names.push(key)
-        }
-        cur.seen = Date.now()
-        roomSpeakersCache[roomKey] = cur
-    }
+    // 4. Pick from exact 25-color r048/r050 CIEDE2000 list avoiding all co-occurring room neighbors
+    const picked = pickAutoSpeakerColor(neighborColorsOfSpeaker(key, currentUserName))
+    autoColorsCache[key] = picked
     queueAutoColorFlush()
-    return bestColor
+    return picked
+}
+
+export interface RoomSpeakerSummary {
+    normalizedKey: string
+    displayName: string
+    mappedDisplayName: string
+    color: string
+    isCustom: boolean
+    isUser: boolean
+    paletteGroupIndex: number
+}
+
+export function listActiveRoomSpeakers(roomKey?: string, currentUserName?: string): RoomSpeakerSummary[] {
+    const names = roomKey && roomSpeakersCache[roomKey]
+        ? roomSpeakersCache[roomKey].names
+        : Object.keys(autoColorsCache).slice(0, 80)
+    const out: RoomSpeakerSummary[] = []
+    for (const normKey of names) {
+        if (!normKey) continue
+        let groupIdx = -1
+        let matchedRawName = normKey
+        sparkStore.palette.entries.forEach((entry, idx) => {
+            const hit = entry.names.find((n) => normalizeRuleName(n) === normKey)
+            if (hit && groupIdx < 0) {
+                groupIdx = idx
+                matchedRawName = entry.names[0] || hit
+            }
+        })
+        const isUser = isUserSpeakerName(normKey, currentUserName)
+        const color = groupIdx >= 0
+            ? sparkStore.palette.entries[groupIdx].color
+            : isUser
+                ? USER_DEFAULT_PINK
+                : (autoColorsCache[normKey] ?? AUTO_SPEAKER_COLORS[0])
+        const mapped = resolveSpeakerDisplayName(matchedRawName)
+        out.push({
+            normalizedKey: normKey,
+            displayName: matchedRawName,
+            mappedDisplayName: mapped !== matchedRawName ? mapped : '',
+            color,
+            isCustom: groupIdx >= 0,
+            isUser,
+            paletteGroupIndex: groupIdx,
+        })
+    }
+    return out
+}
+
+export function bindSpeakerAliasToGroup(targetGroupIndex: number, newAlias: string): boolean {
+    const clean = String(newAlias ?? '').trim()
+    const key = normalizeRuleName(clean)
+    if (!key || targetGroupIndex < 0 || targetGroupIndex >= sparkStore.palette.entries.length) return false
+    const nextEntries: SparkPaletteEntry[] = []
+    let targetColor = sparkStore.palette.entries[targetGroupIndex].color
+    sparkStore.palette.entries.forEach((entry, idx) => {
+        if (idx === targetGroupIndex) {
+            const merged = [...entry.names]
+            if (!merged.some((n) => normalizeRuleName(n) === key)) merged.push(clean)
+            nextEntries.push({ names: merged, color: targetColor })
+        } else {
+            const remaining = entry.names.filter((n) => normalizeRuleName(n) !== key)
+            if (remaining.length > 0) nextEntries.push({ names: remaining, color: entry.color })
+        }
+    })
+    sparkStore.palette = { ...sparkStore.palette, entries: nextEntries }
+    saveSparkPalette()
+    return true
+}
+
+export function resetCustomSpeakerPalette(alsoClearAutoMemory = false): void {
+    sparkStore.palette = {
+        ...sparkStore.palette,
+        entries: [],
+    }
+    if (alsoClearAutoMemory) {
+        autoColorsCache = {}
+        roomSpeakersCache = {}
+        writeStorageJson(SPARK_KEY_AUTO_COLORS, autoColorsCache)
+        writeStorageJson(SPARK_KEY_ROOM_SPEAKERS, roomSpeakersCache)
+    }
+    saveSparkPalette()
+}
+
+// ------------------------------------------------------------------ Full Spark Backup / Restore / Factory Reset (Lossless JSON)
+
+export interface SparkBackupPayload {
+    type: 'minirisu-spark-backup'
+    version: 1
+    exportedAt: string
+    runtime: SparkRuntimeData
+    skins: SparkSkinsData
+    palette: SparkPaletteData
+    avatarCards: SparkAvatarCardsData
+    autoColors: Record<string, string>
+    roomSpeakers: Record<string, { seen: number; names: string[] }>
+}
+
+export function exportSparkBackupJson(): string {
+    const payload: SparkBackupPayload = {
+        type: 'minirisu-spark-backup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        runtime: JSON.parse(JSON.stringify(sparkStore.runtime)),
+        skins: JSON.parse(JSON.stringify(sparkStore.skins)),
+        palette: JSON.parse(JSON.stringify(sparkStore.palette)),
+        avatarCards: JSON.parse(JSON.stringify(sparkStore.avatarCards)),
+        autoColors: { ...autoColorsCache },
+        roomSpeakers: JSON.parse(JSON.stringify(roomSpeakersCache)),
+    }
+    return JSON.stringify(payload, null, 2)
+}
+
+export function importSparkBackupJson(jsonText: string): {
+    botSkinsCount: number
+    paletteGroupsCount: number
+    avatarCardsCount: number
+} {
+    const parsed = JSON.parse(jsonText)
+    if (!parsed || typeof parsed !== 'object') {
+        throw new Error('올바른 스파크 백업 JSON 파일이 아니에요.')
+    }
+    // Accept both MINIRisu Spark backup format AND raw pluginCustomStorage dumps!
+    const rawRuntime = parsed.runtime ?? parseMaybeJson(parsed[SPARK_KEY_RUNTIME])
+    const rawSkins = parsed.skins ?? parseMaybeJson(parsed[SPARK_KEY_SKINS])
+    const rawPalette = parsed.palette ?? parseMaybeJson(parsed[SPARK_KEY_PALETTE])
+    const rawAvatar = parsed.avatarCards ?? parseMaybeJson(parsed[SPARK_KEY_AVATAR_CARDS])
+    const rawAuto = parsed.autoColors ?? parseMaybeJson(parsed[SPARK_KEY_AUTO_COLORS])
+    const rawRooms = parsed.roomSpeakers ?? parseMaybeJson(parsed[SPARK_KEY_ROOM_SPEAKERS])
+
+    if (!rawSkins && !rawPalette && !rawAvatar && !rawRuntime) {
+        throw new Error('백업 데이터에서 스파크 설정 항목을 찾지 못했어요.')
+    }
+
+    if (rawRuntime && typeof rawRuntime === 'object') {
+        const cleanModes: Partial<Record<SparkPartId, GlobalPartMode>> = {}
+        if (rawRuntime.globalPartMode && typeof rawRuntime.globalPartMode === 'object') {
+            for (const [k, v] of Object.entries(rawRuntime.globalPartMode)) {
+                if (v === 'global' || v === 'bot' || v === 'off') cleanModes[k as SparkPartId] = v
+            }
+        }
+        const cleanBotLayouts: Record<string, Partial<SparkLayoutOptions>> = {}
+        if (rawRuntime.botLayoutOptions && typeof rawRuntime.botLayoutOptions === 'object') {
+            for (const [k, v] of Object.entries(rawRuntime.botLayoutOptions)) {
+                const patch = sanitizeBotLayoutPatch(v)
+                if (patch) cleanBotLayouts[k] = patch
+            }
+        }
+        sparkStore.runtime = {
+            enabled: rawRuntime.enabled !== undefined ? Boolean(rawRuntime.enabled) : sparkStore.runtime.enabled,
+            defaultSkinId: typeof rawRuntime.defaultSkinId === 'string' && rawRuntime.defaultSkinId ? rawRuntime.defaultSkinId : 'star',
+            lastCutinDateByBot: rawRuntime.lastCutinDateByBot && typeof rawRuntime.lastCutinDateByBot === 'object'
+                ? { ...rawRuntime.lastCutinDateByBot }
+                : {},
+            globalPartMode: cleanModes,
+            layoutOptions: sanitizeLayoutOptions(rawRuntime.layoutOptions),
+            botLayoutOptions: cleanBotLayouts,
+        }
+        writeStorageJson(SPARK_KEY_RUNTIME, sparkStore.runtime)
+    }
+    if (rawSkins) {
+        sparkStore.skins = sanitizeSkinsData(rawSkins)
+        writeStorageJson(SPARK_KEY_SKINS, sparkStore.skins)
+    }
+    if (rawPalette) {
+        sparkStore.palette = sanitizePaletteData(rawPalette)
+        writeStorageJson(SPARK_KEY_PALETTE, sparkStore.palette)
+    }
+    if (rawAvatar) {
+        sparkStore.avatarCards = sanitizeAvatarCardsData(rawAvatar)
+        writeStorageJson(SPARK_KEY_AVATAR_CARDS, sparkStore.avatarCards)
+    }
+    if (rawAuto) {
+        autoColorsCache = sanitizeAutoColors(rawAuto)
+        writeStorageJson(SPARK_KEY_AUTO_COLORS, autoColorsCache)
+    }
+    if (rawRooms) {
+        roomSpeakersCache = sanitizeRooms(rawRooms)
+        writeStorageJson(SPARK_KEY_ROOM_SPEAKERS, roomSpeakersCache)
+    }
+
+    sparkStore.revision++
+    triggerSparkUiRefresh()
+
+    return {
+        botSkinsCount: listBotsWithCustomSkins().length,
+        paletteGroupsCount: sparkStore.palette.entries.length,
+        avatarCardsCount:
+            Object.keys(sparkStore.avatarCards.characters).length +
+            Object.keys(sparkStore.avatarCards.personas).length +
+            Object.keys(sparkStore.avatarCards.pairs).length,
+    }
+}
+
+export function resetAllSparkData(keepEnabled = true): void {
+    const wasEnabled = sparkStore.runtime.enabled
+    sparkStore.runtime = {
+        ...defaultRuntimeData(),
+        enabled: keepEnabled ? wasEnabled : false,
+    }
+    sparkStore.skins = defaultSkinsData()
+    sparkStore.palette = defaultPaletteData()
+    sparkStore.avatarCards = defaultAvatarCardsData()
+    autoColorsCache = {}
+    roomSpeakersCache = {}
+    writeStorageJson(SPARK_KEY_RUNTIME, sparkStore.runtime)
+    writeStorageJson(SPARK_KEY_SKINS, sparkStore.skins)
+    writeStorageJson(SPARK_KEY_PALETTE, sparkStore.palette)
+    writeStorageJson(SPARK_KEY_AVATAR_CARDS, sparkStore.avatarCards)
+    writeStorageJson(SPARK_KEY_AUTO_COLORS, autoColorsCache)
+    writeStorageJson(SPARK_KEY_ROOM_SPEAKERS, roomSpeakersCache)
+    sparkStore.revision++
+    triggerSparkUiRefresh()
 }
 
 export function hasExplicitSpeakerColor(speakerName: string): boolean {

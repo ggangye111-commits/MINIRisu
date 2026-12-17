@@ -27,24 +27,6 @@
     }
 
     let { currentModule = $bindable() }: Props = $props();
-    let assetFileExtensions:string[] = $state([])
-    let assetFilePath:string[] = $state([])
-
-    $effect.pre(() => {
-        if(DBState.db.useAdditionalAssetsPreview){
-            if(currentModule?.assets){
-                for(let i = 0; i < currentModule.assets.length; i++){
-                    if(currentModule.assets[i].length > 2 && currentModule.assets[i][2]) {
-                        assetFileExtensions[i] = currentModule.assets[i][2]
-                    } else 
-                        assetFileExtensions[i] = currentModule.assets[i][1].split('.').pop()
-                        getFileSrc(currentModule.assets[i][1]).then((filePath) => {
-                        assetFilePath[i] = filePath
-                    })
-                }
-            }
-        }
-    });
 
     function addLorebook(){
         if(Array.isArray(currentModule.lorebook)){
@@ -150,25 +132,25 @@
     }
 </script>
 
-<div class="flex w-full rounded-md border border-darkborderc mb-4 risu-seg overflow-x-auto h-16 min-h-16 overflow-y-clip">
-    <button onclick={() => {
+<div class="flex flex-wrap w-full rounded-md border border-darkborderc mb-4 risu-seg overflow-hidden">
+    <button type="button" onclick={() => {
         submenu = 0
-    }} class="p-2 flex-1 border-r border-darkborderc" class:bg-darkbutton={submenu === 0}>
+    }} class="p-2 min-h-[40px] flex-1 shrink-0 whitespace-nowrap text-xs sm:text-sm border-r border-b border-darkborderc" class:bg-darkbutton={submenu === 0}>
         <span>{language.basicInfo}</span>
     </button>
-    <button onclick={() => {
+    <button type="button" onclick={() => {
         currentModule.lorebook ??= []
         submenu = 1
-    }} class="p2 flex-1 border-r border-darkborderc" class:bg-darkbutton={submenu === 1}>
+    }} class="p-2 min-h-[40px] flex-1 shrink-0 whitespace-nowrap text-xs sm:text-sm border-r border-b border-darkborderc" class:bg-darkbutton={submenu === 1}>
         <span>{language.loreBook}</span>
     </button>
-    <button onclick={() => {
+    <button type="button" onclick={() => {
         currentModule.regex ??= []
         submenu = 2
-    }} class="p-2 flex-1 border-r border-darkborderc" class:bg-darkbutton={submenu === 2}>
+    }} class="p-2 min-h-[40px] flex-1 shrink-0 whitespace-nowrap text-xs sm:text-sm border-r border-b border-darkborderc" class:bg-darkbutton={submenu === 2}>
         <span>{language.regexScript}</span>
     </button>
-    <button onclick={() => {
+    <button type="button" onclick={() => {
         currentModule.trigger ??= [{
             comment: "",
             type: "manual",
@@ -185,13 +167,13 @@
             effect: []
         }]
         submenu = 3
-    }} class="p-2 flex-1 border-r border-darkborderc" class:bg-darkbutton={submenu === 3}>
+    }} class="p-2 min-h-[40px] flex-1 shrink-0 whitespace-nowrap text-xs sm:text-sm border-r border-b border-darkborderc" class:bg-darkbutton={submenu === 3}>
         <span>{language.triggerScript}</span>
     </button>
-    <button onclick={() => {
+    <button type="button" onclick={() => {
         currentModule.assets ??= []
         submenu = 5
-    }} class="p-2 flex-1" class:bg-darkbutton={submenu === 5}>
+    }} class="p-2 min-h-[40px] flex-1 shrink-0 whitespace-nowrap text-xs sm:text-sm border-b border-darkborderc" class:bg-darkbutton={submenu === 5}>
         <span>{language.additionalAssets}</span>
     </button>
 </div>

@@ -3,10 +3,7 @@
     import { tokenizeAccurate } from "../../ts/tokenizer";
     import { getCurrentCharacter, saveImage as saveAsset, type character, type groupChat } from "../../ts/storage/database.svelte";
     import { DBState } from 'src/ts/stores.svelte';
-    import { isAssetMaidChatIllustration } from 'src/ts/assetMaidAssets';
     import AssetGodPanel from '../Others/AssetGodPanel.svelte';
-    // MINIRisu: Asset Maid chat illustrations are shown apart from the bot's own assets.
-    let assetSection = $state<'bot' | 'am'>('bot')
     import { untrack } from 'svelte';
     import { CharConfigSubMenu, MobileGUI, ShowRealmFrameStore, selectedCharID, hypaV3ModalOpen } from "../../ts/stores.svelte";
     import { PlusIcon, SmileIcon, TrashIcon, UserIcon, ActivityIcon, BookIcon, User, Braces, Volume2Icon, DownloadIcon, HardDriveUploadIcon, Share2Icon, ImageIcon, ImageOffIcon, ArrowUp, ArrowDown, PaletteIcon } from '@lucide/svelte'
@@ -85,8 +82,6 @@
     }
 
 
-    let assetFileExtensions:string[] = $state([])
-    let assetFilePath:string[] = $state([])
     let licensed = $state((DBState.db.characters[$selectedCharID].type === 'character') ? (DBState.db.characters[$selectedCharID] as character).license : '')
 
     $effect.pre(() => {
@@ -102,24 +97,6 @@
         untrack(() => {
             loadTokenize(desc, firstMsg, localNote)
         })
-    });
-
-    $effect.pre(() => {
-        if(DBState.db.characters[$selectedCharID].type ==='character' && DBState.db.useAdditionalAssetsPreview){
-            if((DBState.db.characters[$selectedCharID] as character).additionalAssets){
-                for(let i = 0; i < (DBState.db.characters[$selectedCharID] as character).additionalAssets.length; i++){
-                    // MINIRisu: only load previews for the tab being shown (bot assets or Asset Maid illustrations)
-                    if(isAssetMaidChatIllustration((DBState.db.characters[$selectedCharID] as character).additionalAssets[i][0]) !== (assetSection === 'am')) continue
-                    if((DBState.db.characters[$selectedCharID] as character).additionalAssets[i].length > 2 && (DBState.db.characters[$selectedCharID] as character).additionalAssets[i][2]) {
-                        assetFileExtensions[i] = (DBState.db.characters[$selectedCharID] as character).additionalAssets[i][2]
-                    } else
-                        assetFileExtensions[i] = (DBState.db.characters[$selectedCharID] as character).additionalAssets[i][1].split('.').pop()
-                    getFileSrc((DBState.db.characters[$selectedCharID] as character).additionalAssets[i][1]).then((filePath) => {
-                        assetFilePath[i] = filePath
-                    })
-                }
-            }
-        }
     });
 
     $effect.pre(() => {
@@ -160,6 +137,7 @@
     });
 
     let charRegexViewMode: 'organize' | 'stock' = $state('organize')
+    let charEmotionViewMode: 'assetGod' | 'stock' = $state('assetGod')
 
     let fishSpeechModels:{
         _id:string,
@@ -260,12 +238,6 @@
     }
 
 
-    let amIllustrationCount = $derived.by(() => {
-        const char = DBState.db.characters[$selectedCharID]
-        if (!char || char.type !== 'character') return 0
-        return (char.additionalAssets ?? []).filter(asset => isAssetMaidChatIllustration(asset[0])).length
-    })
-
     let personaPickerOpen = $state(false)
 
     let charSparkSummary = $derived.by(() => {
@@ -289,34 +261,34 @@
 
 {#if licensed !== 'private' && !$MobileGUI}
     <div class="grid {DBState.db.characters[$selectedCharID].type === 'character' ? 'grid-cols-7' : 'grid-cols-4'} mb-1.5 pb-1 border-b border-white/10 risu-charconfig-tabs gap-0.5">
-        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 0 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 0}}>
+        <button class="flex flex-col items-center justify-center min-h-[40px] py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 0 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 0}}>
             <UserIcon size={15} />
             <span class="text-[9.5px] mt-0.5 leading-none">기본</span>
         </button>
-        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 1 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 1}}>
+        <button class="flex flex-col items-center justify-center min-h-[40px] py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 1 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 1}}>
             <SmileIcon size={15} />
             <span class="text-[9.5px] mt-0.5 leading-none">에셋</span>
         </button>
-        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 3 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 3}}>
+        <button class="flex flex-col items-center justify-center min-h-[40px] py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 3 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 3}}>
             <BookIcon size={15} />
             <span class="text-[9.5px] mt-0.5 leading-none">로어</span>
         </button>
         {#if DBState.db.characters[$selectedCharID].type === 'character'}
-            <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 5 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 5}}>
+            <button class="flex flex-col items-center justify-center min-h-[40px] py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 5 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 5}}>
                 <Volume2Icon size={15} />
                 <span class="text-[9.5px] mt-0.5 leading-none">음성</span>
             </button>
-            <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 4 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 4}}>
+            <button class="flex flex-col items-center justify-center min-h-[40px] py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 4 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 4}}>
                 <Braces size={15} />
                 <span class="text-[9.5px] mt-0.5 leading-none">코드</span>
             </button>
         {/if}
-        <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 2 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 2}}>
+        <button class="flex flex-col items-center justify-center min-h-[40px] py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 2 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 2}}>
             <ActivityIcon size={15} />
             <span class="text-[9.5px] mt-0.5 leading-none">고급</span>
         </button>
         {#if DBState.db.characters[$selectedCharID].type === 'character'}
-            <button class="flex flex-col items-center justify-center py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 6 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 6}}>
+            <button class="flex flex-col items-center justify-center min-h-[40px] py-1 rounded transition-colors whitespace-nowrap {$CharConfigSubMenu === 6 ? 'text-textcolor bg-selected/60 font-semibold' : 'text-textcolor2 hover:text-textcolor'}" onclick={() => {$CharConfigSubMenu = 6}}>
                 <Share2Icon size={15} />
                 <span class="text-[9.5px] mt-0.5 leading-none">공유</span>
             </button>
@@ -583,56 +555,68 @@
         {/if}
 
         {#if DBState.db.characters[$selectedCharID].viewScreen === 'emotion'}
-            <span class="text-textcolor mt-6">{language.emotionImage} <Help key="emotion"/></span>
-            <span class="text-textcolor2 text-xs">{language.emotionWarn}</span>
+            <div class="flex flex-wrap items-center justify-between gap-1.5 mt-4 mb-1">
+                <span class="text-textcolor">{language.emotionImage} <Help key="emotion"/></span>
+                <div class="flex rounded-md border border-darkborderc overflow-hidden text-xs">
+                    <button type="button" class="px-2.5 py-1 min-h-[30px]" class:bg-selected={charEmotionViewMode === 'assetGod'} onclick={() => { charEmotionViewMode = 'assetGod' }}>에셋의 신 뷰</button>
+                    <button type="button" class="px-2.5 py-1 min-h-[30px]" class:bg-selected={charEmotionViewMode === 'stock'} onclick={() => { charEmotionViewMode = 'stock' }}>기본 뷰</button>
+                </div>
+            </div>
+            <span class="text-textcolor2 text-xs mb-2 block">{language.emotionWarn}</span>
 
-            <div class="w-full max-w-full border border-selected p-2 rounded-md risu-panel">
+            {#if charEmotionViewMode === 'assetGod'}
+                <div class="mt-1 mb-2">
+                    <AssetGodPanel mode="emotion" charIndex={$selectedCharID} />
+                </div>
+            {:else}
+                <div class="w-full max-w-full border border-selected p-2 rounded-md risu-panel">
 
-                <table class="w-full max-w-full tabler">
-                    <tbody>
-                    <tr>
-                        <th class="font-medium w-1/3">{language.image}</th>
-                        <th class="font-medium w-1/2">{language.emotion}</th>
-                        <th class="font-medium"></th>
-                    </tr>
-                    {#if DBState.db.characters[$selectedCharID].emotionImages.length === 0}
+                    <table class="w-full max-w-full tabler">
+                        <tbody>
                         <tr>
-                            <td colspan="3">{language.noImages}</td>
+                            <th class="font-medium w-1/3">{language.image}</th>
+                            <th class="font-medium w-1/2">{language.emotion}</th>
+                            <th class="font-medium"></th>
                         </tr>
-                    {:else}
-                        {#each emos as emo, i}
+                        {#if DBState.db.characters[$selectedCharID].emotionImages.length === 0}
                             <tr>
-                                {#await getCharImage(emo[1], 'plain')}
-                                    <td class="font-medium truncate w-1/3"></td>
-                                {:then im}
-                                    <td class="font-medium truncate w-1/3"><img src={im} alt="img" class="w-full"></td>                        
-                                {/await}
-                                <td class="font-medium truncate w-1/2">
-                                    <TextInput marginBottom size='lg' bind:value={DBState.db.characters[$selectedCharID].emotionImages[i][0]} />
-                                </td>
-                                <td>
-                                    <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
-                                        rmCharEmotion($selectedCharID,i)
-                                    }}><TrashIcon /></button>
-                                </td>
-
+                                <td colspan="3">{language.noImages}</td>
                             </tr>
-                        {/each}
+                        {:else}
+                            {#each emos as emo, i}
+                                <tr>
+                                    {#await getCharImage(emo[1], 'plain')}
+                                        <td class="font-medium truncate w-1/3"></td>
+                                    {:then im}
+                                        <td class="font-medium truncate w-1/3"><img src={im} alt="img" class="w-full"></td>                        
+                                    {/await}
+                                    <td class="font-medium truncate w-1/2">
+                                        <TextInput marginBottom size='lg' bind:value={DBState.db.characters[$selectedCharID].emotionImages[i][0]} />
+                                    </td>
+                                    <td>
+                                        <button class="font-medium cursor-pointer hover:text-green-500" onclick={() => {
+                                            rmCharEmotion($selectedCharID,i)
+                                        }}><TrashIcon /></button>
+                                    </td>
+
+                                </tr>
+                            {/each}
+                        {/if}
+                        </tbody>
+                    </table>
+
+                </div>
+
+                <div class="text-textcolor2 hover:text-textcolor mt-2 flex risu-icon-row">
+                    {#if !$addingEmotion}
+                        <button class="cursor-pointer hover:text-green-500" onclick={() => {addCharEmotion($selectedCharID)}}>
+                            <PlusIcon />
+                        </button>
+                    {:else}
+                        <span>Loading...</span>
                     {/if}
-                    </tbody>
-                </table>
-
-            </div>
-
-            <div class="text-textcolor2 hover:text-textcolor mt-2 flex risu-icon-row">
-                {#if !$addingEmotion}
-                    <button class="cursor-pointer hover:text-green-500" onclick={() => {addCharEmotion($selectedCharID)}}>
-                        <PlusIcon />
-                    </button>
-                {:else}
-                    <span>Loading...</span>
-                {/if}
-            </div>
+                </div>
+            {/if}
 
             {#if (DBState.db.characters[$selectedCharID] as character).inlayViewScreen}
                 <span class="text-textcolor mt-2">{language.imgGenInstructions}</span>

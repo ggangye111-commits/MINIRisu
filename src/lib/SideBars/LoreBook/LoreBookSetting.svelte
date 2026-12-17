@@ -12,6 +12,7 @@
     import { selectedCharID } from "src/ts/stores.svelte";
 
     let submenu = $state(0)
+    let globalLoreViewMode: 'organize' | 'stock' = $state('organize')
     interface Props {
         globalMode?: boolean;
     }
@@ -62,7 +63,7 @@
         </button>
         <button onclick={() => {
             submenu = 1
-        }} class="p2 flex-1 border-r border-l border-selected" class:bg-selected={submenu === 1}>
+        }} class="p-2 flex-1 border-r border-l border-selected" class:bg-selected={submenu === 1}>
             <span>{language.Chat}</span>
         </button>
         <button onclick={() => {
@@ -79,7 +80,19 @@
             <OrganizeGodPanel mode={submenu === 0 ? 'charLore' : 'chatLore'} charIndex={$selectedCharID} />
         </div>
     {:else}
-        <LoreBookList globalMode={globalMode} submenu={submenu} lorePlus={false} />
+        <div class="flex items-center justify-end mb-2">
+            <div class="flex rounded-md border border-darkborderc overflow-hidden text-xs">
+                <button type="button" class="px-2.5 py-1 min-h-[30px]" class:bg-selected={globalLoreViewMode === 'organize'} onclick={() => { globalLoreViewMode = 'organize' }}>정리의 신 뷰</button>
+                <button type="button" class="px-2.5 py-1 min-h-[30px]" class:bg-selected={globalLoreViewMode === 'stock'} onclick={() => { globalLoreViewMode = 'stock' }}>리스 기본 뷰</button>
+            </div>
+        </div>
+        {#if globalLoreViewMode === 'organize'}
+            <div class="mt-2">
+                <OrganizeGodPanel mode="globalLore" />
+            </div>
+        {:else}
+            <LoreBookList globalMode={globalMode} submenu={submenu} lorePlus={false} />
+        {/if}
     {/if}
 {:else}
     {#if DBState.db.characters[$selectedCharID].loreSettings}
@@ -122,7 +135,7 @@
 
     </div>
 {/if}
-{#if submenu !== 2 && globalMode}
+{#if submenu !== 2 && globalMode && globalLoreViewMode === 'stock'}
 
 <div class="text-textcolor2 mt-2 flex risu-icon-row">
     <button onclick={() => {addLorebook(globalMode ? -1 : submenu)}} class="hover:text-textcolor cursor-pointer">

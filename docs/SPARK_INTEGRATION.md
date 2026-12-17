@@ -1,18 +1,13 @@
 # 스파크 테마 편입 메모 (MINIRisu에 앱 기능으로 넣을 때)
 
-> **지금 상태 (0.3.22, 2026-12-07)** — 위에서부터 읽을 것. 아래 "편입 메모"는 계획 당시 기록이다.
-> - 끝난 것: `ParseMarkdown` → `processScriptFull(..., 'editdisplay')` 안에서 실행, 터치 수정(`msg.data` 원문 대조, 리스 문단 바로 고치기 중복 해제),
->   38개 스킨 + 색 3분리(별·꽃 기본 테마 파츠 끄기 CSS 포함) + 원탭 파츠 칩(`전체 기본` + `이 봇만 부분 설정 따로 정하기`, 원본 `parts` 배열 `string[]` 무손실 호환),
->   **원본 파스텔 보석 컷 UI + 상단 실제 스파크 CSS 실시간 미리보기 + 봇 편집 화면(`CharConfig.svelte`) 바로가기**,
->   원본 `스파크 개인판.js` r070의 22종 따옴표 레지스트리 · 원문 병기(`.spark-bilingual`, 큰따옴표·작은따옴표 속마음·다음 줄 번역 괄호·문단 속 대사 분리 모두 지원) · 인라인 따옴표(`.spark-inline-quote`) · S2D.TTS FNV-1a 지문 해시 완벽 복원,
->   옛 스파크 끄기 시 `loadPlugins()` 즉시 언로드 + 선행 `ssp-skin` 토큰 덮어쓰기로 좀비 플러그인 간섭 차단, 사진 카드 랜덤 풀/고정/페르소나 조합 설정.
-> - **안 끝난 것 ① 컷인**: 지금 `SparkCutinOverlay.svelte`는 모든 테마가 같은 글자 띠(임시)이고 `dailyCutin` 기본값은 꺼짐이다.
->   정민이 원하는 건 **애프터톤 컷인 그대로**(아래 5절). `tools/aftertone-cutins/render-cutins.mjs`가 애프터톤 테마마다
->   CharacterCutin(없으면 EntryCutin)을 HTML + 쓰는 CSS만 뽑아 `src/ts/spark/cutins/<스킨>.json`으로 만든다(별·꽃은 애프터톤에 없음 → 정민에게 물을 것).
->   남은 일: 그 파일을 오버레이에서 재생(애니메이션 끝날 때까지 `getAnimations({subtree:true})`로 기다리기), 스파크 설정의 테마별
->   「컷인 미리보기」(날짜 기록 안 함), `dailyCutin` 기본값 켜기. 글자 띠나 공용 카드로 "대충" 채우지 말 것.
-> - **안 끝난 것 ② 설정 화면**: MINIRisu 설정 한 페이지에 기능이 다 쌓여 있고 모두 같은 둥근 네모+네이비라 구분이 안 된다.
->   무리별로 나누고 기능마다 생김새를 다르게 — 묶는 방법은 정민에게 먼저 보여 주고 고르게 할 것.
+> **지금 상태 (1.8.0+, 2026-12-17)** — 위에서부터 읽을 것. 아래 "편입 메모"는 계획 당시 기록이다.
+> - 끝난 것: `ParseMarkdown` → `processScriptFull(..., 'editdisplay')` 안에서 실행, 터치 수정(`msg.data` 원문 대조, 리스 문단 바로 고치기 중복 해제, `speakerDisplayNames` 인라인 표시 이름 변경 및 색상 그룹 묶기),
+>   39개 스킨(`chainsaw-devil` 포함) + **파츠 4분리(`bg` 채팅 뒷배경 · `decor` 테두리/배경 장식 · `ncolor` 나레이션 글씨색 · `dcolor` 대사창 글씨색)** + 원탭 파츠 칩(`전체 기본` + `이 봇만 부분 설정 따로 정하기`, 원본 `parts` 배열 `string[]` 무손실 호환),
+>   **상시 봇 타겟 바(봇 드롭다운 + `[이름 직접 입력]` 모드) + `이름·대사` 전용 탭(`{{char}}` 표시명 · 화자 없는 대사 기본 주연 `defaultSpeakers` · 캐릭터 별명 `charAliases` · 내 이름들 `userAliases` + `safeAliasOverlaps` · 화자 이름표 표시 바꾸기 `speakerDisplayNames` · `splitInlineDialogue`)**,
+>   **2D HSL 파스텔 색상환(`<canvas>`) + 채도·밝기 슬라이더 + 무채색 프리셋 + 대사/속마음 2열 실시간 미리보기 + 25색 CIEDE2000 방 내 화자 충돌 회피 + 등장 화자 빠른 고정·묶기**,
+>   **원본 `스파크 개인판.js` r070 엔진 디테일 전수 복원**(22종 따옴표 레지스트리 · 일/한·영/한 인라인 대사 병행 및 `.spark-bilingual` · GigaTrans `<!--GTN:...-->` `✦` 원문 토글 · 주석 달린 따옴표 보존 · `[LBDATA]` 구분선 보호 · S2D.TTS FNV-1a 지문 해시),
+>   **구 `.risum` 모듈 커스텀 토글 및 사진 카드 전체 기능**(전역·봇·채팅 활성 모듈 에셋 수집, 출처 필터, 가로 사진 초점, PC 세로 이미지 레일, 조합 설정, JSON 백업·불러오기·재동기화·초기화),
+>   **애프터톤 JSON 컷인(`src/ts/spark/cutins/<스킨>.json`) 오버레이 재생 + 테마별 `▶ 컷인 미리보기`(날짜 미오염) + 화면 원탭/안드로이드 뒤로가기(`BackLayer`) 즉시 건너뛰기**.
 > - 정민이 직접 고친 것: 모듈 「이름: 대사」 CSS가 스파크 대사창을 덮던 문제는 정민이 모듈을 고쳐 해결했다.
 
 기준 원본: [spark-theme](https://github.com/ggangye111-commits/spark-theme) `personal/스파크 개인판.js`(r070, 2026-12-06 기준) +

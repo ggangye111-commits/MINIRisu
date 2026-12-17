@@ -6,10 +6,20 @@ vi.mock('../stores.svelte', () => ({
 }))
 
 vi.mock('../parser/parser.svelte', () => ({
-    risuChatParser: vi.fn((s: string) => s),
+    risuChatParser: vi.fn((s: string) => {
+        const m = s.match(/^\{\{#when::(\d+)::<::2\}\}(.*?)\{\{:else\}\}(.*?)\{\{\/when\}\}$/s)
+        if (m) {
+            return Number(m[1]) < 2 ? m[2] : m[3]
+        }
+        const mVar = s.match(/^\{\{#when::([^:]+)::is::rookie\}\}(.*?)\{\{:else\}\}(.*?)\{\{\/when\}\}$/s)
+        if (mVar) {
+            return mVar[1] === 'rookie' ? mVar[2] : mVar[3]
+        }
+        return s
+    }),
 }))
 
-import { evaluateCbsConditionPreview, hasCbsConditional } from './cbsConditionPreview'
+import { clearCbsPreviewMemo, evaluateCbsConditionPreview, hasCbsConditional } from './cbsConditionPreview'
 
 describe('cbsConditionPreview', () => {
     it('detects CBS conditionals and skips plain lorebooks', () => {
@@ -80,5 +90,47 @@ describe('cbsConditionPreview', () => {
         expect(res.activeBranchCount).toBe(0)
         expect(res.inactiveBranchCount).toBe(2)
         expect(res.hasAnyActiveContent).toBe(false)
+    })
+
+    it('evaluates against options.chatIndex (or Proxy-overridden chatPage) for past chatLore rooms without mutating chara.chatPage (#31-6)', () => {
+        clearCbsPreviewMemo()
+        const chara: any = {
+            chaId: 'bot-1',
+            chatPage: 1, // Active open chat is index 1 (fmIndex 5, era = veteran)
+            chats: [
+                { id: 'c0', fmIndex: 0, scriptstate: { $era: 'rookie' }, message: [] },
+                { id: 'c1', fmIndex: 5, scriptstate: { $era: 'veteran' }, message: [] },
+            ],
+        }
+        const prompt = '{{#when::{{firstmsgindex}}::<::2}}초기{{:else}}후기{{/when}}\n{{#when::{{getvar::era}}::is::rookie}}루키{{:else}}베테랑{{/when}}'
+
+        // 1) Past chat index 0 via explicit `chatIndex: 0`
+        const pastRes = evaluateCbsConditionPreview(prompt, { chara, chatIndex: 0 })
+        expect(pastRes.activeBranchCount).toBe(2)
+        expect(chara.chatPage).toBe(1) // never mutated!
+        if (pastRes.nodes[0]?.kind === 'branch') {
+            expect(pastRes.nodes[0].active).toBe(true)
+            expect(pastRes.nodes[0].resolvedHints).toEqual([{ expr: 'firstmsgindex', value: '0' }])
+        }
+
+        // 2) Active chat index 1
+        const currentRes = evaluateCbsConditionPreview(prompt, { chara, chatIndex: 1 })
+        if (currentRes.nodes[0]?.kind === 'branch' && currentRes.nodes[1]?.kind === 'branch') {
+            expect(currentRes.nodes[0].active).toBe(false) // fmIndex 5 < 2 is false
+            expect(currentRes.nodes[1].active).toBe(true)  // :else is true
+        }
+
+        // 3) Read-only Proxy overriding chatPage to 0 (as passed to <CbsConditionPreview chara={cbsPreviewChara} />)
+        const proxyChara = new Proxy(chara, {
+            get(target, prop, receiver) {
+                if (prop === 'chatPage') return 0
+                return Reflect.get(target, prop, receiver)
+            },
+        })
+        const proxyRes = evaluateCbsConditionPreview(prompt, { chara: proxyChara })
+        if (proxyRes.nodes[0]?.kind === 'branch') {
+            expect(proxyRes.nodes[0].active).toBe(true)
+            expect(proxyRes.nodes[0].resolvedHints).toEqual([{ expr: 'firstmsgindex', value: '0' }])
+        }
     })
 })
