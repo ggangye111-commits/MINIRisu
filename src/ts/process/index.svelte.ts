@@ -329,7 +329,7 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
     }[] = []
     if(DBState.db.promptInfoInsideChat){
         initialPresetNameForPromptInfo = DBState.db.botPresets[DBState.db.botPresetsId]?.name ?? ''
-        const charCustomToggle = currentChar.type === 'character' ? (currentChar.customModuleToggle ?? '') : ''
+        const charCustomToggle = nowChatroom?.type === 'character' ? (nowChatroom.customModuleToggle ?? '') : ''
         initialPromptTogglesForPromptInfo = parseToggleSyntax(
             (DBState.db.customPromptTemplateToggle ?? '') + '\n' + getModuleToggles() + '\n' + charCustomToggle
         )
