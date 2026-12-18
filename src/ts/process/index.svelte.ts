@@ -10,6 +10,7 @@ import { ChatTokenizer, tokenize, tokenizeNum } from "../tokenizer";
 import { language } from "../../lang";
 import { alertError, alertToast } from "../alert";
 import { parseChatML } from "../parser/chatML";
+import { getGlobalChatVar } from "../parser/chatVar.svelte";
 import { loadLoreBookV3Prompt } from "./lorebook.svelte";
 import { findCharacterbyId, getAuthorNoteDefaultText, getPersonaPrompt, getUserName, isLastCharPunctuation, trimUntilPunctuation, parseToggleSyntax, prebuiltAssetCommand } from "../util";
 import { requestChatData } from "./request/request";
@@ -328,16 +329,25 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
     }[] = []
     if(DBState.db.promptInfoInsideChat){
         initialPresetNameForPromptInfo = DBState.db.botPresets[DBState.db.botPresetsId]?.name ?? ''
-        initialPromptTogglesForPromptInfo = parseToggleSyntax(DBState.db.customPromptTemplateToggle + getModuleToggles())
+        const charCustomToggle = currentChar.type === 'character' ? (currentChar.customModuleToggle ?? '') : ''
+        initialPromptTogglesForPromptInfo = parseToggleSyntax(
+            (DBState.db.customPromptTemplateToggle ?? '') + '\n' + getModuleToggles() + '\n' + charCustomToggle
+        )
             .flatMap(toggle => {
-                const raw = DBState.db.globalChatVariables[`toggle_${toggle.key}`]
-                if (toggle.type === 'select' || toggle.type === 'text') {
-                    return [{ key: toggle.value, value: toggle.options[raw] }];
+                if (!toggle.key) return []
+                const raw = getGlobalChatVar(`toggle_${toggle.key}`)
+                if (toggle.type === 'select') {
+                    const idx = Number(raw)
+                    const label = toggle.options?.[Number.isFinite(idx) ? idx : 0] ?? raw
+                    return label ? [{ key: toggle.value, value: String(label) }] : []
+                }
+                if (toggle.type === 'text' || toggle.type === 'textarea') {
+                    return raw && raw !== 'null' ? [{ key: toggle.value, value: raw }] : []
                 }
                 if (raw === '1') {
-                    return [{ key: toggle.value, value: 'ON' }];
+                    return [{ key: toggle.value, value: 'ON' }]
                 }
-                return [];
+                return []
             })
 
         promptInfo = {

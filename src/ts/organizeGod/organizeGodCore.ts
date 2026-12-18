@@ -360,6 +360,36 @@ export function moveItemToPosition<T>(list: T[], fromIndex: number, toIndex: num
 }
 
 /**
+ * Computes the final array index when dragging `fromIndex` before or after `overIndex`.
+ */
+export function computeDragReorderTargetIndex(
+    fromIndex: number,
+    overIndex: number,
+    placement: 'before' | 'after',
+    listLength: number
+): number {
+    if (listLength <= 0 || fromIndex < 0 || fromIndex >= listLength) return fromIndex
+    const clampedOver = Math.max(0, Math.min(listLength - 1, Math.floor(overIndex)))
+    const rawInsert = placement === 'before' ? clampedOver : clampedOver + 1
+    const adjusted = fromIndex < rawInsert ? rawInsert - 1 : rawInsert
+    return Math.max(0, Math.min(listLength - 1, adjusted))
+}
+
+/**
+ * Applies a drag-and-drop reorder in place and returns `{ moved, finalIndex }`.
+ */
+export function applyDragReorder<T>(
+    list: T[],
+    fromIndex: number,
+    overIndex: number,
+    placement: 'before' | 'after'
+): { moved: boolean; finalIndex: number } {
+    const finalIndex = computeDragReorderTargetIndex(fromIndex, overIndex, placement, list.length)
+    const moved = moveItemToPosition(list, fromIndex, finalIndex)
+    return { moved, finalIndex }
+}
+
+/**
  * Moves a multi-selected group of indices up or down together within `visibleIndices`,
  * returning the updated selected index set so selection follows the moved items cleanly!
  */

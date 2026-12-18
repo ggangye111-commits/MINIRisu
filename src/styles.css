@@ -2571,14 +2571,10 @@ html.minirisu-ebook-mode .sidebar-avatar img {
    Classes on <html> come from src/ts/gui/chatPolish.svelte.ts.
    ========================================================================== */
 
-/* Top band that floating things already occupy in the desktop-style layout: the corner buttons
-   (SideBarArrow: top-3 + h-11 = 56px) and plugin pills such as provider-manager's done pill (fixed, top 10px).
-   A sticky bar parked at top:0 slid underneath them and its edit/menu buttons could not be tapped. */
+/* Message header stays pinned cleanly at top:0; provider-manager r030's pill now lives on the top-left,
+   so the right-aligned edit/menu/reroll icons no longer need to be pushed down into the story body. */
 html {
     --mr-msgbar-top: 0px;
-}
-html.mr-corner-buttons {
-    --mr-msgbar-top: 3.75rem;
 }
 
 /* Name + edit/menu/reroll buttons follow along while reading a long reply. */

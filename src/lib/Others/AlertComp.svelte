@@ -477,8 +477,12 @@
                 {#if generationInfoMenuIndex === 2}
                     {#await getFetchData($alertStore.msg) then data} 
                         {#if !data}
-                            <span class="text-gray-300 text-lg mt-2">{language.errors.requestLogRemoved}</span>
-                            <span class="text-gray-500">{language.errors.requestLogRemovedDesc}</span>
+                            <div class="mt-4 flex flex-col gap-2 text-sm">
+                                <span class="text-gray-200 font-semibold text-base">이 응답의 요청 로그가 비어 있어요</span>
+                                <span class="text-gray-400 leading-relaxed">
+                                    요청 로그는 용량이 커서 앱을 껐다 켜거나 새로고침하면 메모리에서 지워져요. 방금 받은 응답의 상세 로그·비용은 프로바이더 매니저의 <b>요청 로그</b>에서 바로 볼 수 있어요.
+                                </span>
+                            </div>
                         {:else}
                             <h1 class="text-2xl font-bold my-4">URL</h1>
                             <code class="text-gray-300 border border-darkborderc p-2 rounded-md whitespace-pre-wrap">{data.url}</code>
@@ -490,38 +494,52 @@
                     {/await}
                 {/if}
                 {#if generationInfoMenuIndex === 3}
-                    {#if Object.keys(DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[$alertGenerationInfoStore.idx].promptInfo || {}).length === 0}
-                        <div class="text-gray-300 text-lg mt-2">{language.promptInfoEmptyMessage}</div>
+                    {@const msgPromptInfo = DBState.db.characters[$selectedCharID]?.chats?.[DBState.db.characters[$selectedCharID].chatPage]?.message?.[$alertGenerationInfoStore.idx]?.promptInfo}
+                    <div class="mt-3 p-2.5 rounded-lg border border-white/10 bg-white/[0.04] flex items-center justify-between gap-3">
+                        <div class="text-xs leading-snug">
+                            <div class="font-semibold text-gray-200">응답마다 프리셋·토글 자동 기록</div>
+                            <div class="text-gray-400">켜 두면 다음 응답부터 사용한 프리셋과 토글 설정이 메시지에 가볍게 저장돼요. (다이어리 로그 연동 가능)</div>
+                        </div>
+                        <button
+                            type="button"
+                            class="shrink-0 px-3 py-1.5 rounded-md text-xs font-bold transition-colors {DBState.db.promptInfoInsideChat ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50' : 'bg-white/10 text-gray-300 border border-white/15'}"
+                            onclick={() => { DBState.db.promptInfoInsideChat = !DBState.db.promptInfoInsideChat }}
+                        >
+                            {DBState.db.promptInfoInsideChat ? '켜짐' : '꺼짐'}
+                        </button>
+                    </div>
+                    {#if !msgPromptInfo || Object.keys(msgPromptInfo).length === 0}
+                        <div class="text-gray-400 text-sm mt-3 leading-relaxed">
+                            이 응답에는 저장된 프리셋·토글 기록이 없어요. 위 스위치를 켜 두면 다음 응답부터 자동으로 기록돼요.
+                        </div>
                     {:else}
                         <div class="grid grid-cols-2 gap-y-2 gap-x-4 mt-4">
-                            <span class="text-blue-500">Preset Name</span>
-                            <span class="text-blue-500 justify-self-end">{DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[$alertGenerationInfoStore.idx].promptInfo.promptName}</span>
-                            <span class="text-purple-500">Toggles</span>
-                            <div class="col-span-2 max-h-32 overflow-y-auto border border-stone-500 rounded-sm p-2 bg-gray-900">
-                                {#if DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[$alertGenerationInfoStore.idx].promptInfo.promptToggles.length === 0}
-                                    <div class="text-gray-500 italic text-center py-4">{language.promptInfoEmptyToggle}</div>
+                            <span class="text-blue-400">사용한 프리셋</span>
+                            <span class="text-blue-300 justify-self-end font-semibold">{msgPromptInfo.promptName || '(이름 없음)'}</span>
+                            <span class="text-purple-400">당시 토글 설정</span>
+                            <div class="col-span-2 max-h-40 overflow-y-auto border border-white/15 rounded-md p-2.5 bg-black/30">
+                                {#if !msgPromptInfo.promptToggles || msgPromptInfo.promptToggles.length === 0}
+                                    <div class="text-gray-500 italic text-center py-3 text-xs">켜져 있던 토글이 없어요</div>
                                 {:else}
-                                    <div class="grid grid-cols-2 gap-y-2 gap-x-4">
-                                        {#each DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[$alertGenerationInfoStore.idx].promptInfo.promptToggles as toggle}
-                                        <span class="text-gray-200 truncate">{toggle.key}</span>
-                                        <span class="text-gray-200 justify-self-end truncate">{toggle.value}</span>
+                                    <div class="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs">
+                                        {#each msgPromptInfo.promptToggles as toggle}
+                                        <span class="text-gray-300 truncate">{toggle.key}</span>
+                                        <span class="text-gray-100 font-semibold justify-self-end truncate">{toggle.value}</span>
                                         {/each}
                                     </div>
                                 {/if}
                             </div>
-                            <span class="text-red-500">Prompt Text</span>
-                            <div class="col-span-2 max-h-80 overflow-y-auto border border-stone-500 rounded-sm p-4 bg-gray-900">
-                                {#if !DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[$alertGenerationInfoStore.idx].promptInfo.promptText}
-                                    <div class="text-gray-500 italic text-center py-4">{language.promptInfoEmptyText}</div>
-                                {:else}
-                                    {#each DBState.db.characters[$selectedCharID].chats[DBState.db.characters[$selectedCharID].chatPage].message[$alertGenerationInfoStore.idx].promptInfo.promptText as block}
+                            {#if msgPromptInfo.promptText && msgPromptInfo.promptText.length > 0}
+                                <span class="text-red-400">보낸 프롬프트 전문</span>
+                                <div class="col-span-2 max-h-80 overflow-y-auto border border-white/15 rounded-md p-3 bg-black/30">
+                                    {#each msgPromptInfo.promptText as block}
                                         <div class="mb-2">
-                                            <div class="font-bold text-gray-600">{block.role}</div>
-                                            <pre class="whitespace-pre-wrap text-sm bg-stone-900 p-2 rounded-sm border border-stone-500">{block.content}</pre>
+                                            <div class="font-bold text-gray-400 text-xs">{block.role}</div>
+                                            <pre class="whitespace-pre-wrap text-xs bg-stone-900 p-2 rounded-sm border border-white/10">{block.content}</pre>
                                         </div>
                                     {/each}
-                                {/if}
-                            </div>
+                                </div>
+                            {/if}
                         </div>
                     {/if}
                 {/if}

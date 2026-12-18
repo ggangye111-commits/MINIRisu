@@ -60,6 +60,7 @@
         appendLoreEntriesPreservingFolders,
         applyBulkLorePatch,
         applyBulkRegexPatch,
+        applyDragReorder,
         buildLoreFolderTree,
         collectDescendantLoreIndices,
         collectLoreWithFolderContext,
@@ -620,6 +621,177 @@
         }
     }
 
+    const LORE_DETAILS_KEY = 'minirisu_og_lore_card_details_v1'
+    let showLoreCardDetails = $state<boolean>((() => {
+        try { return localStorage.getItem(LORE_DETAILS_KEY) === '1' } catch { return false }
+    })())
+
+    function toggleLoreCardDetails() {
+        showLoreCardDetails = !showLoreCardDetails
+        try { localStorage.setItem(LORE_DETAILS_KEY, showLoreCardDetails ? '1' : '0') } catch {}
+    }
+
+    // ------------------------------------------------------------------ Touch & Mouse Drag-to-Reorder (Pointer Capture + Edge Auto-Scroll)
+
+    interface ReorderDragState {
+        kind: 'lore' | 'regex'
+        fromIndex: number
+        overIndex: number
+        placement: 'before' | 'after'
+        label: string
+        pointerId: number
+        startY: number
+        currentY: number
+        active: boolean
+    }
+
+    let listScrollEl = $state<HTMLElement | null>(null)
+    let reorderDrag = $state<ReorderDragState | null>(null)
+    let reorderAutoScrollRaf: number | null = null
+
+    function stopReorderAutoScroll() {
+        if (reorderAutoScrollRaf !== null) {
+            cancelAnimationFrame(reorderAutoScrollRaf)
+            reorderAutoScrollRaf = null
+        }
+    }
+
+    function updateReorderDropTarget(clientY: number) {
+        const drag = reorderDrag
+        if (!drag || !listScrollEl) return
+        const prefix = drag.kind === 'lore' ? 'lore-' : 'regex-'
+        const nodes = listScrollEl.querySelectorAll<HTMLElement>(`[data-og-row^="${prefix}"]`)
+        let bestIdx = drag.overIndex
+        let bestPlacement: 'before' | 'after' = drag.placement
+        let bestDist = Infinity
+        for (const el of nodes) {
+            const raw = el.dataset.ogRow?.slice(prefix.length)
+            const idx = raw !== undefined ? parseInt(raw, 10) : NaN
+            if (!Number.isFinite(idx)) continue
+            const rect = el.getBoundingClientRect()
+            const mid = rect.top + rect.height / 2
+            const dist = Math.abs(clientY - mid)
+            if (dist < bestDist) {
+                bestDist = dist
+                bestIdx = idx
+                bestPlacement = clientY < mid ? 'before' : 'after'
+            }
+        }
+        drag.overIndex = bestIdx
+        drag.placement = bestPlacement
+    }
+
+    function stepReorderAutoScroll() {
+        const drag = reorderDrag
+        if (!drag || !drag.active || !listScrollEl) {
+            reorderAutoScrollRaf = null
+            return
+        }
+        const rect = listScrollEl.getBoundingClientRect()
+        const edge = 52
+        let delta = 0
+        if (drag.currentY < rect.top + edge) {
+            delta = -Math.max(4, Math.round(((rect.top + edge - drag.currentY) / edge) * 14))
+        } else if (drag.currentY > rect.bottom - edge) {
+            delta = Math.max(4, Math.round(((drag.currentY - (rect.bottom - edge)) / edge) * 14))
+        }
+        if (delta !== 0) {
+            listScrollEl.scrollTop += delta
+            updateReorderDropTarget(drag.currentY)
+        }
+        reorderAutoScrollRaf = requestAnimationFrame(stepReorderAutoScroll)
+    }
+
+    function onReorderHandlePointerDown(e: PointerEvent, kind: 'lore' | 'regex', index: number, label: string) {
+        if (e.button !== 0 && e.pointerType === 'mouse') return
+        e.stopPropagation()
+        clearLongPressTimer()
+        swipedRowKey = null
+        dragRowKey = null
+        isActivelySwiping = false
+        try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch {}
+        reorderDrag = {
+            kind,
+            fromIndex: index,
+            overIndex: index,
+            placement: 'before',
+            label,
+            pointerId: e.pointerId,
+            startY: e.clientY,
+            currentY: e.clientY,
+            active: false,
+        }
+    }
+
+    function onReorderHandlePointerMove(e: PointerEvent) {
+        const drag = reorderDrag
+        if (!drag || drag.pointerId !== e.pointerId) return
+        e.stopPropagation()
+        drag.currentY = e.clientY
+        if (!drag.active) {
+            if (Math.abs(e.clientY - drag.startY) < 4) return
+            drag.active = true
+            try { navigator.vibrate?.(12) } catch {}
+            stopReorderAutoScroll()
+            reorderAutoScrollRaf = requestAnimationFrame(stepReorderAutoScroll)
+        }
+        updateReorderDropTarget(e.clientY)
+    }
+
+    function flashMovedRow(idx: number) {
+        flashIndex = idx
+        setTimeout(() => { if (flashIndex === idx) flashIndex = null }, 1200)
+    }
+
+    function onReorderHandlePointerUp(e: PointerEvent) {
+        const drag = reorderDrag
+        if (!drag || drag.pointerId !== e.pointerId) return
+        e.stopPropagation()
+        try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) } catch {}
+        stopReorderAutoScroll()
+        reorderDrag = null
+        if (!drag.active) return
+
+        if (drag.kind === 'lore') {
+            const targetRow = loreList[drag.overIndex]
+            const sourceRow = loreList[drag.fromIndex]
+            if (!sourceRow) return
+            const targetFolder = targetRow?.folder
+            const folderChanged = activeFolderKey === '__all__' && targetRow && (sourceRow.folder ?? '') !== (targetFolder ?? '')
+            const next = [...loreList]
+            const { moved, finalIndex } = applyDragReorder(next, drag.fromIndex, drag.overIndex, drag.placement)
+            if (!moved && !folderChanged) return
+            pushUndo('로어 드래그 순서 이동')
+            if (folderChanged && next[finalIndex]) {
+                next[finalIndex] = { ...next[finalIndex], folder: targetFolder }
+            }
+            commitLore(next)
+            selectedIndices = remapIndexSetOnMoveToPos(selectedIndices, drag.fromIndex, finalIndex)
+            expandedIndices = remapIndexSetOnMoveToPos(expandedIndices, drag.fromIndex, finalIndex)
+            flashMovedRow(finalIndex)
+        } else {
+            const next = [...regexList]
+            const { moved, finalIndex } = applyDragReorder(next, drag.fromIndex, drag.overIndex, drag.placement)
+            if (!moved) return
+            pushUndo('정규식 드래그 순서 이동')
+            commitRegex(next)
+            selectedIndices = remapIndexSetOnMoveToPos(selectedIndices, drag.fromIndex, finalIndex)
+            expandedIndices = remapIndexSetOnMoveToPos(expandedIndices, drag.fromIndex, finalIndex)
+            flashMovedRow(finalIndex)
+        }
+    }
+
+    function onReorderHandlePointerCancel(e: PointerEvent) {
+        if (!reorderDrag || reorderDrag.pointerId !== e.pointerId) return
+        try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) } catch {}
+        stopReorderAutoScroll()
+        reorderDrag = null
+    }
+
+    $effect(() => {
+        return () => stopReorderAutoScroll()
+    })
+
     // ------------------------------------------------------------------ Swipe-to-Reveal + Right-Edge Back Gesture Guard + 350ms Long-Press Select
 
     const SWIPE_MAX_PX = 164
@@ -643,10 +815,11 @@
 
     function onRowTouchStart(e: TouchEvent, key: string, itemIndex: number) {
         clearLongPressTimer()
-        if (e.touches.length !== 1) return
+        if (reorderDrag || e.touches.length !== 1) return
         const t = e.touches[0]
         const targetEl = e.target as HTMLElement | null
-        const isInteractiveControl = Boolean(targetEl?.closest('input, textarea, select, .og-inline-toggle, .og-more-dots, .og-check, .og-expand-btn'))
+        if (targetEl?.closest('.og-drag-handle')) return
+        const isInteractiveControl = Boolean(targetEl?.closest('input, textarea, select, .og-inline-toggle, .og-more-dots, .og-check, .og-expand-btn, .og-drag-handle'))
 
         // Android system back-gesture guard: ignore swipes starting within 24px of right viewport edge
         const viewportW = typeof window !== 'undefined' ? window.innerWidth : 9999
@@ -3440,6 +3613,9 @@
                             <button type="button" class="og-ghost-btn" onclick={() => { filterMenuOpen = false; collapseAllLoreFolders() }}>폴더 다 접기</button>
                             <button type="button" class="og-ghost-btn" onclick={() => { filterMenuOpen = false; showFolderManageSheet = true }}>폴더 관리</button>
                         {/if}
+                        <button type="button" class="og-ghost-btn" onclick={() => { toggleLoreCardDetails() }}>
+                            {showLoreCardDetails ? '미리보기: 켬' : '미리보기: 끔'}
+                        </button>
                         <button type="button" class="og-ghost-btn" onclick={() => { filterMenuOpen = false; showTemplateVaultSheet = true }}>⭐ 템플릿({loreTemplates.length})</button>
                     </div>
                 {/if}
@@ -3447,7 +3623,7 @@
         {/if}
 
         <!-- ============================================================ MAIN LIST AREA -->
-        <div class="og-list" class:has-dock={selectMode}>
+        <div class="og-list" class:has-dock={selectMode} bind:this={listScrollEl}>
             {#if hydratingChat}
                 <div class="og-empty">내려 둔 채팅의 로어북을 안전하게 불러오는 중이에요...</div>
             {:else if globalSearchMode}
@@ -3520,10 +3696,16 @@
                         {@const stageCol = regexStageColor(isOff ? origStage : item.type)}
                         {@const tx = rowTranslateX(rKey)}
                         {@const isSwipingThis = dragRowKey === rKey && isActivelySwiping}
+                        {@const isDraggingThis = reorderDrag?.active && reorderDrag.kind === 'regex' && reorderDrag.fromIndex === index}
+                        {@const isDropBefore = reorderDrag?.active && reorderDrag.kind === 'regex' && reorderDrag.overIndex === index && reorderDrag.placement === 'before' && reorderDrag.fromIndex !== index}
+                        {@const isDropAfter = reorderDrag?.active && reorderDrag.kind === 'regex' && reorderDrag.overIndex === index && reorderDrag.placement === 'after' && reorderDrag.fromIndex !== index}
                         <div
                             class="og-swipe-wrap"
                             class:selected={isSel}
                             class:og-flash={flashIndex === index}
+                            class:og-reordering-source={isDraggingThis}
+                            class:og-drop-before={isDropBefore}
+                            class:og-drop-after={isDropAfter}
                             data-og-row={`regex-${index}`}
                         >
                             <div class="og-swipe-tray">
@@ -3545,6 +3727,17 @@
                             >
                                 {#if selectMode}
                                     <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)} aria-label="선택">{isSel ? '✓' : ''}</button>
+                                {:else}
+                                    <button
+                                        type="button"
+                                        class="og-drag-handle"
+                                        aria-label="위아래 드래그로 순서 이동"
+                                        title="잡고 위아래로 끌어 순서 이동"
+                                        onpointerdown={(e) => onReorderHandlePointerDown(e, 'regex', index, item.comment || item.in || `정규식 #${index + 1}`)}
+                                        onpointermove={onReorderHandlePointerMove}
+                                        onpointerup={onReorderHandlePointerUp}
+                                        onpointercancel={onReorderHandlePointerCancel}
+                                    >⠿</button>
                                 {/if}
 
                                 <button
@@ -3784,10 +3977,17 @@
                     {@const decoCount = countLoreDecorators(item.content)}
                     {@const kwChips = splitKeywords(item.key)}
                     {@const bodyPreview = loreBodyOneLine(item.content)}
+                    {@const showRichMeta = showLoreCardDetails || searchQuery.trim().length > 0}
+                    {@const isDraggingThis = reorderDrag?.active && reorderDrag.kind === 'lore' && reorderDrag.fromIndex === index}
+                    {@const isDropBefore = reorderDrag?.active && reorderDrag.kind === 'lore' && reorderDrag.overIndex === index && reorderDrag.placement === 'before' && reorderDrag.fromIndex !== index}
+                    {@const isDropAfter = reorderDrag?.active && reorderDrag.kind === 'lore' && reorderDrag.overIndex === index && reorderDrag.placement === 'after' && reorderDrag.fromIndex !== index}
                     <div
                         class="og-swipe-wrap"
                         class:selected={isSel}
                         class:og-flash={flashIndex === index}
+                        class:og-reordering-source={isDraggingThis}
+                        class:og-drop-before={isDropBefore}
+                        class:og-drop-after={isDropAfter}
                         data-og-row={`lore-${index}`}
                     >
                         <div class="og-swipe-tray">
@@ -3808,11 +4008,23 @@
                         >
                             {#if selectMode}
                                 <button type="button" class="og-check" class:checked={isSel} onclick={() => toggleSelect(index)} aria-label="선택">{isSel ? '✓' : ''}</button>
+                            {:else}
+                                <button
+                                    type="button"
+                                    class="og-drag-handle"
+                                    aria-label="위아래 드래그로 순서 이동"
+                                    title="잡고 위아래로 끌어 순서 이동"
+                                    onpointerdown={(e) => onReorderHandlePointerDown(e, 'lore', index, item.comment || item.key || `로어 #${index + 1}`)}
+                                    onpointermove={onReorderHandlePointerMove}
+                                    onpointerup={onReorderHandlePointerUp}
+                                    onpointercancel={onReorderHandlePointerCancel}
+                                >⠿</button>
                             {/if}
 
                             <button
                                 type="button"
                                 class="og-row-hit"
+                                class:og-row-compact={!showRichMeta}
                                 onclick={() => {
                                     if (swipeJustEnded) return
                                     if (swipedRowKey === lKey) { swipedRowKey = null; return }
@@ -3821,13 +4033,13 @@
                                 }}
                             >
                                 <div class="og-row-top">
-                                    <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                    <div class="flex items-center gap-1.5 min-w-0 flex-1">
                                         <span class="og-order-mono">#{item.insertorder}</span>
                                         <span class="og-row-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
                                         {#if noKeyWarn}
                                             <span class="og-badge-warn" title="상시 활성이 꺼져 있고 활성 키가 비어 있어 발동하지 않아요">키 없음</span>
                                         {/if}
-                                        {#if decoCount > 0}
+                                        {#if showRichMeta && decoCount > 0}
                                             <span class="og-badge-deco" title={`@@ 데코레이터 ${decoCount}줄`}>@@{decoCount}</span>
                                         {/if}
                                         {#if hasCbsConditional(item.content)}
@@ -3850,15 +4062,18 @@
                                     </div>
                                 </div>
 
-                                {#if !item.alwaysActive && kwChips.length > 0}
+                                {#if showRichMeta && !item.alwaysActive && kwChips.length > 0}
                                     <div class="og-kw-row">
-                                        {#each kwChips as kw, kIdx (kIdx)}
+                                        {#each kwChips.slice(0, 3) as kw, kIdx (kIdx)}
                                             <span class="og-kw-chip">{kw}</span>
                                         {/each}
+                                        {#if kwChips.length > 3}
+                                            <span class="og-kw-more">+{kwChips.length - 3}</span>
+                                        {/if}
                                     </div>
                                 {/if}
 
-                                {#if !isOpen && bodyPreview}
+                                {#if showRichMeta && !isOpen && bodyPreview}
                                     <div class="og-body-preview">{bodyPreview}</div>
                                 {/if}
                             </button>
@@ -4962,7 +5177,14 @@
     {/if}
 </div>
 
-<style>
+    {#if reorderDrag?.active}
+        <div class="og-drag-ghost" style="top: {Math.max(16, reorderDrag.currentY - 18)}px;">
+            <span class="og-drag-ghost-grip">⠿</span>
+            <span class="truncate">{reorderDrag.label}</span>
+        </div>
+    {/if}
+
+    <style>
     .og-root {
         display: flex;
         flex-direction: column;
@@ -5863,4 +6085,85 @@
     .og-step.err { border-left-color: #f87171; }
     .og-step-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; }
     .og-pre { margin: 4px 0 0; font-size: 11px; white-space: pre-wrap; word-break: break-word; font-family: monospace; max-height: 130px; overflow-y: auto; }
+
+    /* Compact Lore Rows & Touch Drag-to-Reorder Handle */
+    .og-swipe-fg.og-lore-row {
+        padding: 5px 4px 5px 4px;
+        gap: 4px;
+    }
+    .og-row-hit.og-row-compact {
+        min-height: 34px;
+        gap: 0;
+    }
+    .og-lore-row .og-inline-toggle {
+        min-height: 28px;
+        padding: 2px 7px;
+        font-size: 10.5px;
+    }
+    .og-lore-row .og-more-dots {
+        min-width: 28px;
+        min-height: 30px;
+    }
+    .og-kw-more {
+        font-size: 10px;
+        padding: 1px 5px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.14);
+        color: #94a3b8;
+        flex-shrink: 0;
+    }
+    .og-drag-handle {
+        min-width: 26px;
+        min-height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #6b7488;
+        font-size: 15px;
+        line-height: 1;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        flex-shrink: 0;
+        border-radius: 5px;
+    }
+    .og-drag-handle:active {
+        cursor: grabbing;
+        color: #9bb8ff;
+        background: rgba(155, 184, 255, 0.12);
+    }
+    .og-swipe-wrap.og-reordering-source .og-swipe-fg {
+        opacity: 0.42;
+        background: rgba(155, 184, 255, 0.1);
+    }
+    .og-swipe-wrap.og-drop-before {
+        box-shadow: inset 0 2.5px 0 #9bb8ff;
+    }
+    .og-swipe-wrap.og-drop-after {
+        box-shadow: inset 0 -2.5px 0 #9bb8ff;
+    }
+    .og-drag-ghost {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9999;
+        pointer-events: none;
+        max-width: min(86vw, 320px);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(24, 30, 44, 0.94);
+        border: 1px solid rgba(155, 184, 255, 0.65);
+        color: #f1f5f9;
+        font-size: 12.5px;
+        font-weight: 700;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    .og-drag-ghost-grip {
+        color: #9bb8ff;
+        flex-shrink: 0;
+    }
 </style>

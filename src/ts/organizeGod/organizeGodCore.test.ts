@@ -3,9 +3,11 @@ import {
     appendLoreEntriesPreservingFolders,
     applyBulkLorePatch,
     applyBulkRegexPatch,
+    applyDragReorder,
     buildLoreFolderTree,
     collectDescendantLoreIndices,
     collectLoreWithFolderContext,
+    computeDragReorderTargetIndex,
     computeInvertedSelection,
     computeRangeSelection,
     copyLoreEntries,
@@ -463,5 +465,28 @@ describe('organizeGodCore — Complete Built-in OrganizeGod Suite (P0 · P1 · P
         const pastedRxDest: customscript[] = []
         expect(pasteRegexScripts(pastedRxDest)).toBe(1)
         expect(pastedRxDest[0].comment).toBe('프록시 정규식')
+    })
+
+    it('applyDragReorder moves items cleanly before/after target without off-by-one drift', () => {
+        expect(computeDragReorderTargetIndex(0, 2, 'before', 4)).toBe(1)
+        expect(computeDragReorderTargetIndex(0, 2, 'after', 4)).toBe(2)
+        expect(computeDragReorderTargetIndex(3, 1, 'before', 4)).toBe(1)
+        expect(computeDragReorderTargetIndex(3, 1, 'after', 4)).toBe(2)
+
+        const list1 = ['A', 'B', 'C', 'D']
+        const r1 = applyDragReorder(list1, 0, 2, 'before')
+        expect(r1).toEqual({ moved: true, finalIndex: 1 })
+        expect(list1).toEqual(['B', 'A', 'C', 'D'])
+
+        const list2 = ['A', 'B', 'C', 'D']
+        const r2 = applyDragReorder(list2, 3, 1, 'before')
+        expect(r2).toEqual({ moved: true, finalIndex: 1 })
+        expect(list2).toEqual(['A', 'D', 'B', 'C'])
+
+        // Dropping adjacent to itself is a no-op
+        const list3 = ['A', 'B', 'C', 'D']
+        expect(applyDragReorder(list3, 1, 2, 'before')).toEqual({ moved: false, finalIndex: 1 })
+        expect(applyDragReorder(list3, 2, 1, 'after')).toEqual({ moved: false, finalIndex: 2 })
+        expect(list3).toEqual(['A', 'B', 'C', 'D'])
     })
 })
