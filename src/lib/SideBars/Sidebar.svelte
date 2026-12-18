@@ -695,7 +695,7 @@
               }}>
                 {#if DBState.db.showFolderName}
                   <div class="h-full w-full flex justify-center items-center">
-                    <span class="hyphens-auto truncate font-bold">{char.name}</span>
+                    <span class="hyphens-auto truncate font-bold mr-sidebar-name">{char.name}</span>
                   </div>
                 {:else if openFolders.includes(char.id)}
                   <FolderOpenIcon />

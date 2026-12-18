@@ -75,6 +75,7 @@
     import { startAuroraArt } from './ts/gui/auroraArt';
     import { ColorSchemeTypeStore } from './ts/gui/colorscheme';
     import { ebookStealthState, syncEbookStealthRootClass } from './ts/gui/ebookStealthMode.svelte';
+    import { chatPolish, syncChatPolishRootClasses } from './ts/gui/chatPolish.svelte';
 
 
   
@@ -100,6 +101,13 @@
 
     $effect(() => {
         syncEbookStealthRootClass(ebookStealthState.enabled)
+    })
+
+    // Chat polish switches (sticky message bar, Korean word wrap, tidy settings) live as <html> classes;
+    // mr-corner-buttons tells styles.css the top corner buttons are on screen so the sticky bar parks below them.
+    $effect(() => {
+        syncChatPolishRootClasses(chatPolish)
+        document.documentElement.classList.toggle('mr-corner-buttons', !$MobileGUI)
     })
 
     // The Aurora theme styles the whole app from styles.css, keyed on these classes

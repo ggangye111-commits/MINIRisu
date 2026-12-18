@@ -2565,3 +2565,62 @@ html.minirisu-ebook-mode .ico {
 html.minirisu-ebook-mode .sidebar-avatar img {
     display: none !important;
 }
+
+/* ==========================================================================
+   MINIRisu chat polish (Settings → MINIRisu → 채팅 화면 조작), was the user's global custom CSS.
+   Classes on <html> come from src/ts/gui/chatPolish.svelte.ts.
+   ========================================================================== */
+
+/* Top band that floating things already occupy in the desktop-style layout: the corner buttons
+   (SideBarArrow: top-3 + h-11 = 56px) and plugin pills such as provider-manager's done pill (fixed, top 10px).
+   A sticky bar parked at top:0 slid underneath them and its edit/menu buttons could not be tapped. */
+html {
+    --mr-msgbar-top: 0px;
+}
+html.mr-corner-buttons {
+    --mr-msgbar-top: 3.75rem;
+}
+
+/* Name + edit/menu/reroll buttons follow along while reading a long reply. */
+html.mr-sticky-msgbar .risu-chat .risu-msg-head {
+    position: sticky;
+    top: var(--mr-msgbar-top);
+    padding-top: 0.5rem;
+    z-index: 10;
+}
+html.mr-sticky-msgbar .risu-chat .risu-msg-head .risu-msg-tools {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+}
+
+/* Korean breaks between words; a single overlong token (URL, long English) may still break so it never overflows. */
+html.mr-keepall .risu-chat .text.chattext {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+/* Bot settings side panel: an input/select after an icon button fills the row. */
+html.mr-tidy-settings .setting-area.risu-sidebar button + * :last-child:not(:first-child):is(select, input) {
+    flex-grow: 1;
+    height: 2em;
+    padding-block: 0;
+}
+/* Empty fields and switched-off checkboxes read as "not in use". */
+html.mr-tidy-settings .setting-area.risu-sidebar :is(
+    button + * :first-child:has(~ input:placeholder-shown),
+    input[type="checkbox"]:not(:checked) ~ span
+) {
+    opacity: 0.325;
+}
+/* Settings close button: a real finger-sized target. */
+html.mr-tidy-settings .mr-settings-close {
+    background-color: rgb(255 255 255 / 9%);
+    padding: 1.25rem;
+    border-radius: 50%;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+    transition: all 0.2s ease-in-out;
+}
+/* Sidebar folder names in regular weight. */
+html.mr-tidy-settings .mr-sidebar-name {
+    font-weight: normal;
+}

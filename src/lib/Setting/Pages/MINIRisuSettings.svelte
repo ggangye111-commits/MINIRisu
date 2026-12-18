@@ -19,6 +19,7 @@
     import { chatNavigatorSettings as nav, chatNavigatorMove as navMove, DOT_COLORS, saveChatNavigatorSettings } from "src/ts/gui/chatNavigator.svelte";
     import { DBState, settingsOpen } from "src/ts/stores.svelte";
     import { bigEditorSettings, saveBigEditorSettings } from "src/ts/gui/bigEditor.svelte";
+    import { chatPolish, saveChatPolish, type ChatPolishSettings } from "src/ts/gui/chatPolish.svelte";
     import { BUBBLE_ACTION_LIST, bubbleActionConfig, resetBubbleActionConfig, setBubbleActionPlacement } from "src/ts/gui/chatBubbleActions.svelte";
     import { isTauri, isTauriMobile } from "src/ts/platform";
     import { checkAndroidUpdate } from "src/ts/update/androidUpdate";
@@ -83,6 +84,12 @@
     function showZone(z: ZoneFilter): boolean {
         return activeZone === 'all' || activeZone === z
     }
+
+    const POLISH_SWITCHES: { key: keyof ChatPolishSettings; title: string; sub: string }[] = [
+        { key: 'stickyMessageBar', title: '메시지 메뉴 따라오기', sub: '긴 답변을 내려 읽을 때 이름·수정·메뉴 버튼이 위에 붙어 따라와요 (구석 버튼·알림 알약 아래)' },
+        { key: 'keepAllWrap', title: '낱말 단위 줄바꿈', sub: '한국어 단어가 줄 끝에서 두 동강나지 않게 띄어쓰기에서 줄을 바꿔요' },
+        { key: 'tidySettings', title: '설정 화면 다듬기', sub: '봇 설정 패널의 빈 칸·꺼진 항목 흐리게, 닫기 버튼 크게, 폴더 이름 가늘게' },
+    ]
 </script>
 
 <div class="mr-root">
@@ -266,7 +273,7 @@
     {/if}
 
     <!-- ZONE 3: Chat Screen Customization (Collapsible + Live Visual Dot Preview!) -->
-    {#if showZone('chat') && matches('채팅 이동 점 네비 말풍선 버튼 아이콘 큰 글쓰기 창')}
+    {#if showZone('chat') && matches('채팅 이동 점 네비 말풍선 버튼 아이콘 큰 글쓰기 창 메뉴 따라오기 줄바꿈 낱말 설정 다듬기 커스텀 css')}
         <section class="mr-section">
             <div class="mr-sec-label" style="color: #9bb8ff;">채팅 화면 조작</div>
             <div class="mr-collapse-list">
@@ -381,6 +388,23 @@
                         <span class="mr-light-switch" class:on={bigEditorSettings.button} aria-hidden="true"></span>
                     </button>
                 </div>
+
+                <!-- 4) Layout polish that used to be global custom CSS -->
+                {#each POLISH_SWITCHES as sw (sw.key)}
+                    <div class="mr-collapse-item">
+                        <button
+                            type="button"
+                            class="mr-collapse-head"
+                            onclick={() => { chatPolish[sw.key] = !chatPolish[sw.key]; saveChatPolish() }}
+                        >
+                            <span>
+                                <b>{sw.title}</b>
+                                <small class="block text-[11px] text-textcolor2 font-normal">{sw.sub}</small>
+                            </span>
+                            <span class="mr-light-switch" class:on={chatPolish[sw.key]} aria-hidden="true"></span>
+                        </button>
+                    </div>
+                {/each}
             </div>
         </section>
     {/if}

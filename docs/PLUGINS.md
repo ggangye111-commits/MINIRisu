@@ -29,6 +29,7 @@
 - `getChatMessages`는 Array.slice처럼 동작한다 (음수 start = 끝에서부터). TTS와 프로바이더 매니저가 `start`(실제 시작 번호)로 메시지 번호를 계산한다.
 - 페르소나 고정 저장 위치(`chat.bindedPersona`, `extentions.minirisuDefaultPersonaId`)나 고르는 순서(`resolveEffectivePersona`)를 바꾸면 에셋메이드 `L$e`(삽화에 쓸 페르소나 고르기)도 같이 고친다. 모르면 에셋메이드가 위에서 고른 페르소나로 그림을 그린다.
 - `getAssetUrl`이 주는 주소 모양(`http://asset.localhost/...`)이 바뀌면 플러그인 창 CSP `img-src`(factory.ts)에서도 보이는지 확인한다. 에셋메이드 미리보기가 이 주소를 `<img>`로 바로 쓴다.
+- **화면 위쪽 띠 약속 (`--mr-msgbar-top`, `src/styles.css`)**: 데스크톱형 화면(`html.mr-corner-buttons`)에서는 위 `3.75rem`(60px)을 구석 버튼(top 12px + 44px)과 플러그인 알약(프로바이더 매니저 완료 알약 `top:10px`)이 쓰고, 「메시지 메뉴 따라오기」(`html.mr-sticky-msgbar .risu-msg-head`)는 그 아래에 붙는다. 플러그인이 위쪽 고정 알약을 더 크게·더 아래로 옮기면 이 값도 함께 고친다. 에셋메이드 진행 토스트(모바일 `top: 56px`)는 잠깐 떴다 사라지는 알림이라 겹칠 수 있다.
 
 ## 원클릭 GitHub 플러그인 업데이트 (`0.3.22+`, `src/ts/plugins/pluginUpdater.ts`)
 - `설정 → 플러그인` 목록의 **[업데이트]** 버튼(및 하단 **[전체 업데이트]** / **[URL로 설치]**)으로 GitHub 최신 `.js`를 내려받아 단건 교체한다.
