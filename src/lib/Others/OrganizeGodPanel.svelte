@@ -3742,7 +3742,7 @@
 
                                 <button
                                     type="button"
-                                    class="og-row-hit"
+                                    class="og-row-hit og-row-compact"
                                     onclick={() => {
                                         if (swipeJustEnded) return
                                         if (swipedRowKey === rKey) { swipedRowKey = null; return }
@@ -3751,17 +3751,16 @@
                                     }}
                                 >
                                     <div class="og-row-top">
-                                        <span class="og-row-title" class:line-through={isOff}>
-                                            <span class="og-order-mono mr-1">#{index + 1}</span>{item.comment || item.in || `정규식 #${index + 1}`}
-                                        </span>
-                                        <span class="og-stage-tag" style="color: {stageCol}; background: {stageCol}1c;">
-                                            {getRegexStageBadgeLabel(item, true)}
+                                        <span class="og-row-title og-row-title-wide" class:line-through={isOff}>
+                                            {item.comment || item.in || `정규식 #${index + 1}`}
                                         </span>
                                     </div>
-                                    <div class="og-code-stack">
-                                        <div class="og-code-in"><span>IN</span>{item.in || '(비어 있음)'}</div>
-                                        <div class="og-code-out"><span>OUT</span>{item.out ? item.out.replace(/\s+/g, ' ').slice(0, 90) : '(삭제)'}</div>
-                                    </div>
+                                    {#if showLoreCardDetails || searchQuery.trim().length > 0}
+                                        <div class="og-code-stack">
+                                            <div class="og-code-in"><span>IN</span>{item.in || '(비어 있음)'}</div>
+                                            <div class="og-code-out"><span>OUT</span>{item.out ? item.out.replace(/\s+/g, ' ').slice(0, 90) : '(삭제)'}</div>
+                                        </div>
+                                    {/if}
                                 </button>
 
                                 <!-- Sibling buttons (NEVER nested inside og-row-hit!) -->
@@ -3777,14 +3776,13 @@
                                 {:else}
                                     <button
                                         type="button"
-                                        class="og-inline-toggle og-rx-power"
+                                        class="og-dot-toggle og-rx-dot"
                                         class:on={!isOff}
-                                        title={isOff ? `켜기 (원래 단계: ${REGEX_TYPE_LABELS[origStage] ?? origStage})` : '끄기'}
+                                        title={isOff ? `켜기 (${REGEX_TYPE_LABELS[origStage] ?? origStage})` : `끄기 (${REGEX_TYPE_LABELS[origStage] ?? origStage})`}
                                         onclick={() => handleToggleRegexDisabled(index)}
                                     >
                                         {isOff ? 'OFF' : 'ON'}
                                     </button>
-                                    <button type="button" class="og-more-dots" aria-label="빠른 동작" onclick={() => toggleSwipeRow(rKey)}>⋯</button>
                                 {/if}
                             </div>
                         </div>
@@ -3796,108 +3794,17 @@
                             {@const outCbsErr = validateCbsTemplatePairs(item.out)}
                             <div class="og-drawer">
                                 <div class="og-drawer-bar">
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveRegex(index, -1)}>위로 ↑</button>
-                                        <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveRegex(index, 1)}>아래로 ↓</button>
-                                        <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => openJumpPositionSheet('regex', index)}>위치 #{index + 1}</button>
-                                        <button type="button" class="og-hit-btn og-link-accent" onclick={() => openSingleRegexLab(index)}>🧪 시험</button>
-                                        <button type="button" class="og-hit-btn og-link-accent" onclick={() => { traceTab = 'forward'; showTraceSheet = true; void runRealTrace() }}>▶ 추적</button>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" class="og-hit-btn og-link-accent whitespace-nowrap" onclick={() => openSingleRegexLab(index)}>🧪 시험</button>
+                                        <button type="button" class="og-hit-btn og-ghost-btn whitespace-nowrap" onclick={() => handleDuplicateSingleRegex(index)}>복제</button>
                                     </div>
-                                    <div class="flex items-center gap-2">
-                                        <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleDuplicateSingleRegex(index)}>복제</button>
-                                        <button type="button" class="og-hit-btn og-danger text-xs font-semibold" onclick={() => handleDeleteSingleRegex(index)}>삭제</button>
-                                    </div>
+                                    <button type="button" class="og-hit-btn og-danger text-xs font-semibold whitespace-nowrap" onclick={() => handleDeleteSingleRegex(index)}>삭제</button>
                                 </div>
 
                                 <label class="og-field">
                                     <span>이름</span>
                                     <input class="og-line-input" type="text" value={item.comment} oninput={(e) => { item.comment = e.currentTarget.value; markCurrentDirty() }} />
                                 </label>
-
-                                <div class="og-field-grid-2">
-                                    <label class="og-field">
-                                        <span>실행 단계 {isOff ? '(현재 꺼짐 · 원래 단계)' : ''}</span>
-                                        <select
-                                            class="og-line-select"
-                                            value={isOff ? origStage : item.type}
-                                            onchange={(e) => {
-                                                pushUndo('정규식 단계 변경')
-                                                setRegexScriptStage(item, e.currentTarget.value)
-                                                markCurrentDirty()
-                                            }}
-                                        >
-                                            {#each Array.from(ACTIVE_REGEX_TYPES) as k (k)}
-                                                <option value={k}>{REGEX_TYPE_LABELS[k] ?? k}</option>
-                                            {/each}
-                                        </select>
-                                    </label>
-                                    <label class="og-field">
-                                        <span>실행 순서 (&lt;order N&gt;)</span>
-                                        <input
-                                            class="og-line-input"
-                                            type="number"
-                                            placeholder="기본 (0)"
-                                            value={parsedFlags.order ?? ''}
-                                            oninput={(e) => {
-                                                const v = e.currentTarget.value.trim()
-                                                setRegexOrderOption(item, v === '' ? null : parseInt(v, 10))
-                                                markCurrentDirty()
-                                            }}
-                                        />
-                                    </label>
-                                </div>
-
-                                <!-- Visual Flag Chips + Meta Option Chips (auto-syncs ableFlag!) -->
-                                <div class="og-field">
-                                    <div class="flex items-center justify-between">
-                                        <span>플래그 &amp; 실행 옵션 {!item.ableFlag ? '(기본 g 동작 중)' : ''}</span>
-                                    </div>
-                                    <div class="og-chip-bar">
-                                        {#each REGEX_VISUAL_FLAGS as fl (fl)}
-                                            <button
-                                                type="button"
-                                                class="og-flag-chip"
-                                                class:active={parsedFlags.letters.includes(fl)}
-                                                onclick={() => {
-                                                    toggleRegexVisualFlag(item, fl)
-                                                    markCurrentDirty()
-                                                }}
-                                            >
-                                                {fl}
-                                            </button>
-                                        {/each}
-                                        <button
-                                            type="button"
-                                            class="og-flag-chip"
-                                            class:active={parsedFlags.metaTags.includes('cbs')}
-                                            title="IN 패턴 안에서 CBS 매크로를 먼저 파싱"
-                                            onclick={() => { toggleRegexMetaOption(item, 'cbs'); markCurrentDirty() }}
-                                        >&lt;cbs&gt;</button>
-                                        <button
-                                            type="button"
-                                            class="og-flag-chip"
-                                            class:active={parsedFlags.metaTags.includes('move_top')}
-                                            onclick={() => { toggleRegexMetaOption(item, 'move_top'); markCurrentDirty() }}
-                                        >&lt;move_top&gt;</button>
-                                        <button
-                                            type="button"
-                                            class="og-flag-chip"
-                                            class:active={parsedFlags.metaTags.includes('move_bottom')}
-                                            onclick={() => { toggleRegexMetaOption(item, 'move_bottom'); markCurrentDirty() }}
-                                        >&lt;move_bottom&gt;</button>
-                                    </div>
-                                    <input
-                                        class="og-line-input font-mono text-xs mt-1"
-                                        type="text"
-                                        placeholder="직접 플래그 편집 (예: gm<cbs><order 1>)"
-                                        value={item.ableFlag ? (item.flag ?? '') : 'g'}
-                                        oninput={(e) => {
-                                            item.flag = e.currentTarget.value
-                                            item.ableFlag = true
-                                            markCurrentDirty()
-                                        }}
-                                    />
-                                </div>
 
                                 <div class="og-field">
                                     <div class="flex items-center justify-between">
@@ -3943,6 +3850,100 @@
                                         <div class="og-warn-box og-err-box">⚠ OUT CBS 짝 오류: {outCbsErr}</div>
                                     {/if}
                                 </div>
+
+                                <details class="og-adv-details">
+                                    <summary>고급 설정 · {getRegexStageBadgeLabel(item, true)} · 플래그 {item.ableFlag ? (item.flag || '없음') : 'g'}</summary>
+                                    <div class="og-adv-body">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveRegex(index, -1)}>위로 ↑</button>
+                                            <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveRegex(index, 1)}>아래로 ↓</button>
+                                            <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => openJumpPositionSheet('regex', index)}>위치 #{index + 1}</button>
+                                            <button type="button" class="og-hit-btn og-link-accent" onclick={() => { traceTab = 'forward'; showTraceSheet = true; void runRealTrace() }}>▶ 추적</button>
+                                        </div>
+
+                                        <div class="og-field-grid-2">
+                                            <label class="og-field">
+                                                <span>실행 단계 {isOff ? '(꺼짐)' : ''}</span>
+                                                <select
+                                                    class="og-line-select"
+                                                    value={isOff ? origStage : item.type}
+                                                    onchange={(e) => {
+                                                        pushUndo('정규식 단계 변경')
+                                                        setRegexScriptStage(item, e.currentTarget.value)
+                                                        markCurrentDirty()
+                                                    }}
+                                                >
+                                                    {#each Array.from(ACTIVE_REGEX_TYPES) as k (k)}
+                                                        <option value={k}>{REGEX_TYPE_LABELS[k] ?? k}</option>
+                                                    {/each}
+                                                </select>
+                                            </label>
+                                            <label class="og-field">
+                                                <span>실행 순서 (&lt;order N&gt;)</span>
+                                                <input
+                                                    class="og-line-input"
+                                                    type="number"
+                                                    placeholder="기본 (0)"
+                                                    value={parsedFlags.order ?? ''}
+                                                    oninput={(e) => {
+                                                        const v = e.currentTarget.value.trim()
+                                                        setRegexOrderOption(item, v === '' ? null : parseInt(v, 10))
+                                                        markCurrentDirty()
+                                                    }}
+                                                />
+                                            </label>
+                                        </div>
+
+                                        <div class="og-field">
+                                            <span>플래그 &amp; 실행 옵션 {!item.ableFlag ? '(기본 g)' : ''}</span>
+                                            <div class="og-chip-bar">
+                                                {#each REGEX_VISUAL_FLAGS as fl (fl)}
+                                                    <button
+                                                        type="button"
+                                                        class="og-flag-chip"
+                                                        class:active={parsedFlags.letters.includes(fl)}
+                                                        onclick={() => {
+                                                            toggleRegexVisualFlag(item, fl)
+                                                            markCurrentDirty()
+                                                        }}
+                                                    >
+                                                        {fl}
+                                                    </button>
+                                                {/each}
+                                                <button
+                                                    type="button"
+                                                    class="og-flag-chip"
+                                                    class:active={parsedFlags.metaTags.includes('cbs')}
+                                                    title="IN 패턴 안에서 CBS 매크로를 먼저 파싱"
+                                                    onclick={() => { toggleRegexMetaOption(item, 'cbs'); markCurrentDirty() }}
+                                                >&lt;cbs&gt;</button>
+                                                <button
+                                                    type="button"
+                                                    class="og-flag-chip"
+                                                    class:active={parsedFlags.metaTags.includes('move_top')}
+                                                    onclick={() => { toggleRegexMetaOption(item, 'move_top'); markCurrentDirty() }}
+                                                >&lt;move_top&gt;</button>
+                                                <button
+                                                    type="button"
+                                                    class="og-flag-chip"
+                                                    class:active={parsedFlags.metaTags.includes('move_bottom')}
+                                                    onclick={() => { toggleRegexMetaOption(item, 'move_bottom'); markCurrentDirty() }}
+                                                >&lt;move_bottom&gt;</button>
+                                            </div>
+                                            <input
+                                                class="og-line-input font-mono text-xs mt-1"
+                                                type="text"
+                                                placeholder="직접 플래그 편집 (예: gm<cbs><order 1>)"
+                                                value={item.ableFlag ? (item.flag ?? '') : 'g'}
+                                                oninput={(e) => {
+                                                    item.flag = e.currentTarget.value
+                                                    item.ableFlag = true
+                                                    markCurrentDirty()
+                                                }}
+                                            />
+                                        </div>
+                                    </div>
+                                </details>
                             </div>
                         {/if}
                     {/each}
@@ -4034,15 +4035,14 @@
                             >
                                 <div class="og-row-top">
                                     <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                                        <span class="og-order-mono">#{item.insertorder}</span>
-                                        <span class="og-row-title">{item.comment || item.key || `로어 #${index + 1}`}</span>
-                                        {#if noKeyWarn}
-                                            <span class="og-badge-warn" title="상시 활성이 꺼져 있고 활성 키가 비어 있어 발동하지 않아요">키 없음</span>
+                                        {#if showRichMeta}
+                                            <span class="og-order-mono">#{item.insertorder}</span>
                                         {/if}
+                                        <span class="og-row-title og-row-title-wide">{item.comment || item.key || `로어 #${index + 1}`}</span>
                                         {#if showRichMeta && decoCount > 0}
                                             <span class="og-badge-deco" title={`@@ 데코레이터 ${decoCount}줄`}>@@{decoCount}</span>
                                         {/if}
-                                        {#if hasCbsConditional(item.content)}
+                                        {#if showRichMeta && hasCbsConditional(item.content)}
                                             {@const cbsStat = evaluateCbsConditionPreview(item.content, { chara: cbsPreviewChara, chatIndex: activeMode === 'chatLore' ? pickedChatIdx : undefined })}
                                             <span
                                                 class="og-cbs-chip"
@@ -4091,13 +4091,14 @@
                             {:else}
                                 <button
                                     type="button"
-                                    class="og-inline-toggle og-status-btn"
+                                    class="og-dot-toggle"
                                     class:always={item.alwaysActive}
+                                    class:warn={noKeyWarn}
+                                    title={item.alwaysActive ? '상시 활성 (눌러서 키워드로 전환)' : (noKeyWarn ? '키 없음 — 눌러서 상시 활성 켜기' : '키워드 활성 (눌러서 상시로 전환)')}
                                     onclick={() => handleToggleSingleLoreAlwaysActive(index)}
                                 >
-                                    {item.alwaysActive ? '● 상시' : '키워드'}
+                                    {item.alwaysActive ? '●' : (noKeyWarn ? '!' : '○')}
                                 </button>
-                                <button type="button" class="og-more-dots" aria-label="빠른 동작" onclick={() => toggleSwipeRow(lKey)}>⋯</button>
                             {/if}
                         </div>
                     </div>
@@ -4106,125 +4107,29 @@
                         {@const contentCbsErr = validateCbsTemplatePairs(item.content)}
                         <div class="og-drawer">
                             <div class="og-drawer-bar">
-                                <div class="flex items-center gap-2 flex-wrap">
+                                <div class="flex items-center gap-1.5">
                                     <button type="button" class="og-hit-btn og-link-accent whitespace-nowrap" onclick={() => handleToggleSingleLoreAlwaysActive(index)}>
-                                        {item.alwaysActive ? '● 상시 활성' : '○ 키워드 활성'}
+                                        {item.alwaysActive ? '● 상시' : '○ 키워드'}
                                     </button>
-                                    <button type="button" class="og-hit-btn og-ghost-btn whitespace-nowrap" onclick={() => openJumpPositionSheet('lore', index)}>
-                                        목록 위치 ({index + 1}번째)
-                                    </button>
-                                    <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveLore(index, -1)}>↑</button>
-                                    <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveLore(index, 1)}>↓</button>
-                                    <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => openSaveSingleLoreAsTemplate(index)}>⭐ 템플릿</button>
-                                </div>
-                                <div class="flex items-center gap-2 shrink-0">
                                     <button type="button" class="og-hit-btn og-ghost-btn whitespace-nowrap" onclick={() => handleDuplicateSingleLore(index)}>복제</button>
-                                    <button type="button" class="og-hit-btn og-danger text-xs font-semibold whitespace-nowrap" onclick={() => handleDeleteSingleLore(index)}>삭제</button>
                                 </div>
+                                <button type="button" class="og-hit-btn og-danger text-xs font-semibold whitespace-nowrap" onclick={() => handleDeleteSingleLore(index)}>삭제</button>
                             </div>
 
                             <label class="og-field">
-                                <span>이름 (Comment)</span>
+                                <span>이름</span>
                                 <input class="og-line-input" type="text" value={item.comment} oninput={(e) => { item.comment = e.currentTarget.value; markCurrentDirty() }} />
                             </label>
-
-                            <!-- 2-Row Mobile-Safe Layout for [모드] and [삽입 순서(#insertorder) / 확률(%)] -->
-                            <label class="og-field">
-                                <span>모드 (Mode)</span>
-                                <select class="og-line-select" value={item.mode ?? 'normal'} onchange={(e) => { item.mode = e.currentTarget.value as loreBook['mode']; markCurrentDirty() }}>
-                                    <option value="normal">일반 (normal)</option>
-                                    <option value="constant">상시 (constant)</option>
-                                    <option value="multiple">다중 (multiple)</option>
-                                    <option value="child">자식 (child)</option>
-                                </select>
-                            </label>
-
-                            <div class="og-field-grid-2">
-                                <label class="og-field">
-                                    <span>삽입 순서 (#insertorder)</span>
-                                    <input class="og-line-input" type="number" value={item.insertorder} oninput={(e) => {
-                                        const parsed = parseInt(e.currentTarget.value, 10)
-                                        item.insertorder = Number.isFinite(parsed) ? parsed : 0
-                                        markCurrentDirty()
-                                    }} />
-                                </label>
-                                <label class="og-field">
-                                    <span>발동 확률 (%)</span>
-                                    <input class="og-line-input" type="number" min="0" max="100" placeholder="100" value={item.activationPercent ?? ''} oninput={(e) => {
-                                        const v = e.currentTarget.value.trim()
-                                        item.activationPercent = v === '' ? undefined : Math.max(0, Math.min(100, Number(v) || 0))
-                                        markCurrentDirty()
-                                    }} />
-                                </label>
-                            </div>
 
                             {#if !item.alwaysActive}
                                 <label class="og-field">
                                     <span>활성 키 (쉼표로 구분)</span>
-                                    <input class="og-line-input" type="text" value={item.key} oninput={(e) => { item.key = e.currentTarget.value; markCurrentDirty() }} />
+                                    <input class="og-line-input" type="text" placeholder="키워드를 입력하세요" value={item.key} oninput={(e) => { item.key = e.currentTarget.value; markCurrentDirty() }} />
                                 </label>
                                 {#if isLoreUnreachableNoKey(item)}
-                                    <div class="og-warn-box">⚠ 활성 키가 비어 있고 상시 활성도 꺼져 있어 이 로어는 채팅에서 발동하지 않아요.</div>
-                                {/if}
-                                <div class="og-check-grid">
-                                    <label class="og-check-label">
-                                        <input type="checkbox" checked={Boolean(item.selective)} onchange={(e) => { item.selective = e.currentTarget.checked; markCurrentDirty() }} />
-                                        <span>보조 키 필요</span>
-                                    </label>
-                                    <label class="og-check-label">
-                                        <input type="checkbox" checked={Boolean(item.useRegex)} onchange={(e) => { item.useRegex = e.currentTarget.checked; markCurrentDirty() }} />
-                                        <span>정규식 키</span>
-                                    </label>
-                                    <label class="og-check-label">
-                                        <input type="checkbox" checked={Boolean(item.extentions?.risu_case_sensitive)} onchange={(e) => {
-                                            item.extentions = { ...(item.extentions ?? {}), risu_case_sensitive: e.currentTarget.checked }
-                                            markCurrentDirty()
-                                        }} />
-                                        <span>대소문자 구분</span>
-                                    </label>
-                                </div>
-                                {#if item.selective}
-                                    <label class="og-field">
-                                        <span>보조 키 (Secondary Key)</span>
-                                        <input class="og-line-input" type="text" value={item.secondkey ?? ''} oninput={(e) => { item.secondkey = e.currentTarget.value; markCurrentDirty() }} />
-                                    </label>
+                                    <div class="og-warn-box">⚠ 활성 키가 비어 있어 발동하지 않아요.</div>
                                 {/if}
                             {/if}
-
-                            {#if loreFolders.length > 0}
-                                <label class="og-field">
-                                    <span>소속 폴더</span>
-                                    <select class="og-line-select" value={item.folder ?? ''} onchange={(e) => {
-                                        const v = e.currentTarget.value
-                                        if (v) item.folder = v
-                                        else delete item.folder
-                                        markCurrentDirty()
-                                    }}>
-                                        <option value="">미분류 (폴더 밖)</option>
-                                        {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
-                                            <option value={f.key}>{'　'.repeat(Math.min(f.depth, 4))}{f.depth > 0 ? '↳ ' : ''}📁 {f.name}</option>
-                                        {/each}
-                                    </select>
-                                </label>
-                            {/if}
-
-                            <!-- One-Click @@ Decorator Preset Chip Bar -->
-                            <details class="og-deco-details" open={decoCount > 0}>
-                                <summary>@@ 데코레이터 프리셋 칩 {decoCount > 0 ? `(${decoCount}개 적용 중)` : ''}</summary>
-                                <div class="og-chip-bar mt-1.5">
-                                    {#each LORE_DECORATOR_PRESETS as preset (preset.code)}
-                                        <button
-                                            type="button"
-                                            class="og-flag-chip"
-                                            class:active={hasLoreDecorator(item.content, preset.code)}
-                                            title={`${preset.code} — ${preset.hint}`}
-                                            onclick={() => handleToggleLoreDecorator(item, preset.code)}
-                                        >
-                                            {preset.label}
-                                        </button>
-                                    {/each}
-                                </div>
-                            </details>
 
                             <div class="og-field">
                                 <div class="flex items-center justify-between">
@@ -4251,6 +4156,107 @@
                                 content={item.content}
                                 chara={cbsPreviewChara}
                             />
+
+                            <details class="og-adv-details">
+                                <summary>고급 설정 · #{item.insertorder}{decoCount > 0 ? ` · @@${decoCount}` : ''}{item.activationPercent !== undefined && item.activationPercent !== 100 ? ` · ${item.activationPercent}%` : ''}</summary>
+                                <div class="og-adv-body">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <button type="button" class="og-hit-btn og-ghost-btn whitespace-nowrap" onclick={() => openJumpPositionSheet('lore', index)}>위치 ({index + 1}번째)</button>
+                                        <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveLore(index, -1)}>↑</button>
+                                        <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => handleMoveLore(index, 1)}>↓</button>
+                                        <button type="button" class="og-hit-btn og-ghost-btn" onclick={() => openSaveSingleLoreAsTemplate(index)}>⭐ 템플릿</button>
+                                    </div>
+
+                                    <label class="og-field">
+                                        <span>모드 (Mode)</span>
+                                        <select class="og-line-select" value={item.mode ?? 'normal'} onchange={(e) => { item.mode = e.currentTarget.value as loreBook['mode']; markCurrentDirty() }}>
+                                            <option value="normal">일반 (normal)</option>
+                                            <option value="constant">상시 (constant)</option>
+                                            <option value="multiple">다중 (multiple)</option>
+                                            <option value="child">자식 (child)</option>
+                                        </select>
+                                    </label>
+
+                                    <div class="og-field-grid-2">
+                                        <label class="og-field">
+                                            <span>삽입 순서 (#insertorder)</span>
+                                            <input class="og-line-input" type="number" value={item.insertorder} oninput={(e) => {
+                                                const parsed = parseInt(e.currentTarget.value, 10)
+                                                item.insertorder = Number.isFinite(parsed) ? parsed : 0
+                                                markCurrentDirty()
+                                            }} />
+                                        </label>
+                                        <label class="og-field">
+                                            <span>발동 확률 (%)</span>
+                                            <input class="og-line-input" type="number" min="0" max="100" placeholder="100" value={item.activationPercent ?? ''} oninput={(e) => {
+                                                const v = e.currentTarget.value.trim()
+                                                item.activationPercent = v === '' ? undefined : Math.max(0, Math.min(100, Number(v) || 0))
+                                                markCurrentDirty()
+                                            }} />
+                                        </label>
+                                    </div>
+
+                                    {#if !item.alwaysActive}
+                                        <div class="og-check-grid">
+                                            <label class="og-check-label">
+                                                <input type="checkbox" checked={Boolean(item.selective)} onchange={(e) => { item.selective = e.currentTarget.checked; markCurrentDirty() }} />
+                                                <span>보조 키 필요</span>
+                                            </label>
+                                            <label class="og-check-label">
+                                                <input type="checkbox" checked={Boolean(item.useRegex)} onchange={(e) => { item.useRegex = e.currentTarget.checked; markCurrentDirty() }} />
+                                                <span>정규식 키</span>
+                                            </label>
+                                            <label class="og-check-label">
+                                                <input type="checkbox" checked={Boolean(item.extentions?.risu_case_sensitive)} onchange={(e) => {
+                                                    item.extentions = { ...(item.extentions ?? {}), risu_case_sensitive: e.currentTarget.checked }
+                                                    markCurrentDirty()
+                                                }} />
+                                                <span>대소문자 구분</span>
+                                            </label>
+                                        </div>
+                                        {#if item.selective}
+                                            <label class="og-field">
+                                                <span>보조 키 (Secondary Key)</span>
+                                                <input class="og-line-input" type="text" value={item.secondkey ?? ''} oninput={(e) => { item.secondkey = e.currentTarget.value; markCurrentDirty() }} />
+                                            </label>
+                                        {/if}
+                                    {/if}
+
+                                    {#if loreFolders.length > 0}
+                                        <label class="og-field">
+                                            <span>소속 폴더</span>
+                                            <select class="og-line-select" value={item.folder ?? ''} onchange={(e) => {
+                                                const v = e.currentTarget.value
+                                                if (v) item.folder = v
+                                                else delete item.folder
+                                                markCurrentDirty()
+                                            }}>
+                                                <option value="">미분류 (폴더 밖)</option>
+                                                {#each loreFolders as f, fIdx ((f.key || 'f') + ':' + fIdx)}
+                                                    <option value={f.key}>{'　'.repeat(Math.min(f.depth, 4))}{f.depth > 0 ? '↳ ' : ''}📁 {f.name}</option>
+                                                {/each}
+                                            </select>
+                                        </label>
+                                    {/if}
+
+                                    <details class="og-deco-details">
+                                        <summary>@@ 데코레이터 프리셋 칩 {decoCount > 0 ? `(${decoCount}개 적용 중)` : ''}</summary>
+                                        <div class="og-chip-bar mt-1.5">
+                                            {#each LORE_DECORATOR_PRESETS as preset (preset.code)}
+                                                <button
+                                                    type="button"
+                                                    class="og-flag-chip"
+                                                    class:active={hasLoreDecorator(item.content, preset.code)}
+                                                    title={`${preset.code} — ${preset.hint}`}
+                                                    onclick={() => handleToggleLoreDecorator(item, preset.code)}
+                                                >
+                                                    {preset.label}
+                                                </button>
+                                            {/each}
+                                        </div>
+                                    </details>
+                                </div>
+                            </details>
                         </div>
                     {/if}
                 {/snippet}
@@ -5574,16 +5580,6 @@
         background: rgba(16, 185, 129, 0.14);
         border-color: rgba(52, 211, 153, 0.38);
     }
-    .og-rx-power {
-        color: #fca5a5;
-        background: rgba(127, 29, 29, 0.35);
-        border: 1px solid rgba(239, 68, 68, 0.45);
-    }
-    .og-rx-power.on {
-        color: #86efac;
-        background: rgba(22, 101, 52, 0.38);
-        border-color: rgba(34, 197, 94, 0.48);
-    }
     .og-expand-btn {
         min-width: 36px;
         min-height: 36px;
@@ -5596,29 +5592,8 @@
         border-radius: 6px;
         flex-shrink: 0;
     }
-    .og-more-dots {
-        min-width: 36px;
-        min-height: 36px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 14px;
-        color: #8b94a8;
-        flex-shrink: 0;
-    }
-    .og-more-dots:hover { color: #ffffff; }
 
     /* Lore Badges, Keyword Chips & 1-Line Body Preview */
-    .og-badge-warn {
-        font-size: 10px;
-        font-weight: 700;
-        padding: 1px 6px;
-        border-radius: 999px;
-        background: rgba(245, 158, 11, 0.16);
-        border: 1px solid rgba(245, 158, 11, 0.42);
-        color: #fbbf24;
-        flex-shrink: 0;
-    }
     .og-badge-deco {
         font-size: 10px;
         font-weight: 700;
@@ -5661,7 +5636,6 @@
     }
 
     /* Regex Distinct Code Pipeline */
-    .og-stage-tag { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; flex-shrink: 0; }
     .og-code-stack { display: flex; flex-direction: column; gap: 2px; font-family: monospace; font-size: 11px; }
     .og-code-in, .og-code-out {
         overflow: hidden;
@@ -6095,15 +6069,6 @@
         min-height: 34px;
         gap: 0;
     }
-    .og-lore-row .og-inline-toggle {
-        min-height: 28px;
-        padding: 2px 7px;
-        font-size: 10.5px;
-    }
-    .og-lore-row .og-more-dots {
-        min-width: 28px;
-        min-height: 30px;
-    }
     .og-kw-more {
         font-size: 10px;
         padding: 1px 5px;
@@ -6165,5 +6130,81 @@
     .og-drag-ghost-grip {
         color: #9bb8ff;
         flex-shrink: 0;
+    }
+
+    /* Wide 2-line titles, tiny status dot button, and collapsed advanced settings */
+    .og-swipe-fg.og-regex-row {
+        padding: 5px 4px 5px 4px;
+        gap: 4px;
+    }
+    .og-row-title.og-row-title-wide {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        line-height: 1.32;
+        word-break: break-word;
+    }
+    .og-dot-toggle {
+        min-width: 28px;
+        min-height: 28px;
+        padding: 0 4px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 800;
+        color: #94a3b8;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        flex-shrink: 0;
+        touch-action: manipulation;
+    }
+    .og-dot-toggle.always {
+        color: #6ee7b7;
+        background: rgba(16, 185, 129, 0.16);
+        border-color: rgba(52, 211, 153, 0.45);
+    }
+    .og-dot-toggle.warn {
+        color: #fbbf24;
+        background: rgba(245, 158, 11, 0.16);
+        border-color: rgba(245, 158, 11, 0.45);
+    }
+    .og-dot-toggle.og-rx-dot {
+        min-width: 34px;
+        font-size: 10px;
+        color: #fca5a5;
+        background: rgba(127, 29, 29, 0.32);
+        border-color: rgba(239, 68, 68, 0.42);
+    }
+    .og-dot-toggle.og-rx-dot.on {
+        color: #86efac;
+        background: rgba(22, 101, 52, 0.35);
+        border-color: rgba(34, 197, 94, 0.48);
+    }
+    .og-adv-details {
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.02);
+        padding: 6px 8px;
+    }
+    .og-adv-details > summary {
+        cursor: pointer;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #9aa2b2;
+        user-select: none;
+        padding: 2px 0;
+    }
+    .og-adv-body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
     }
 </style>

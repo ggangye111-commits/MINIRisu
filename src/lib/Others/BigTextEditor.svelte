@@ -94,6 +94,19 @@
     let searchHtml = $state('')
     let lineCount = $state(1)
     let frame = 0
+    function syncLayerMetrics() {
+        if (!area) return
+        const cw = area.clientWidth
+        if (cw <= 0) return
+        const w = `${cw}px`
+        for (const el of [markLayer, searchLayer, measurer]) {
+            if (el && el.style.width !== w) {
+                el.style.width = w
+                el.style.right = 'auto'
+            }
+        }
+    }
+
     function refreshLayers() {
         cancelAnimationFrame(frame)
         frame = requestAnimationFrame(() => {
@@ -102,12 +115,16 @@
             else markHtml = highlights.length ? markRanges(text, highlights) + '\n' : ''
             searchHtml = searchOpen && matches.length ? markRanges(text, matches, matchIndex) + '\n' : ''
             lineCount = codeMode ? text.split('\n').length : 1
-            syncScroll()
+            void tick().then(() => {
+                syncLayerMetrics()
+                syncScroll()
+            })
         })
     }
 
     function syncScroll() {
         if (!area) return
+        syncLayerMetrics()
         for (const layer of [markLayer, searchLayer]) {
             if (layer) { layer.scrollTop = area.scrollTop; layer.scrollLeft = area.scrollLeft }
         }
@@ -166,6 +183,7 @@
     async function revealRange(range: TextRange, select = true) {
         await tick()
         if (!area || !measurer) return
+        syncLayerMetrics()
         measurer.textContent = bigEditor.value.slice(0, range.start)
         const probe = document.createElement('span')
         probe.textContent = '​'
@@ -178,6 +196,7 @@
         }
         area.scrollTop = Math.max(0, top - area.clientHeight / 2)
         syncScroll()
+        requestAnimationFrame(syncScroll)
     }
 
     // ---- selection helpers (Canvas V2.1 parity + mobile clear selection) ----
@@ -388,12 +407,17 @@
     }
 
     onMount(() => {
+        syncLayerMetrics()
         refreshLayers()
+        const ro = typeof ResizeObserver !== 'undefined' && area
+            ? new ResizeObserver(() => { syncLayerMetrics(); syncScroll() })
+            : null
+        if (ro && area) ro.observe(area)
         area?.focus()
         const first = highlights[0]
         if (first) { revealRange(first); say(`형광펜 ${highlights.length}곳을 다시 칠했어요`) }
         else area?.setSelectionRange(0, 0)
-        return () => { cancelAnimationFrame(frame); clearTimeout(historyTimer); clearTimeout(toastTimer) }
+        return () => { ro?.disconnect(); cancelAnimationFrame(frame); clearTimeout(historyTimer); clearTimeout(toastTimer) }
     })
 </script>
 
@@ -635,9 +659,10 @@
 
     /* The text box and the layers must wrap text exactly the same way, so they share one rule. */
     .be-text {
-        position: absolute; inset: 0; margin: 0; border: 0;
+        position: absolute; inset: 0; margin: 0; border: 0; box-sizing: border-box;
         padding: 14px 16px; font-size: var(--be-font); line-height: 1.7;
-        font-family: inherit; white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word;
+        font-family: inherit; font-kerning: none; font-variant-ligatures: none; letter-spacing: normal;
+        white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
         tab-size: 4; overflow-y: auto; overflow-x: hidden;
     }
     /* Code view does not wrap, so each line number sits next to its own line. */
