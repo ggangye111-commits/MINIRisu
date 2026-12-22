@@ -2573,7 +2573,7 @@ function normalizeCacheRole(role: unknown): 'user'|'assistant'|'system'|'all' {
     return 'all'
 }
 
-function normalizePromptTemplate(template: PromptItem[]|null|undefined): PromptItem[]|null {
+export function normalizePromptTemplate(template: PromptItem[]|null|undefined): PromptItem[]|null {
     if(!Array.isArray(template)){
         return null
     }

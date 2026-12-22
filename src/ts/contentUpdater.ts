@@ -748,20 +748,19 @@ export async function decodePresetBinary(fileName: string, data: Uint8Array): Pr
         { decodeRPack },
         { decode: decodeMsgpack },
         { decryptBuffer },
-        { normalizePromptTemplate },
-        { presetTemplate },
+        { normalizePromptTemplate, presetTemplate },
     ] = await Promise.all([
         import('fflate'),
         import('./rpack/rpack_js'),
         import('msgpackr/index-no-eval'),
         import('./util'),
-        import('./process/prompt'),
         import('./storage/database.svelte'),
     ])
+    const lowerName = fileName.toLowerCase()
     let pre: any
-    if (fileName.endsWith('.risupreset') || fileName.endsWith('.risup')) {
+    if (lowerName.endsWith('.risupreset') || lowerName.endsWith('.risup')) {
         let buf = data
-        if (fileName.endsWith('.risup')) {
+        if (lowerName.endsWith('.risup')) {
             buf = await decodeRPack(buf)
         }
         const decoded = await decodeMsgpack(fflate.decompressSync(buf))
