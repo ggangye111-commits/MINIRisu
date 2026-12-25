@@ -20,7 +20,8 @@
     import { tokenizePreset } from "src/ts/process/prompt";
     import { getCharToken } from "src/ts/tokenizer";
     import { alertError, alertInput, alertConfirm, alertNormal } from "src/ts/alert";
-    import { createHypaV3Preset } from "src/ts/process/memory/hypav3";
+    import { createHypaV3Preset, applyRecommendedHypaV3Settings } from "src/ts/process/memory/hypav3";
+    import { DEFAULT_DENSE_SUMMARY_PROMPT, DEFAULT_DENSE_RESUMMARY_PROMPT } from "src/ts/process/memory/hypaContextXRay";
 
     let submenu = $state(DBState.db.useLegacyGUI ? -1 : 0);
 
@@ -1194,6 +1195,60 @@
             {#if DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId]?.settings}
                 {@const settings = DBState.db.hypaV3Presets[DBState.db.hypaV3PresetId].settings}
 
+                <div class="mb-4 p-3 rounded-lg border border-emerald-700/50 bg-emerald-950/20 flex flex-col gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-emerald-300">미니리스 장기기억 리마스터 · 캐시 보호</span>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                class="px-2.5 py-1 rounded text-xs font-medium bg-emerald-700/80 hover:bg-emerald-600 text-white cursor-pointer"
+                                onclick={() => {
+                                    applyRecommendedHypaV3Settings(settings);
+                                    DBState.db.hypaV3Presets = DBState.db.hypaV3Presets;
+                                    alertNormal("캐시·요금 최적화 추천 설정이 적용되었습니다.");
+                                }}
+                            >
+                                캐시·요금 최적화 추천값 적용
+                            </button>
+                            <button
+                                type="button"
+                                class="px-2.5 py-1 rounded text-xs font-medium bg-zinc-700 hover:bg-zinc-600 text-zinc-100 cursor-pointer"
+                                onclick={() => {
+                                    settings.summarizationPrompt = DEFAULT_DENSE_SUMMARY_PROMPT;
+                                    settings.reSummarizationPrompt = DEFAULT_DENSE_RESUMMARY_PROMPT;
+                                    DBState.db.hypaV3Presets = DBState.db.hypaV3Presets;
+                                    alertNormal("고밀도 사건 기록 요약 프롬프트가 입력되었습니다.");
+                                }}
+                            >
+                                고밀도 요약 프롬프트 채우기
+                            </button>
+                        </div>
+                    </div>
+                    <span class="text-xs text-textcolor2 leading-relaxed">
+                        앞단 기억을 동결해 로어북·과거 대화 KV 캐시(할인)가 깨지지 않게 보호하고, 연관 검색 기억만 대화 끝 꼬리에 작게 붙입니다. 공간이 좁아도 가불 에러를 내는 대신 남은 칸에 맞춰 자동 조절합니다.
+                    </span>
+                    <div class="mt-1 flex flex-col gap-1.5">
+                        <Check name="캐시 사수 2단 모드 (앞단 동결 연대기 + 뒷단 연관 회상)" bind:check={settings.cacheFriendlyMode} />
+                        <Check name="탄력 예산 모드 (컨텍스트 여유 칸에 자동 맞춤 · 가불 에러 방지)" bind:check={settings.elasticBudgetMode} />
+                        <Check name="무작위(랜덤) 요약 채우기 차단 (토큰·캐시 낭비 방지)" bind:check={settings.disableRandomMemory} />
+                        <Check name="요약 전 숨은 에셋·장식 HTML 태그 자동 세척" bind:check={settings.cleanNoiseBeforeSummary} />
+                    </div>
+                    <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div class="flex flex-col">
+                            <span class="text-xs text-textcolor mb-1">앞단 고정 기억 상한 (토큰, 0=비율만)</span>
+                            <NumberInput size="sm" min={0} max={50000} bind:value={settings.maxMemoryTokensCap} />
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-xs text-textcolor mb-1">뒷단 연관 회상 상한 (토큰, 0=생략)</span>
+                            <NumberInput size="sm" min={0} max={10000} bind:value={settings.tailRecallMaxTokens} />
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-xs text-textcolor mb-1">요약 시 최소 묶음 대화 수</span>
+                            <NumberInput size="sm" min={2} max={40} bind:value={settings.minBatchBufferChats} />
+                        </div>
+                    </div>
+                </div>
+
                 <span class="text-textcolor">{language.SuperMemory} {language.model}</span>
                 <SelectInput className="mb-4" bind:value={settings.summarizationModel}>
                     <OptionInput value="subModel">{language.submodel}</OptionInput>
@@ -1232,7 +1287,7 @@
                 <span class="text-textcolor">{language.hypaV3Settings.similarMemoryRatioLabel} <Help key="hypaV3SimilarMemoryRatio"/></span>
                 <SliderInput marginBottom min={0} max={1} step={0.01} fixed={2} bind:value={settings.similarMemoryRatio} />
                 <span class="text-textcolor">{language.hypaV3Settings.randomMemoryRatioLabel} <Help key="hypaV3RandomMemoryRatio"/></span>
-                <NumberInput marginBottom disabled size="sm" value={parseFloat((1 - settings.recentMemoryRatio - settings.similarMemoryRatio).toFixed(2))} />
+                <NumberInput marginBottom disabled size="sm" value={(settings.cacheFriendlyMode || settings.disableRandomMemory) ? 0 : parseFloat((1 - settings.recentMemoryRatio - settings.similarMemoryRatio).toFixed(2))} />
                 <div class="mb-2 flex items-center">
                     <Check name={language.hypaV3Settings.preserveOrphanedMemoryLabel} bind:check={settings.preserveOrphanedMemory} />
                     <Help key="hypaV3PreserveOrphanedMemory"/>

@@ -5,6 +5,10 @@
     type SerializableSummary, 
     summarize,
   } from "src/ts/process/memory/hypav3";
+  import {
+    hypaContextXRayStore,
+    inspectCurrentRoomContextXRay,
+  } from "src/ts/process/memory/hypaContextXRay";
   import { alertNormalWait } from "src/ts/alert";
   import { DBState, selectedCharID, hypaV3ModalOpen } from "src/ts/stores.svelte";
   import { language } from "src/lang";
@@ -94,6 +98,20 @@
     dropdownOpen: false,
   });
 
+  let xrayOpen = $state(true);
+  let xrayTopLoresOpen = $state(false);
+  let xrayLoading = $state(false);
+
+  async function refreshContextXRay() {
+    if (xrayLoading) return;
+    xrayLoading = true;
+    try {
+      await inspectCurrentRoomContextXRay();
+    } finally {
+      xrayLoading = false;
+    }
+  }
+
   $effect.pre(() => {
     hypaV3Data?.summaries?.length;
     filterSelected;
@@ -129,6 +147,7 @@
       }
 
       filterState.isManualImportantToggle = false;
+      void refreshContextXRay();
     }
   });
 
@@ -699,6 +718,133 @@
 
         <!-- Scrollable Container -->
         <div class="flex flex-col gap-2 overflow-y-auto sm:gap-4" tabindex="-1">
+          <!-- Context X-Ray & Cache Status Panel -->
+          <div class="p-2.5 sm:p-3 border rounded-lg border-zinc-700/80 bg-zinc-800/60 text-xs text-zinc-200">
+            <div class="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                class="flex items-center gap-1.5 font-semibold text-zinc-100 text-left"
+                onclick={() => (xrayOpen = !xrayOpen)}
+              >
+                <span>{xrayOpen ? "▾" : "▸"} 컨텍스트 X-Ray · 캐시 진단</span>
+                {#if $hypaContextXRayStore}
+                  <span
+                    class="px-1.5 py-0.5 rounded text-[11px] font-medium {$hypaContextXRayStore.remainingTokens < 0
+                      ? 'bg-red-900/70 text-red-200'
+                      : 'bg-emerald-900/60 text-emerald-200'}"
+                  >
+                    {$hypaContextXRayStore.totalInputTokens.toLocaleString()} / {$hypaContextXRayStore.maxContextTokens.toLocaleString()} tok
+                  </span>
+                {/if}
+              </button>
+              <button
+                type="button"
+                class="px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 text-[11px] text-zinc-200 disabled:opacity-50"
+                disabled={xrayLoading}
+                onclick={() => refreshContextXRay()}
+              >
+                {xrayLoading ? "계산 중…" : "다시 측정"}
+              </button>
+            </div>
+
+            {#if xrayOpen && $hypaContextXRayStore}
+              {@const xr = $hypaContextXRayStore}
+              {@const denom = Math.max(1, xr.maxContextTokens, xr.totalInputTokens)}
+              <div class="mt-2.5 flex flex-col gap-2">
+                <!-- Stacked Token Bar -->
+                <div class="w-full h-2.5 rounded-full overflow-hidden bg-zinc-900 flex">
+                  <div
+                    class="bg-sky-500/85 h-full"
+                    style="width: {(xr.presetAndSystemTokens / denom) * 100}%"
+                    title="프리셋·지침"
+                  ></div>
+                  <div
+                    class="bg-indigo-400/85 h-full"
+                    style="width: {(xr.characterTokens / denom) * 100}%"
+                    title="캐릭터 시트"
+                  ></div>
+                  <div
+                    class="bg-amber-500/85 h-full"
+                    style="width: {(xr.lorebookTokens / denom) * 100}%"
+                    title="활성 로어북"
+                  ></div>
+                  <div
+                    class="bg-emerald-500/85 h-full"
+                    style="width: {((xr.prefixMemoryTokens + xr.tailRecallTokens) / denom) * 100}%"
+                    title="하이파 장기기억"
+                  ></div>
+                  <div
+                    class="bg-fuchsia-400/85 h-full"
+                    style="width: {(xr.activeChatTokens / denom) * 100}%"
+                    title="유지된 대화"
+                  ></div>
+                </div>
+
+                <!-- Breakdown Grid -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+                  <div class="px-2 py-1 rounded bg-zinc-900/70 flex justify-between">
+                    <span class="text-sky-300">프리셋·지침</span>
+                    <span class="font-mono">{xr.presetAndSystemTokens.toLocaleString()}</span>
+                  </div>
+                  <div class="px-2 py-1 rounded bg-zinc-900/70 flex justify-between">
+                    <span class="text-indigo-300">캐릭터 시트</span>
+                    <span class="font-mono">{xr.characterTokens.toLocaleString()}</span>
+                  </div>
+                  <div class="px-2 py-1 rounded bg-zinc-900/70 flex justify-between">
+                    <span class="text-amber-300">활성 로어북</span>
+                    <span class="font-mono">{xr.lorebookTokens.toLocaleString()}</span>
+                  </div>
+                  <div class="px-2 py-1 rounded bg-zinc-900/70 flex justify-between">
+                    <span class="text-emerald-300">앞단 고정 기억 ({xr.frozenSummaryCount})</span>
+                    <span class="font-mono">{xr.prefixMemoryTokens.toLocaleString()}</span>
+                  </div>
+                  <div class="px-2 py-1 rounded bg-zinc-900/70 flex justify-between">
+                    <span class="text-teal-300">뒷단 회상 ({xr.tailRecallCount})</span>
+                    <span class="font-mono">{xr.tailRecallTokens.toLocaleString()}</span>
+                  </div>
+                  <div class="px-2 py-1 rounded bg-zinc-900/70 flex justify-between">
+                    <span class="text-fuchsia-300">최근 대화 ({xr.keptMessageCount}/{xr.totalMessageCount})</span>
+                    <span class="font-mono">{xr.activeChatTokens.toLocaleString()}</span>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-zinc-400">
+                  <span>
+                    {xr.cacheFrozen
+                      ? "🔒 앞단 기억 캐시 동결 중 (새 요약 생성 전까지 앞단 고정 유지)"
+                      : "ℹ️ 첫 요약 이후 앞단 기억이 자동 동결돼 캐시를 보호합니다"}
+                  </span>
+                  <span class={xr.remainingTokens < 0 ? "text-red-300 font-semibold" : "text-zinc-300"}>
+                    {xr.remainingTokens < 0
+                      ? `한도 초과: ${Math.abs(xr.remainingTokens).toLocaleString()} tok`
+                      : `남은 여유: ${xr.remainingTokens.toLocaleString()} tok (압축 절약 ${xr.summarizedOutChatTokens.toLocaleString()} tok)`}
+                  </span>
+                </div>
+
+                {#if xr.topLores.length > 0}
+                  <div>
+                    <button
+                      type="button"
+                      class="text-[11px] text-amber-300 hover:text-amber-200 underline"
+                      onclick={() => (xrayTopLoresOpen = !xrayTopLoresOpen)}
+                    >
+                      {xrayTopLoresOpen ? "무거운 활성 로어북 접기 ▲" : `무거운 활성 로어북 TOP ${xr.topLores.length} 보기 ▼`}
+                    </button>
+                    {#if xrayTopLoresOpen}
+                      <div class="mt-1.5 flex flex-col gap-1 max-h-36 overflow-y-auto pr-1">
+                        {#each xr.topLores as lore}
+                          <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-zinc-900/80 text-[11px]">
+                            <span class="truncate text-zinc-200">{lore.name}</span>
+                            <span class="font-mono text-amber-300 shrink-0">{lore.tokens.toLocaleString()} tok</span>
+                          </div>
+                        {/each}
+                      </div>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          </div>
           {#if hypaV3Data.summaries.length === 0}
             <!-- Conversion Section -->
             {#if isHypaV2ConversionPossible()}

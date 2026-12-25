@@ -3,6 +3,7 @@
     type SerializableHypaV3Data,
     getCurrentHypaV3Preset,
   } from "src/ts/process/memory/hypav3";
+  import { resolveSummarizedBoundaryIndex } from "src/ts/process/memory/hypaContextXRay";
   import { type Message } from "src/ts/storage/database.svelte";
   import { DBState, selectedCharID } from "src/ts/stores.svelte";
   import { language } from "src/lang";
@@ -19,12 +20,10 @@
     const chat = char.chats[DBState.db.characters[$selectedCharID].chatPage];
     const shouldProcess = getCurrentHypaV3Preset().settings.processRegexScript;
 
-    // Summaries exist
+    // Summaries exist — use resilient boundary detection across surviving chatMemos
     if (hypaV3Data.summaries.length > 0) {
-      const lastSummary = hypaV3Data.summaries.at(-1);
-      const lastMessageIndex = chat.message.findIndex(
-        (m) => m.chatId === lastSummary.chatMemos.at(-1)
-      );
+      const pseudoChats = chat.message.map((m) => ({ memo: m.chatId }));
+      const lastMessageIndex = resolveSummarizedBoundaryIndex(pseudoChats, hypaV3Data.summaries);
 
       if (lastMessageIndex !== -1) {
         const next = chat.message[lastMessageIndex + 1] ?? null;

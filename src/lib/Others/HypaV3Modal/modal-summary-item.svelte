@@ -401,34 +401,34 @@
         + {language.hypaV3Modal.tag}
       </button>
 
-      {#if filterSelected && hypaV3Data.metrics}
+      {#if hypaV3Data.metrics}
         <div class="flex flex-wrap gap-1">
           {#if hypaV3Data.metrics.lastImportantSummaries.includes(summaryIndex)}
             <span
               class="px-1.5 py-0.5 rounded-full text-xs whitespace-nowrap text-purple-200 bg-purple-900/70"
             >
-              Important
+              중요 고정
             </span>
           {/if}
           {#if hypaV3Data.metrics.lastRecentSummaries.includes(summaryIndex)}
             <span
-              class="px-1.5 py-0.5 rounded-full text-xs whitespace-nowrap text-blue-200 bg-blue-900/70"
+              class="px-1.5 py-0.5 rounded-full text-xs whitespace-nowrap text-emerald-200 bg-emerald-900/70"
             >
-              Recent
+              앞단 캐시
             </span>
           {/if}
           {#if hypaV3Data.metrics.lastSimilarSummaries.includes(summaryIndex)}
             <span
-              class="px-1.5 py-0.5 rounded-full text-xs whitespace-nowrap text-green-200 bg-green-900/70"
+              class="px-1.5 py-0.5 rounded-full text-xs whitespace-nowrap text-sky-200 bg-sky-900/70"
             >
-              Similar
+              뒷단 회상
             </span>
           {/if}
           {#if hypaV3Data.metrics.lastRandomSummaries.includes(summaryIndex)}
             <span
               class="px-1.5 py-0.5 rounded-full text-xs whitespace-nowrap text-yellow-200 bg-yellow-900/70"
             >
-              Random
+              랜덤
             </span>
           {/if}
         </div>

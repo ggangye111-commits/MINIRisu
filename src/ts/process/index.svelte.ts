@@ -35,6 +35,7 @@ import { hypaMemoryV2 } from "./memory/hypav2";
 import { runLuaEditTrigger } from "./scriptings";
 import { getModelInfo, LLMFlags } from "../model/modellist";
 import { hypaMemoryV3 } from "./memory/hypav3";
+import { inspectCurrentRoomContextXRay } from "./memory/hypaContextXRay";
 import { getModuleAssets, getModuleToggles } from "./modules";
 import { readImage } from "../globalApi.svelte";
 import { pluginV2 } from "../plugins/plugins.svelte";
@@ -1184,16 +1185,21 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
                     currentChat.hypaV3Data = sp.memory
                     DBState.db.characters[selectedChar].chats[selectedChat].hypaV3Data = currentChat.hypaV3Data
                 }
+                void inspectCurrentRoomContextXRay()
                 console.log(sp)
                 throwError(sp.error)
                 return false
             }
             chats = sp.chats
             currentTokens = sp.currentTokens
+            if (sp.tailMemory) {
+                unformated.postEverything.unshift(sp.tailMemory)
+            }
             currentChat.hypaV3Data = sp.memory ?? currentChat.hypaV3Data
             DBState.db.characters[selectedChar].chats[selectedChat].hypaV3Data = currentChat.hypaV3Data
     
             currentChat = DBState.db.characters[selectedChar].chats[selectedChat];
+            void inspectCurrentRoomContextXRay()
             console.log("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
         }
         else{
@@ -1490,14 +1496,22 @@ async function sendChatInChat(chatProcessIndex:number, arg:SendChatArg, target:C
                     pushPrompts(chats)
 
                     if(DBState.db.automaticCachePoint && !hasCachePoint){
+                        const existingPoints = formated.reduce((acc, item) => acc + (item.cachePoint ? 1 : 0), 0)
                         let pointer = formated.length - 1
-                        let depthRemaining = 3
+                        let depthRemaining = Math.max(0, Math.min(3, 4 - existingPoints))
                         while(pointer >= 0){
                             if(depthRemaining === 0){
                                 break
                             }
-                            if(formated[pointer].role === 'user'){
-                                formated[pointer].cachePoint = true
+                            const item = formated[pointer]
+                            const isUserBoundary =
+                                item.role === 'user' ||
+                                (usingPromptTemplate &&
+                                    DBState.db.promptSettings.sendChatAsSystem &&
+                                    item.role === 'system' &&
+                                    item.content.startsWith('user: '))
+                            if(isUserBoundary && !item.cachePoint){
+                                item.cachePoint = true
                                 depthRemaining--
                             }
                             pointer--
