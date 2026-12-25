@@ -6,4 +6,3 @@
     "beforeBuildCommand": "VITE_RISU_LEGAL_CONFIGURED=TRUE pnpm tauribuild"
   }
 }
-

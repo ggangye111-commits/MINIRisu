@@ -46,9 +46,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "${{ steps.ver.outputs.tag }}" >/dev/null 2>&1; then
-            echo "already=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::${{ steps.ver.outputs.tag }} already exists, nothing to do"
+          if info=$(gh release view "${{ steps.ver.outputs.tag }}" --json isDraft,assets 2>/dev/null); then
+            has_apk=$(node -e "const d = JSON.parse(process.argv[1]); console.log(!d.isDraft && Array.isArray(d.assets) && d.assets.some(a => /\.apk$/i.test(a.name)) ? 'yes' : 'no')" "$info")
+            if [ "$has_apk" = "yes" ]; then
+              echo "already=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::${{ steps.ver.outputs.tag }} already exists with APK, nothing to do"
+            else
+              echo "::notice::${{ steps.ver.outputs.tag }} exists without a published APK (draft/empty); cleaning up and rebuilding"
+              gh release delete "${{ steps.ver.outputs.tag }}" --yes || true
+              echo "already=false" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "already=false" >> "$GITHUB_OUTPUT"
           fi
