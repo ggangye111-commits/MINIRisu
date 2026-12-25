@@ -222,11 +222,15 @@ export async function inspectCurrentRoomContextXRay(): Promise<HypaContextXRaySn
             { DBState, selectedCharID },
             { loadLoreBookV3Prompt },
             { tokenize },
+            { risuChatParser },
+            { processScriptFull },
         ] = await Promise.all([
             import("svelte/store"),
             import("src/ts/stores.svelte"),
             import("../lorebook.svelte"),
             import("src/ts/tokenizer"),
+            import("src/ts/parser/parser.svelte"),
+            import("../scripts"),
         ]);
 
         const db = DBState.db;
@@ -237,38 +241,47 @@ export async function inspectCurrentRoomContextXRay(): Promise<HypaContextXRaySn
         if (!chat) return null;
 
         const maxContextTokens = db.maxContext || 0;
+        const parseCbs = (raw: string) => {
+            if (!raw) return "";
+            try {
+                return risuChatParser(raw, { chara: char as any });
+            } catch {
+                return raw;
+            }
+        };
 
-        // 1. Character sheet tokens
+        // 1. Character sheet tokens (after CBS)
         let characterTokens = 0;
         if (char.type !== "group") {
-            characterTokens += await tokenize(char.desc || "");
-            characterTokens += await tokenize(char.personality || "");
-            characterTokens += await tokenize(char.scenario || "");
+            characterTokens += await tokenize(parseCbs(char.desc || ""));
+            characterTokens += await tokenize(parseCbs(char.personality || ""));
+            characterTokens += await tokenize(parseCbs(char.scenario || ""));
         }
 
-        // 2. Preset & Persona static prompt estimate
+        // 2. Preset & Persona static prompt estimate (after CBS toggle evaluation!)
         let presetAndSystemTokens = 0;
         if (db.personaPrompt) {
-            presetAndSystemTokens += await tokenize(db.personaPrompt);
+            presetAndSystemTokens += await tokenize(parseCbs(db.personaPrompt));
         }
         if (Array.isArray(db.promptTemplate) && db.promptTemplate.length > 0) {
             for (const card of db.promptTemplate) {
                 if (card.type === "plain" || card.type === "jailbreak" || card.type === "cot" || card.type === "chatML") {
                     if (card.type === "jailbreak" && !db.jailbreakToggle) continue;
                     if (card.type === "cot" && !db.chainOfThought) continue;
-                    const txt = (card as any).text || "";
+                    const txt = parseCbs((card as any).text || "");
                     if (txt) presetAndSystemTokens += await tokenize(txt);
                 } else if ((card as any).innerFormat) {
-                    presetAndSystemTokens += await tokenize((card as any).innerFormat);
+                    const fmt = parseCbs(String((card as any).innerFormat).replace("{{slot}}", ""));
+                    if (fmt) presetAndSystemTokens += await tokenize(fmt);
                 }
             }
         } else {
-            presetAndSystemTokens += await tokenize(db.mainPrompt || "");
-            presetAndSystemTokens += await tokenize(db.globalNote || "");
-            if (db.jailbreakToggle) presetAndSystemTokens += await tokenize(db.jailbreak || "");
+            presetAndSystemTokens += await tokenize(parseCbs(db.mainPrompt || ""));
+            presetAndSystemTokens += await tokenize(parseCbs(db.globalNote || ""));
+            if (db.jailbreakToggle) presetAndSystemTokens += await tokenize(parseCbs(db.jailbreak || ""));
         }
         if (chat.note) {
-            presetAndSystemTokens += await tokenize(chat.note);
+            presetAndSystemTokens += await tokenize(parseCbs(chat.note));
         }
 
         // 3. Active Lorebooks + Top 8 heaviest entries
@@ -319,7 +332,23 @@ export async function inspectCurrentRoomContextXRay(): Promise<HypaContextXRaySn
             }
         }
         for (let i = 0; i < activeMessages.length; i++) {
-            const tok = await tokenize(activeMessages[i].data || "");
+            const msg = activeMessages[i];
+            let effectiveText = msg.data || "";
+            if (i > boundaryIdx && effectiveText) {
+                try {
+                    const processed = await processScriptFull(
+                        char as any,
+                        parseCbs(effectiveText),
+                        "editprocess",
+                        i,
+                        { chatRole: msg.role }
+                    );
+                    effectiveText = processed.data;
+                } catch {
+                    // Fallback to raw data on regex error
+                }
+            }
+            const tok = await tokenize(effectiveText);
             if (i <= boundaryIdx) {
                 summarizedOutChatTokens += tok;
             } else {

@@ -114,75 +114,75 @@
   }
 </script>
 
-<div class="flex items-center justify-between mb-2 sm:mb-4">
+<div class="flex items-center justify-between gap-1 mb-2 sm:mb-4 min-w-0">
   <!-- Modal Title -->
-  <h1 class="text-lg font-semibold sm:text-2xl text-zinc-300">
+  <h1 class="text-base font-semibold sm:text-2xl text-zinc-300 truncate shrink min-w-0">
     {language.hypaV3Modal.titleLabel}
   </h1>
 
   <!-- Buttons Container -->
-  <div class="flex items-center gap-2">
+  <div class="flex items-center gap-0.5 sm:gap-2 shrink-0">
     <!-- Open Search Button -->
     <button
-      class="p-2 transition-colors text-zinc-400 hover:text-zinc-200"
+      class="p-1.5 sm:p-2 transition-colors text-zinc-400 hover:text-zinc-200"
       tabindex="-1"
       onclick={async () => await toggleSearch()}
     >
-      <SearchIcon class="w-6 h-6" />
+      <SearchIcon class="w-5 h-5 sm:w-6 sm:h-6" />
     </button>
 
     <!-- Filter Important Summary Button -->
     <button
-      class="p-2 transition-colors {filterState?.showImportantOnly
+      class="p-1.5 sm:p-2 transition-colors {filterState?.showImportantOnly
         ? 'text-yellow-400 hover:text-yellow-300'
         : 'text-zinc-400 hover:text-zinc-200'}"
       tabindex="-1"
       onclick={toggleFilterImportant}
     >
-      <StarIcon class="w-6 h-6" />
+      <StarIcon class="w-5 h-5 sm:w-6 sm:h-6" />
     </button>
 
     <!-- Bulk Edit Mode Button -->
     {#if bulkEditState}
       <button
-        class="p-2 transition-colors {bulkEditState.isEnabled
+        class="p-1.5 sm:p-2 transition-colors {bulkEditState.isEnabled
           ? 'text-blue-400 hover:text-blue-300'
           : 'text-zinc-400 hover:text-zinc-200'}"
         tabindex="-1"
         onclick={toggleBulkEditMode}
       >
-        <SquarePenIcon class="w-6 h-6" />
+        <SquarePenIcon class="w-5 h-5 sm:w-6 sm:h-6" />
       </button>
     {/if}
 
     <!-- Category Manager Button -->
     {#if categoryManagerState}
       <button
-        class="p-2 text-zinc-400 hover:text-zinc-200 transition-colors"
+        class="p-1.5 sm:p-2 text-zinc-400 hover:text-zinc-200 transition-colors"
         tabindex="-1"
         onclick={openCategoryManager}
       >
-        <TagIcon class="w-6 h-6" />
+        <TagIcon class="w-5 h-5 sm:w-6 sm:h-6" />
       </button>
     {/if}
 
     <!-- Open Global Settings Button -->
     <button
-      class="p-2 transition-colors text-zinc-400 hover:text-zinc-200"
+      class="p-1.5 sm:p-2 transition-colors text-zinc-400 hover:text-zinc-200"
       tabindex="-1"
       onclick={openGlobalSettings}
     >
-      <SettingsIcon class="w-6 h-6" />
+      <SettingsIcon class="w-5 h-5 sm:w-6 sm:h-6" />
     </button>
 
     <!-- Open Dropdown Button -->
     <div class="relative">
       <button
-        class="p-2 transition-colors text-zinc-400 hover:text-zinc-200"
+        class="p-1.5 sm:p-2 transition-colors text-zinc-400 hover:text-zinc-200"
         tabindex="-1"
         onclick={openDropdown}
       >
-        <MoreVerticalIcon class="w-6 h-6" />
+        <MoreVerticalIcon class="w-5 h-5 sm:w-6 sm:h-6" />
       </button>
 
       {#if dropdownOpen}
@@ -199,7 +199,7 @@
               tabindex="-1"
               onclick={toggleFilterSelected}
             >
-              <BarChartIcon class="w-6 h-6" />
+              <BarChartIcon class="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
 
             <!-- Reset Data Button -->
@@ -208,7 +208,7 @@
               tabindex="-1"
               onclick={async () => await resetData()}
             >
-              <Trash2Icon class="w-6 h-6" />
+              <Trash2Icon class="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
           </div>
         </div>
@@ -217,11 +217,12 @@
 
     <!-- Close Modal Button -->
     <button
-      class="p-2 transition-colors text-zinc-400 hover:text-zinc-200"
+      class="p-1.5 sm:p-2 ml-0.5 rounded-md bg-zinc-800 hover:bg-zinc-700 transition-colors text-zinc-200 hover:text-white shrink-0"
       tabindex="-1"
+      aria-label="닫기"
       onclick={closeModal}
     >
-      <XIcon class="w-6 h-6" />
+      <XIcon class="w-5 h-5 sm:w-6 sm:h-6" />
     </button>
   </div>
 </div>

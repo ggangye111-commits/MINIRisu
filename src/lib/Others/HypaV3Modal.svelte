@@ -684,7 +684,14 @@
 <!-- hypaV3Data is created by the $effect.pre above, which blocks can run ahead of -->
 {#if hypaV3Data}
   <!-- Modal Backdrop -->
-  <div class="fixed inset-0 z-40 p-1 sm:p-2 bg-black/50">
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="fixed inset-0 z-40 p-1 sm:p-2 bg-black/50"
+    onclick={() => {
+      $hypaV3ModalOpen = false;
+    }}
+  >
     <!-- Modal Wrapper -->
     <div class="flex justify-center w-full h-full">
       <!-- Modal Window -->
