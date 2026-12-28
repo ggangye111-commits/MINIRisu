@@ -1,4 +1,4 @@
-import { allowedDbKeys, customProviderStore, getV2PluginAPIs, handlePluginInstallViaPlugin, pluginV2, type EditFunction, type PluginV2ProviderArgument, type PluginV2ProviderOptions, type RisuPlugin } from "../plugins.svelte";
+import { allowedDbKeys, customProviderStore, getV2PluginAPIs, handlePluginInstallViaPlugin, pluginV2, safeWriteCharacter, type EditFunction, type PluginV2ProviderArgument, type PluginV2ProviderOptions, type RisuPlugin } from "../plugins.svelte";
 import type { ScriptMode } from "src/ts/process/scripts";
 import { pluginRunSignature, pluginsToStop } from './pluginReloadPlan';
 import { holdKeepAliveForPlugin, releaseAllPluginKeepAlives, releasePluginKeepAlive, updatePluginKeepAlive, withPluginAutoKeepAlive } from 'src/ts/android/keepAlive';
@@ -30,6 +30,8 @@ import {
     upsertLorebookEntryInList,
     replaceCharacterAssets,
     prepareCharacterForAdd,
+    canWriteCharacterToIndex,
+    canWriteChatToIndex,
     type MinirisuPluginEventName,
 } from "./minirisuPluginBridge.svelte";
 import { createBlankChar } from "src/ts/characters";
@@ -46,7 +48,7 @@ import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "s
 import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
 import { insertCharReply, type InsertCharReplyOptions } from "src/ts/process/insertCharReply";
 import { emitIllustrationBatchSettled } from "src/ts/gui/replyAutoJump";
-import { workingCharIndex, workingChatIndex } from "src/ts/process/chatTarget";
+import { viewedTarget, workingTarget, type ChatTarget } from "src/ts/process/chatTarget";
 import { hydrateAllLazyChats, hydrateCharacterChats, hydrateChat } from "src/ts/storage/lazyChats.svelte";
 import { processScriptFull } from "src/ts/process/scripts";
 import { getModelInfo } from "src/ts/model/modellist";
@@ -698,6 +700,31 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
     });
 
     const oldApis = getV2PluginAPIs();
+    const wrappedHookMap = new WeakMap<Function, Function>();
+    let activeHookTarget: ChatTarget | null = null;
+    let activeHookDepth = 0;
+    const withPluginHookTarget = async <T>(target: ChatTarget, fn: () => Promise<T> | T): Promise<T> => {
+        const prev = activeHookTarget;
+        activeHookTarget = target;
+        activeHookDepth++;
+        try {
+            return await fn();
+        } finally {
+            activeHookDepth--;
+            activeHookTarget = activeHookDepth > 0 ? prev : null;
+        }
+    };
+    const resolvePluginTarget = (): ChatTarget => activeHookTarget ?? viewedTarget();
+    const readCurrentPluginCharacter = async () => {
+        const target = resolvePluginTarget();
+        const char = DBState.db?.characters?.[target.charIndex];
+        if (!char) return null;
+        await hydrateCharacterChats(char);
+        return $state.snapshot(char);
+    };
+    const writeCurrentPluginCharacter = (char: any) => {
+        return safeWriteCharacter(char, resolvePluginTarget().charIndex);
+    };
     const getPluginScriptHash = createPluginScriptHashGetter(plugin.script, hasher)
     const getPermission = async (permissionDesc: PluginPermission, reconfirm: boolean|'periodically' = false) => {
         return getPluginPermission(plugin.name, await getPluginScriptHash(), permissionDesc, reconfirm)
@@ -737,20 +764,21 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
             return withPluginAutoKeepAlive(plugin.name, `${plugin.name} 작업 중…`, () => oldApis.nativeFetch(url, options));
         },
-        getChar: oldApis.getChar,
-        setChar: withDbWrite(oldApis.setChar),
+        getChar: readCurrentPluginCharacter,
+        setChar: withDbWrite(writeCurrentPluginCharacter),
         addProvider: (name: string, func: (arg: PluginV2ProviderArgument, abortSignal?: AbortSignal) => Promise<{ success: boolean, content: string | ReadableStream<string> }>, options?: PluginV3ProviderOptions) => {
             console.warn(`[WARN] addProvider is a powerful API that can potentially be unsafe if used incorrectly. addProvider's functionality might be limited or changed in future updates to ensure security. please use other APIs if possible.`);
             let provs = get(customProviderStore)
             if(!provs.includes(name)) provs.push(name)
             pluginV2.providers.set(name, (arg, abortSignal) => {
+                const capturedTarget = workingTarget();
                 return runWithPluginPermission(
                     () => getPermission('provider', 'periodically'),
                     async () => {
                         //mode is overridden to v3, due to vulnerabilities using mode.
                         //Alternative to mode will be added in future
                         arg.mode = 'v3'
-                        return func(arg, abortSignal);
+                        return withPluginHookTarget(capturedTarget, () => func(arg, abortSignal));
                     },
                     {
                         success: false,
@@ -799,31 +827,60 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             addPluginUnloadCallback(plugin.name, () => unregisterTTSPostprocessor(func));
         },
         addRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
-            oldApis.addRisuScriptHandler(name, func);
+            const wrapped: EditFunction = (content) => {
+                const capturedTarget = workingTarget();
+                return withPluginHookTarget(capturedTarget, () => func(content));
+            };
+            wrappedHookMap.set(func, wrapped);
+            oldApis.addRisuScriptHandler(name, wrapped);
             // Taken back when this plugin stops (V2 reloads no longer clear every handler).
-            addPluginUnloadCallback(plugin.name, () => oldApis.removeRisuScriptHandler(name, func));
+            addPluginUnloadCallback(plugin.name, () => oldApis.removeRisuScriptHandler(name, wrapped));
         },
-        removeRisuScriptHandler: oldApis.removeRisuScriptHandler,
+        removeRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
+            const wrapped = (wrappedHookMap.get(func) as EditFunction | undefined) ?? func;
+            wrappedHookMap.delete(func);
+            return oldApis.removeRisuScriptHandler(name, wrapped);
+        },
         addRisuReplacer: async (name:string,func:Function) => {
             //permission check for replacer
             const conf = await getPermission('replacer', 'periodically');
             if(!conf){
                 return;
             }
-            oldApis.addRisuReplacer(name, func as any);
-            addPluginUnloadCallback(plugin.name, () => oldApis.removeRisuReplacer(name, func as any));
+            const wrapped = (...args: any[]) => {
+                const capturedTarget = workingTarget();
+                return withPluginHookTarget(capturedTarget, () => func(...args));
+            };
+            wrappedHookMap.set(func, wrapped);
+            oldApis.addRisuReplacer(name, wrapped as any);
+            addPluginUnloadCallback(plugin.name, () => oldApis.removeRisuReplacer(name, wrapped as any));
         },
-        removeRisuReplacer: oldApis.removeRisuReplacer,
+        removeRisuReplacer: (name: string, func: Function) => {
+            const wrapped = wrappedHookMap.get(func) ?? func;
+            wrappedHookMap.delete(func);
+            return oldApis.removeRisuReplacer(name, wrapped as any);
+        },
         addRisuChatListener: async (mode:'output', func:Function) => {
             //permission check, lets use same as replacer
             const conf = await getPermission('replacer', 'periodically');
             if(!conf){
                 return;
             }
-            oldApis.addRisuChatListener(mode, func as any);
-            addPluginUnloadCallback(plugin.name, () => oldApis.removeRisuChatListener(mode, func as any));
+            const wrapped = (payload: any, ...rest: any[]) => {
+                const capturedTarget: ChatTarget = (payload && Number.isInteger(payload.characterIndex) && Number.isInteger(payload.chatIndex))
+                    ? { charIndex: payload.characterIndex, chatIndex: payload.chatIndex }
+                    : workingTarget();
+                return withPluginHookTarget(capturedTarget, () => func(payload, ...rest));
+            };
+            wrappedHookMap.set(func, wrapped);
+            oldApis.addRisuChatListener(mode, wrapped as any);
+            addPluginUnloadCallback(plugin.name, () => oldApis.removeRisuChatListener(mode, wrapped as any));
         },
-        removeRisuChatListener: oldApis.removeRisuChatListener,
+        removeRisuChatListener: (mode: string, func: Function) => {
+            const wrapped = wrappedHookMap.get(func) ?? func;
+            wrappedHookMap.delete(func);
+            return oldApis.removeRisuChatListener(mode, wrapped as any);
+        },
         setDatabaseLite: withDbWrite((newDb: any) => {
             if(newDb && Object.hasOwn(newDb, 'plugins')){
                 if(import.meta.env.DEV && !isEqual(newDb.plugins, $state.snapshot(DBState.db.plugins))){
@@ -989,8 +1046,13 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             const charIds = Object.keys(db.characters);
             const charId = charIds[index];
             if(charId){
+                const existing = db.characters[charId];
+                if (!canWriteCharacterToIndex(db.characters, index, char)) {
+                    console.error(`[MINIRisu Plugin Guard] Blocked plugin "${plugin.name}" from overwriting slot #${index} (${existing?.name ?? existing?.chaId ?? ''}) with duplicate character chaId=${char?.chaId ?? ''} (${char?.name ?? ''}).`);
+                    return;
+                }
                 DBState.db.characters[charId] = char
-                markCharacterDirty(char?.chaId ?? db.characters[charId]?.chaId)
+                markCharacterDirty(char?.chaId ?? existing?.chaId)
             }
         }),
         getChatFromIndex: async (characterIndex:number, chatIndex:number) => {
@@ -1016,11 +1078,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             cbsConditions?: CbsConditions
         }) => {
             const db = DBState.db
-            const char = db.characters[get(selectedCharID)];
+            const target = resolvePluginTarget();
+            const char = db.characters[target.charIndex];
             if(!char){
                 throw new Error('No character selected');
             }
-            const chat = char.chats?.[char.chatPage];
+            const chat = char.chats?.[target.chatIndex] ?? char.chats?.[char.chatPage];
             if(!chat){
                 throw new Error('No active chat found');
             }
@@ -1056,36 +1119,41 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(charId){
                 const chats = db.characters[charId].chats;
                 if(chats && chats[chatIndex]){
+                    const existingChat = chats[chatIndex];
+                    if (!canWriteChatToIndex(existingChat, chat)) {
+                        console.error(`[MINIRisu Plugin Guard] Blocked plugin "${plugin.name}" from overwriting chat [${characterIndex}:${chatIndex}] (id=${existingChat?.id}) with mismatched chat id=${chat?.id}.`);
+                        return;
+                    }
                     DBState.db.characters[charId].chats[chatIndex] = chat
                     markCharacterDirtyByIndex(DBState.db.characters, characterIndex, chatIndex)
                 }
             }
         }),
         getCurrentCharacterIndex: () => {
-            return workingCharIndex()
+            return resolvePluginTarget().charIndex
         },
         getCurrentChatIndex: () => {
-            const charId = workingCharIndex()
-            if (charId < 0 || !DBState.db.characters?.[charId]) {
+            const target = resolvePluginTarget()
+            if (target.charIndex < 0 || !DBState.db.characters?.[target.charIndex]) {
                 return -1
             }
-            return workingChatIndex()
+            return target.chatIndex
         },
         getCurrentLorebookEntries: () => {
-            const charId = get(selectedCharID)
-            const char = DBState.db.characters[charId]
+            const target = resolvePluginTarget()
+            const char = DBState.db.characters[target.charIndex]
             if(!char){
                 return []
             }
-            const page = char.chatPage
+            const page = target.chatIndex >= 0 ? target.chatIndex : char.chatPage
             const characterLore = char.globalLore ?? []
             const chatLore = char.chats?.[page]?.localLore ?? []
             const moduleLore = getModuleLorebooks()
             return $state.snapshot(characterLore.concat(chatLore).concat(moduleLore))
         },
         //New names for character APIs, to match API naming conventions
-        getCharacter: oldApis.getChar,
-        setCharacter: withDbWrite(oldApis.setChar),
+        getCharacter: readCurrentPluginCharacter,
+        setCharacter: withDbWrite(writeCurrentPluginCharacter),
 
         showContainer: (
             type: 'fullscreen' | 'sheet' | 'popup' = 'fullscreen'

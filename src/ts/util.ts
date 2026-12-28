@@ -12,6 +12,7 @@ import type { Attachment } from "svelte/attachments"
 import { mount, unmount, type Snippet } from "svelte"
 import PopupList from "src/lib/UI/PopupList.svelte"
 import { resolveEffectivePersona } from "./personaBind"
+import { workingCharIndex, workingChatIndex } from "./process/chatTarget"
 const appWindow = isTauri ? getCurrentWebviewWindow() : null
 
 export interface Messagec extends Message{
@@ -101,9 +102,9 @@ export async function selectMultipleFile(ext:string[]){
 
 export const replacePlaceholders = (msg:string, name:string) => {
     let db = getDatabase()
-    let selectedChar = get(selectedCharID)
+    let selectedChar = workingCharIndex()
     let currentChar = db.characters[selectedChar]
-    return msg  .replace(/({{char}})|({{Char}})|(<Char>)|(<char>)/gi, currentChar.name)
+    return msg  .replace(/({{char}})|({{Char}})|(<Char>)|(<char>)/gi, currentChar?.name ?? name ?? '')
                 .replace(/({{user}})|({{User}})|(<User>)|(<user>)/gi, getUserName())
                 .replace(/(\{\{((set)|(get))var::.+?\}\})/gu,'')
 }
@@ -111,9 +112,10 @@ export const replacePlaceholders = (msg:string, name:string) => {
 export function checkPersonaBinded(){
     try {
         let db = DBState.db
-        const selectedChar = get(selectedCharID)
-        const character = db.characters[selectedChar]
-        const chat = character?.chats?.[character.chatPage]
+        const selectedChar = workingCharIndex()
+        const character = db.characters?.[selectedChar]
+        const chatIdx = workingChatIndex()
+        const chat = character?.chats?.[chatIdx >= 0 ? chatIdx : (character?.chatPage ?? 0)]
         const resolved = resolveEffectivePersona(character, chat, db.personas)
         return resolved.persona
     } catch (error) {

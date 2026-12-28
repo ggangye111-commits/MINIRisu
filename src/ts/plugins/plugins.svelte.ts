@@ -1,6 +1,8 @@
 import { get, writable } from "svelte/store";
 import { language } from "../../lang";
 import { getCurrentCharacter, getDatabase, setDatabase, setDatabaseLite } from "../storage/database.svelte";
+import { markCharacterDirty } from "../storage/saveTracker";
+import { resolveSafeCharacterWriteIndex } from "./apiV3/minirisuPluginBridge.svelte";
 import { alertConfirm, alertError, alertPluginConfirm } from "../alert";
 import { selectSingleFile, sleep } from "../util";
 import type { OpenAIChat } from "../process/index.svelte";
@@ -493,6 +495,26 @@ export const allowedDbKeys = [
     'characterOrder'
 ]
 
+/**
+ * Safely writes a character object back to its matching `chaId` slot without ever overwriting
+ * a different character that happens to be open on screen during concurrent multi-bot replies.
+ */
+export function safeWriteCharacter(char: any, preferredIndex?: number): boolean {
+    const db = getDatabase()
+    if (!Array.isArray(db?.characters)) {
+        return false
+    }
+    const fallbackIdx = Number.isInteger(preferredIndex) && preferredIndex! >= 0 ? preferredIndex! : get(selectedCharID)
+    const targetIndex = resolveSafeCharacterWriteIndex(db.characters, char, fallbackIdx)
+    if (targetIndex < 0 || !db.characters[targetIndex]) {
+        console.error(`[MINIRisu Plugin Guard] Blocked setCharacter("${char?.name ?? ''}", chaId=${char?.chaId ?? ''}): refusing to overwrite slot ${fallbackIdx}.`)
+        return false
+    }
+    db.characters[targetIndex] = char
+    markCharacterDirty(char?.chaId || db.characters[targetIndex]?.chaId)
+    return true
+}
+
 export const getV2PluginAPIs = () => {
     return {
         risuFetch: globalFetch,
@@ -510,10 +532,7 @@ export const getV2PluginAPIs = () => {
             return getCurrentCharacter({ snapshot: true })
         },
         setChar: (char: any) => {
-            const db = getDatabase()
-            const charid = get(selectedCharID)
-            db.characters[charid] = char
-            setDatabaseLite(db)
+            safeWriteCharacter(char, get(selectedCharID))
         },
         addProvider: (name: string, func: (arg: PluginV2ProviderArgument, abortSignal?: AbortSignal) => Promise<{ success: boolean, content: string }>, options?: PluginV2ProviderOptions) => {
             let provs = get(customProviderStore)

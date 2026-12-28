@@ -34,6 +34,7 @@ export const defaultCBSRegisterArg: CBSRegisterArg = {
     getModuleLorebooks: () => [],
     pickHashRand: () => Math.random(),
     getSelectedCharID: () => 0,
+    getSelectedChatID: undefined,
     callInternalFunction: (args: string[]) => {return ''},
     isTauri: false,
     isNodeServer: false,
@@ -107,6 +108,7 @@ export type CBSRegisterArg = {
     getModuleLorebooks: () => loreBook[],
     pickHashRand: (seed: number, hash: string) => number,
     getSelectedCharID: () => number,
+    getSelectedChatID?: () => number,
     getModelInfo: (model: string) => LLMModel
     callInternalFunction: (args: string[]) => string,
     isTauri: boolean,
@@ -135,6 +137,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         getModuleLorebooks, 
         pickHashRand, 
         getSelectedCharID, 
+        getSelectedChatID,
         isTauri, 
         isNodeServer, 
         isMobile, 
@@ -143,7 +146,11 @@ export function registerCBS(arg:CBSRegisterArg) {
         callInternalFunction
     } = arg;
 
-    // Basic character/user variables
+    const resolveActiveChat = (selchar: any) => {
+        if (!selchar?.chats) return undefined
+        const idx = typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage
+        return selchar.chats[idx >= 0 ? idx : selchar.chatPage] ?? selchar.chats[selchar.chatPage]
+    }
     registerFunction({
         name: 'char',
         callback: (str, matcherArg, args, vars) => {
@@ -197,7 +204,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             let pointer = matcherArg.chatID !== -1 ? matcherArg.chatID - 1 : chat.message.length - 1
             while(pointer >= 0){
                 if(chat.message[pointer].role === 'char'){
@@ -218,7 +225,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             if(chatID !== -1){
                 const db = getDatabase()
                 const selchar = db.characters[getSelectedCharID()]
-                const chat = selchar.chats[selchar.chatPage]
+                const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
                 let pointer = chatID - 1
                 while(pointer >= 0){
                     if(chat.message[pointer].role === 'user'){
@@ -322,7 +329,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             const argChara = matcherArg.chara
             const achara = (argChara && typeof(argChara) !== 'string') ? argChara : (db.characters[getSelectedCharID()])
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             const characterLore = (achara.type === 'group') ? [] : (achara.globalLore ?? [])
             const chatLore = chat.localLore ?? []
             const fullLore = characterLore.concat(chatLore.concat(getModuleLorebooks()))
@@ -339,7 +346,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return makeArray(chat.message.filter((v) => {
                 return v.role === 'user'
             }).map((v) => {
@@ -357,7 +364,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return makeArray(chat.message.filter((v) => {
                 return v.role === 'char'
             }).map((v) => {
@@ -395,7 +402,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters?.[getSelectedCharID()]
-            const chat = selchar?.chats?.[selchar.chatPage]
+            const chat = selchar?.chats?.[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             if(chat?.note){
                 return risuChatParser(chat.note, matcherArg)
             }
@@ -427,7 +434,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return chat.fmIndex.toString()
         },
         alias: ['firstmessageindex', 'first_msg_index'],
@@ -455,7 +462,7 @@ export function registerCBS(arg:CBSRegisterArg) {
 
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             const message = chat.message[matcherArg.chatID]
             if(!message.time){
                 return "[Cannot get time, message was sent in older version]"
@@ -478,7 +485,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             }
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             const message = chat.message[matcherArg.chatID]
             if(!message.time){
                 return "[Cannot get time, message was sent in older version]"
@@ -495,7 +502,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return makeArray(chat.message.map((f) => {
                 return `${f.time ?? 0}`
             }))
@@ -556,7 +563,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             }
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             
             let pointer = matcherArg.chatID
             let pointerMode: 'findLast'|'findSecondLast' = 'findLast'
@@ -610,7 +617,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             }
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             const messages = chat.message
             if(messages.length === 0){
                 return `00:00:00`
@@ -680,7 +687,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             if (matcherArg.chatID !== -1) {
                 const db = getDatabase()
                 const selchar = db.characters[getSelectedCharID()]
-                return selchar.chats[selchar.chatPage].message[matcherArg.chatID].role;
+                return selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage].message[matcherArg.chatID].role;
             }
             return matcherArg.role ?? 'null'
         },
@@ -728,7 +735,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             if(!selchar){
                 return ''
             }
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return chat.message[chat.message.length - 1].data
         },
         alias: [],
@@ -743,7 +750,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             if(!selchar){
                 return ''
             }
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return (chat.message.length - 1).toString()
         },
         alias: ['lastmessageindex'],
@@ -1150,7 +1157,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar?.chats?.[selchar.chatPage]
+            const chat = selchar?.chats?.[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return chat?.message[Number(args[0])]?.data ?? 'Out of range'
         },
         alias: ['previous_chat_log'],
@@ -1521,7 +1528,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             if(args.length === 0){
                 const db = getDatabase()
                 const selchar = db.characters[getSelectedCharID()]
-                const chat = selchar.chats[selchar.chatPage]
+                const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
                 return makeArray([{
                     role: 'char',
                     data: chat.fmIndex === -1 ? selchar.firstMessage : selchar.alternateGreetings[chat.fmIndex]
@@ -1533,7 +1540,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             }
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const chat = selchar.chats[selchar.chatPage]
+            const chat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             return makeArray(chat.message.map((f) => {
                 let data = ''
                 if(args.includes('role')){
@@ -2041,7 +2048,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         callback: (str, matcherArg, args, vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
-            const selChat = selchar.chats[selchar.chatPage]
+            const selChat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
             const cid = selChat.message.length
             const hashRand = pickHashRand(cid, selchar.chaId + (selChat.id ?? ''))
             return randomPickImpl(str, matcherArg, args, hashRand)
@@ -2102,7 +2109,7 @@ export function registerCBS(arg:CBSRegisterArg) {
             for(let i = 0; i < num; i++){
                 const db = getDatabase()
                 const selchar = db.characters[getSelectedCharID()]
-                const selChat = selchar.chats[selchar.chatPage]
+                const selChat = selchar.chats[typeof getSelectedChatID === 'function' ? getSelectedChatID() : selchar.chatPage]
                 const cid = selChat.message.length + (i * 15)
                 const hashRand = pickHashRand(cid, selchar.chaId + (selChat.id ?? ''))
                 total += Math.floor(hashRand * sides) + 1

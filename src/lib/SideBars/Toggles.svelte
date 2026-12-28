@@ -1,5 +1,6 @@
 <script lang="ts">
     import { getModuleToggles } from "src/ts/process/modules";
+    import { withViewedChat } from "src/ts/process/chatTarget";
     import { DBState, MobileGUI, selectedCharID } from "src/ts/stores.svelte";
     import { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup } from "src/ts/util";
     import { language } from "src/lang";
@@ -72,7 +73,7 @@
     let groupedToggles = $derived.by(() => {
         const ungrouped = parseToggleSyntax(
             DBState.db.customPromptTemplateToggle + '\n' +
-            getModuleToggles() + '\n' +
+            withViewedChat(() => getModuleToggles()) + '\n' +
             charToggle
         )
 
@@ -119,42 +120,47 @@
         groupOpenOverrides = { ...groupOpenOverrides, [gKey]: !cur }
     }
 
+    const getViewedTogglePinState = (key: string) => withViewedChat(() => getTogglePinState(key))
+    const setViewedGlobalChatVar = (key: string, val: string) => withViewedChat(() => setGlobalChatVar(key, val))
+
     let pinnedCount = $derived.by(() => {
         void pinRev
         const c = DBState.db?.characters?.[$selectedCharID]
         void c?.chatPage
         let count = 0
         for (const k of allToggleKeys) {
-            if (getTogglePinState(k) !== 'none') count++
+            if (getViewedTogglePinState(k) !== 'none') count++
         }
         return count
     })
 
     const getGlobalChatVarNH = (key: string) => {
         void pinRev
-        const value = getGlobalChatVar(key)
+        const value = withViewedChat(() => getGlobalChatVar(key))
         if (value === 'null') return ''
         return value
     }
 
     function togglePin(key: string) {
-        const cur = getTogglePinState(key)
-        if (cur === 'none') {
-            pinToggleCurrentValue(key, pinScope)
-        } else {
-            unpinToggle(key)
-        }
+        withViewedChat(() => {
+            const cur = getTogglePinState(key)
+            if (cur === 'none') {
+                pinToggleCurrentValue(key, pinScope)
+            } else {
+                unpinToggle(key)
+            }
+        })
         pinRev++
     }
 
     function handlePinAll() {
-        pinAllCurrentToggles(allToggleKeys, pinScope)
+        withViewedChat(() => pinAllCurrentToggles(allToggleKeys, pinScope))
         pinRev++
         moreMenuOpen = false
     }
 
     function handleUnpinAll() {
-        unpinAllToggles()
+        withViewedChat(() => unpinAllToggles())
         pinRev++
         moreMenuOpen = false
     }
@@ -167,7 +173,7 @@
         if (toggle.type === 'group') {
             return (toggle as sidebarToggleGroup).children.some(matchesFilter)
         }
-        if (filterMode === 'pinned' && getTogglePinState(`toggle_${toggle.key}`) === 'none') {
+        if (filterMode === 'pinned' && getViewedTogglePinState(`toggle_${toggle.key}`) === 'none') {
             return false
         }
         const q = searchQuery.trim().toLowerCase()
@@ -184,7 +190,7 @@
         let n = 0
         for (const ch of children) {
             if (ch.type !== 'caption' && ch.type !== 'divider' && ch.type !== 'group') {
-                if (getTogglePinState(`toggle_${ch.key}`) !== 'none') n++
+                if (getViewedTogglePinState(`toggle_${ch.key}`) !== 'none') n++
             }
         }
         return n
@@ -211,7 +217,7 @@
 {#snippet pinButton(toggle: sidebarToggle)}
     {#if chara && toggle.key}
         {@const fullKey = `toggle_${toggle.key}`}
-        {@const pin = (void pinRev, getTogglePinState(fullKey))}
+        {@const pin = (void pinRev, getViewedTogglePinState(fullKey))}
         <button
             type="button"
             class="tg-pin-btn"
@@ -274,7 +280,7 @@
                 {/if}
             {:else if toggle.type === 'select'}
                 {@const fullKey = `toggle_${toggle.key}`}
-                {@const pin = (void pinRev, getTogglePinState(fullKey))}
+                {@const pin = (void pinRev, getViewedTogglePinState(fullKey))}
                 <div class="tg-row" class:pinned={pin !== 'none'} class:pin-chat-row={pin === 'chat'}>
                     <span class="tg-label">{toggle.value}</span>
                     <div class="tg-right">
@@ -282,7 +288,7 @@
                             class="tg-select"
                             value={getGlobalChatVarNH(fullKey)}
                             onchange={(e) => {
-                                setGlobalChatVar(fullKey, e.currentTarget.value)
+                                setViewedGlobalChatVar(fullKey, e.currentTarget.value)
                                 pinRev++
                             }}
                         >
@@ -295,12 +301,12 @@
                 </div>
             {:else if toggle.type === 'text'}
                 {@const fullKey = `toggle_${toggle.key}`}
-                {@const pin = (void pinRev, getTogglePinState(fullKey))}
+                {@const pin = (void pinRev, getViewedTogglePinState(fullKey))}
                 <div class="tg-row" class:pinned={pin !== 'none'} class:pin-chat-row={pin === 'chat'}>
                     <span class="tg-label">{toggle.value}</span>
                     <div class="tg-right">
                         <TextInput className="w-24" value={getGlobalChatVarNH(fullKey)} onchange={(e) => {
-                            setGlobalChatVar(fullKey, e.currentTarget.value)
+                            setViewedGlobalChatVar(fullKey, e.currentTarget.value)
                             pinRev++
                         }} />
                         {@render pinButton(toggle)}
@@ -308,7 +314,7 @@
                 </div>
             {:else if toggle.type === 'textarea'}
                 {@const fullKey = `toggle_${toggle.key}`}
-                {@const pin = (void pinRev, getTogglePinState(fullKey))}
+                {@const pin = (void pinRev, getViewedTogglePinState(fullKey))}
                 <div class="tg-row tg-row-col" class:pinned={pin !== 'none'} class:pin-chat-row={pin === 'chat'}>
                     <div class="tg-row-head">
                         <span class="tg-label">{toggle.value}</span>
@@ -316,9 +322,9 @@
                     </div>
                     <TextAreaInput className="w-full" height='20' value={getGlobalChatVarNH(fullKey)} onchange={(e) => {
                         if (e.currentTarget instanceof HTMLDivElement) {
-                            setGlobalChatVar(fullKey, e.currentTarget.innerText)
+                            setViewedGlobalChatVar(fullKey, e.currentTarget.innerText)
                         } else {
-                            setGlobalChatVar(fullKey, e.currentTarget.value)
+                            setViewedGlobalChatVar(fullKey, e.currentTarget.value)
                         }
                         pinRev++
                     }} />
@@ -334,14 +340,14 @@
                 {/if}
             {:else}
                 {@const fullKey = `toggle_${toggle.key}`}
-                {@const pin = (void pinRev, getTogglePinState(fullKey))}
+                {@const pin = (void pinRev, getViewedTogglePinState(fullKey))}
                 {@const isOn = getGlobalChatVarNH(fullKey) === '1'}
                 <div class="tg-row" class:pinned={pin !== 'none'} class:pin-chat-row={pin === 'chat'}>
                     <button
                         type="button"
                         class="tg-switch-hit"
                         onclick={() => {
-                            setGlobalChatVar(fullKey, isOn ? '0' : '1')
+                            setViewedGlobalChatVar(fullKey, isOn ? '0' : '1')
                             pinRev++
                         }}
                     >

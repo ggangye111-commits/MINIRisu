@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import { runForViewedChat, workingCharIndex } from '../process/chatTarget';
+import { runForViewedChat, workingCharIndex, workingChatIndex } from '../process/chatTarget';
 import markdownit from 'markdown-it'
 import { appVer, getCurrentCharacter, getDatabase, type Database, type character, type customscript, type groupChat, type triggerscript } from '../storage/database.svelte';
 import { DBState, selIdState } from '../stores.svelte';
@@ -1137,6 +1137,9 @@ function initMatcher(){
         pickHashRand: pickHashRand,
         getSelectedCharID: () => {
             return workingCharIndex()
+        },
+        getSelectedChatID: () => {
+            return workingChatIndex()
         },
         getModelInfo: getModelInfo,
         callInternalFunction: function (args: string[]): string {

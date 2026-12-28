@@ -312,3 +312,87 @@ export function upsertLorebookEntryInList(
     list.push(newEntry)
     return { action: 'inserted', index: list.length - 1 }
 }
+
+/**
+ * Resolves the safe character array index for `setChar` / `setCharacter` so a background reply
+ * or stale plugin snapshot for Bot A can never overwrite Bot B while Bot B is open on screen.
+ * Returns -1 when the write must be rejected.
+ */
+export function resolveSafeCharacterWriteIndex(
+    characters: any[] | undefined,
+    incomingChar: any,
+    preferredIndex: number
+): number {
+    if (!incomingChar || typeof incomingChar !== 'object' || !Array.isArray(characters)) {
+        return -1
+    }
+    const incomingId = typeof incomingChar.chaId === 'string' ? incomingChar.chaId.trim() : ''
+    const fallbackIdx = Number.isInteger(preferredIndex) && preferredIndex >= 0 ? preferredIndex : -1
+
+    if (incomingId) {
+        if (fallbackIdx >= 0 && characters[fallbackIdx]?.chaId === incomingId) {
+            return fallbackIdx
+        }
+        const activeMatches: number[] = []
+        const allMatches: number[] = []
+        for (let i = 0; i < characters.length; i++) {
+            if (characters[i]?.chaId === incomingId) {
+                allMatches.push(i)
+                if (!characters[i]?.trashTime) {
+                    activeMatches.push(i)
+                }
+            }
+        }
+        if (activeMatches.length === 1) return activeMatches[0]
+        if (activeMatches.length === 0 && allMatches.length === 1) return allMatches[0]
+        return -1
+    }
+
+    const existing = fallbackIdx >= 0 ? characters[fallbackIdx] : undefined
+    if (!existing || existing.chaId) {
+        return -1
+    }
+    return fallbackIdx
+}
+
+/**
+ * Returns false if writing `incomingChar` at `index` would duplicate another live character's `chaId`
+ * onto a different bot's slot (e.g. overwriting Bot B with a copy of Bot A).
+ */
+export function canWriteCharacterToIndex(
+    characters: any[] | undefined,
+    index: number,
+    incomingChar: any
+): boolean {
+    if (!Array.isArray(characters) || !Number.isInteger(index) || index < 0 || index >= characters.length) {
+        return false
+    }
+    if (!incomingChar || typeof incomingChar !== 'object') {
+        return false
+    }
+    const existing = characters[index]
+    const incomingId = typeof incomingChar.chaId === 'string' ? incomingChar.chaId.trim() : ''
+    const existingId = typeof existing?.chaId === 'string' ? existing.chaId.trim() : ''
+    if (incomingId && existingId && incomingId !== existingId) {
+        const existsElsewhere = characters.some((c, idx) => idx !== index && c?.chaId === incomingId)
+        if (existsElsewhere) {
+            return false
+        }
+    }
+    return true
+}
+
+/**
+ * Returns false if writing `incomingChat` at `[characterIndex][chatIndex]` would overwrite a different chat ID.
+ */
+export function canWriteChatToIndex(existingChat: any, incomingChat: any): boolean {
+    if (!existingChat || !incomingChat || typeof incomingChat !== 'object') {
+        return false
+    }
+    const existingId = typeof existingChat.id === 'string' ? existingChat.id.trim() : ''
+    const incomingId = typeof incomingChat.id === 'string' ? incomingChat.id.trim() : ''
+    if (existingId && incomingId && existingId !== incomingId) {
+        return false
+    }
+    return true
+}

@@ -48,9 +48,9 @@ function getCurrentBotPinnedToggles(): Record<string, string> | undefined {
 }
 
 function markCurrentCharDirty(): void {
-    const idx = get(selectedCharID)
+    const idx = workingCharIndex()
     if (typeof idx === 'number' && idx >= 0) {
-        markCharacterDirtyByIndex(DBState.db.characters, idx)
+        markCharacterDirtyByIndex(DBState.db.characters, idx, workingChatIndex())
     }
 }
 
