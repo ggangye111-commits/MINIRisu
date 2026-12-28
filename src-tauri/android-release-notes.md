@@ -1,1 +1,3 @@
-- **응답 정보 `프롬프트` 자동 기록 켜기 시 응답 실패 핫픽스**: `promptInfoInsideChat`을 켰을 때 아직 초기화되지 않은 `currentChar`를 참조해 `TypeError: Cannot read properties of undefined (reading 'type')` 오류가 나던 버그를 `nowChatroom?.type`으로 즉시 수정했어요.
+- **다중 봇 동시 응답 중 다른 캐릭터 덮어쓰기 원천 차단**: 백그라운드 응답이 끝날 때 플러그인의 `setCharacter` / `setCharacterToIndex` / `setChatToIndex`가 고유 ID(`chaId`·`chat.id`)를 검증해, 화면에 보고 있는 다른 봇 슬롯을 절대 덮어쓰거나 복제하지 못하도록 막았어요.
+- **동시 채팅 중 고정 페르소나 · 토글 · CBS 방 격리**: 여러 봇에 동시에 인풋을 보내고 다른 방을 보고 있어도 각 봇은 자기 방에 고정된 페르소나와 채팅방 CBS 컨텍스트만 쓰며, 사이드바 토글 조작도 현재 화면 방에만 정확히 반영돼요.
+- **플러그인 훅 타겟 분리**: 요청/출력 파이프라인 훅 실행 중에만 생성 방 컨텍스트를 유지하고, 일반 UI·타이머 조회에서는 흔들림 없이 현재 보고 있는 방을 반환해요.
