@@ -116,6 +116,8 @@ export const REPLY_HANDOFF_MS = 25_000
 /** A plugin hold ends by itself after this long unless released or renewed (guards against a plugin that forgets). */
 export const PLUGIN_HOLD_DEFAULT_MS = 10 * 60_000
 export const PLUGIN_HOLD_MAX_MS = 30 * 60_000
+/** Grace window after a plugin network/LLM call finishes so back-to-back uploads/chunks keep the service alive seamlessly. */
+export const PLUGIN_AUTO_IO_GRACE_MS = 20_000
 
 interface PluginHold {
     pluginName: string
@@ -123,7 +125,15 @@ interface PluginHold {
     timer: ReturnType<typeof setTimeout>
 }
 
+interface PluginAutoIoHold {
+    count: number
+    reason: string
+    graceTimer: ReturnType<typeof setTimeout> | null
+    safetyTimer: ReturnType<typeof setTimeout> | null
+}
+
 const pluginHolds = new Map<string, PluginHold>()
+const pluginAutoIoHolds = new Map<string, PluginAutoIoHold>()
 let holdCounter = 0
 
 function holdLabel(pluginName: string, label: string | undefined): string {
@@ -184,6 +194,80 @@ export function releaseAllPluginKeepAlives(pluginName: string) {
     for (const [id, hold] of [...pluginHolds]) {
         if (hold.pluginName === pluginName) dropHold(id)
     }
+    const autoHold = pluginAutoIoHolds.get(pluginName)
+    if (autoHold) {
+        if (autoHold.graceTimer !== null) clearTimeout(autoHold.graceTimer)
+        if (autoHold.safetyTimer !== null) clearTimeout(autoHold.safetyTimer)
+        pluginAutoIoHolds.delete(pluginName)
+        releaseKeepAlive(autoHold.reason)
+    }
+}
+
+/**
+ * Automatically holds Android keep-alive while a plugin runs network or LLM work
+ * (`nativeFetch`, `risuFetch`, `runLLMModel`), plus a short grace period (`PLUGIN_AUTO_IO_GRACE_MS`)
+ * so multi-step jobs (e.g. DiaryLog image compression + upload, lore summarizer chunks, TTS)
+ * stay uninterrupted when the user switches to the home screen.
+ */
+export function withPluginAutoKeepAlive<T>(
+    pluginName: string,
+    label: string,
+    work: () => Promise<T>
+): Promise<T> {
+    if (!bridge()) {
+        return work()
+    }
+    const name = (pluginName || 'plugin').trim() || 'plugin'
+    const reason = `plugin-auto:${name}`
+    let entry = pluginAutoIoHolds.get(name)
+    if (!entry) {
+        entry = { count: 0, reason, graceTimer: null, safetyTimer: null }
+        pluginAutoIoHolds.set(name, entry)
+    }
+    const wasAlreadyHeld = entry.count > 0 || entry.graceTimer !== null
+    if (entry.graceTimer !== null) {
+        clearTimeout(entry.graceTimer)
+        entry.graceTimer = null
+    }
+    entry.count++
+    if (!wasAlreadyHeld) {
+        acquireKeepAlive(reason, holdLabel(name, label))
+    }
+    if (entry.safetyTimer !== null) {
+        clearTimeout(entry.safetyTimer)
+    }
+    entry.safetyTimer = setTimeout(() => {
+        const cur = pluginAutoIoHolds.get(name)
+        if (!cur) return
+        if (cur.graceTimer !== null) clearTimeout(cur.graceTimer)
+        pluginAutoIoHolds.delete(name)
+        releaseKeepAlive(cur.reason)
+    }, PLUGIN_HOLD_DEFAULT_MS)
+
+    const finish = () => {
+        const cur = pluginAutoIoHolds.get(name)
+        if (!cur) return
+        cur.count = Math.max(0, cur.count - 1)
+        if (cur.count === 0) {
+            if (cur.graceTimer !== null) clearTimeout(cur.graceTimer)
+            cur.graceTimer = setTimeout(() => {
+                const latest = pluginAutoIoHolds.get(name)
+                if (!latest || latest.count > 0) return
+                if (latest.safetyTimer !== null) clearTimeout(latest.safetyTimer)
+                pluginAutoIoHolds.delete(name)
+                releaseKeepAlive(latest.reason)
+            }, PLUGIN_AUTO_IO_GRACE_MS)
+        }
+    }
+
+    let promise: Promise<T>
+    try {
+        promise = Promise.resolve(work())
+    } catch (err) {
+        finish()
+        throw err
+    }
+    return promise.finally(finish)
 }
 
 let installed = false

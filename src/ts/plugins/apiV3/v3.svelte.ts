@@ -1,7 +1,7 @@
 import { allowedDbKeys, customProviderStore, getV2PluginAPIs, handlePluginInstallViaPlugin, pluginV2, type EditFunction, type PluginV2ProviderArgument, type PluginV2ProviderOptions, type RisuPlugin } from "../plugins.svelte";
 import type { ScriptMode } from "src/ts/process/scripts";
 import { pluginRunSignature, pluginsToStop } from './pluginReloadPlan';
-import { holdKeepAliveForPlugin, releaseAllPluginKeepAlives, releasePluginKeepAlive, updatePluginKeepAlive } from 'src/ts/android/keepAlive';
+import { holdKeepAliveForPlugin, releaseAllPluginKeepAlives, releasePluginKeepAlive, updatePluginKeepAlive, withPluginAutoKeepAlive } from 'src/ts/android/keepAlive';
 import { SandboxHost } from "./factory";
 import { createPluginScriptHashGetter, runWithPluginPermission, type PluginPermission } from "./pluginPermissionCache";
 import { getDatabase } from "src/ts/storage/database.svelte";
@@ -723,7 +723,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                     console.warn(`Request contains potentially sensitive header '${headerName}'. handling of such headers may be changed to only work with nativeFetch.`);
                 }
             }
-            return oldApis.risuFetch(url, options);
+            return withPluginAutoKeepAlive(plugin.name, `${plugin.name} 작업 중…`, () => oldApis.risuFetch(url, options));
         },
         nativeFetch: (url, options) => {
             assertPluginUrlAllowed(url);
@@ -735,7 +735,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                     console.warn(`Request contains potentially sensitive header '${headerName}'. handling of such headers may be changed to use server-side approch with write-only api access in the future for better security.`);
                 }
             }
-            return oldApis.nativeFetch(url, options);
+            return withPluginAutoKeepAlive(plugin.name, `${plugin.name} 작업 중…`, () => oldApis.nativeFetch(url, options));
         },
         getChar: oldApis.getChar,
         setChar: withDbWrite(oldApis.setChar),
@@ -1671,7 +1671,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             staticModel?: string
             allowPlugins?: boolean
         }) => {
-            return requestChatDataMain({
+            return withPluginAutoKeepAlive(plugin.name, `${plugin.name} 모델 응답 받는 중…`, () => requestChatDataMain({
                 formated: options.messages,
                 bias: {},
                 staticModel: options.staticModel,
@@ -1679,7 +1679,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 // MINIRisu: allow calling plugin-provided models (e.g. Provider Manager) by default
                 // unless explicitly opted out with `allowPlugins: false`.
                 blockPlugins: options.allowPlugins === false,
-            }, options.mode)
+            }, options.mode))
         },
         sendChat: async (message: string) => {
             const conf = await getPermission('sendChat');

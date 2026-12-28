@@ -11,10 +11,12 @@ vi.mock('../process/replyProgress', () => ({
 
 import {
     holdKeepAliveForPlugin,
+    PLUGIN_AUTO_IO_GRACE_MS,
     PLUGIN_HOLD_MAX_MS,
     releaseAllPluginKeepAlives,
     releasePluginKeepAlive,
     updatePluginKeepAlive,
+    withPluginAutoKeepAlive,
 } from './keepAlive'
 
 describe('plugin keep-alive holds', () => {
@@ -53,5 +55,23 @@ describe('plugin keep-alive holds', () => {
         const b = holdKeepAliveForPlugin('MemoryNote')
         releaseAllPluginKeepAlives('MemoryNote')
         expect(calls.slice(-2)).toEqual([`release plugin:${a}`, `release plugin:${b}`])
+    })
+
+    it('keeps alive automatically across back-to-back plugin network calls and releases after grace period', async () => {
+        const res1 = await withPluginAutoKeepAlive('DiaryLog', 'DiaryLog 작업 중…', async () => 'ok1')
+        expect(res1).toBe('ok1')
+        expect(calls).toEqual(['acquire plugin-auto:DiaryLog DiaryLog 작업 중…'])
+
+        // Advance half the grace period and start a second call — must NOT release in between
+        vi.advanceTimersByTime(PLUGIN_AUTO_IO_GRACE_MS / 2)
+        expect(calls).toHaveLength(1)
+
+        const res2 = await withPluginAutoKeepAlive('DiaryLog', 'DiaryLog 작업 중…', async () => 'ok2')
+        expect(res2).toBe('ok2')
+        expect(calls).toHaveLength(1)
+
+        // After the full grace period following the last call, release cleanly
+        vi.advanceTimersByTime(PLUGIN_AUTO_IO_GRACE_MS)
+        expect(calls.at(-1)).toBe('release plugin-auto:DiaryLog')
     })
 })
