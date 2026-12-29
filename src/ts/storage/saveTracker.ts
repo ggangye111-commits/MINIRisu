@@ -11,6 +11,8 @@
 export interface DirtySaveTarget {
     character: string[]
     chat: [string, string][]
+    botPreset?: boolean
+    modules?: boolean
 }
 
 export interface SaveStats {
@@ -22,6 +24,8 @@ export interface SaveStats {
 
 const dirtyCharacters = new Set<string>()
 const dirtyChats = new Map<string, [string, string]>()
+let dirtyBotPresets = false
+let dirtyModules = false
 
 let onDirtySignal: (() => void) | null = null
 let immediateFlushRunner: (() => Promise<void>) | null = null
@@ -67,8 +71,18 @@ export function markCharacterDirtyByIndex(
     return markChatDirty(char.chaId, chatId)
 }
 
+export function markBotPresetsDirty(): void {
+    dirtyBotPresets = true
+    onDirtySignal?.()
+}
+
+export function markModulesDirty(): void {
+    dirtyModules = true
+    onDirtySignal?.()
+}
+
 export function hasExplicitDirty(): boolean {
-    return dirtyCharacters.size > 0 || dirtyChats.size > 0
+    return dirtyCharacters.size > 0 || dirtyChats.size > 0 || dirtyBotPresets || dirtyModules
 }
 
 export function drainExplicitDirty(target: DirtySaveTarget): number {
@@ -88,6 +102,17 @@ export function drainExplicitDirty(target: DirtySaveTarget): number {
         }
     }
     dirtyChats.clear()
+
+    if (dirtyBotPresets) {
+        target.botPreset = true
+        dirtyBotPresets = false
+        added++
+    }
+    if (dirtyModules) {
+        target.modules = true
+        dirtyModules = false
+        added++
+    }
     return added
 }
 
@@ -114,6 +139,8 @@ export async function flushPendingSaveNow(): Promise<void> {
 export function resetSaveTrackerForTest() {
     dirtyCharacters.clear()
     dirtyChats.clear()
+    dirtyBotPresets = false
+    dirtyModules = false
     onDirtySignal = null
     immediateFlushRunner = null
     lastSavedAt = 0

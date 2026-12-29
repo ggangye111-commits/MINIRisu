@@ -536,7 +536,9 @@ async function inspectRemoteContent(
         }
         const remoteVersion = extractVersionLabel(latest.name)
         let hasUpdate = false
-        if (meta.lastBlobSha && latest.sha) {
+        if (remoteVersion && localVersion && compareVersionStrings(remoteVersion, localVersion) > 0) {
+            hasUpdate = true
+        } else if (meta.lastBlobSha && latest.sha) {
             hasUpdate = meta.lastBlobSha !== latest.sha
         } else if (remoteVersion && localVersion) {
             hasUpdate = compareVersionStrings(remoteVersion, localVersion) > 0
@@ -560,7 +562,9 @@ async function inspectRemoteContent(
         const item = await fetchGitHubFileMeta(source.owner, source.repo, source.ref, source.path)
         const remoteVersion = extractVersionLabel(item.name)
         let hasUpdate = false
-        if (meta.lastBlobSha && item.sha) {
+        if (remoteVersion && localVersion && compareVersionStrings(remoteVersion, localVersion) > 0) {
+            hasUpdate = true
+        } else if (meta.lastBlobSha && item.sha) {
             hasUpdate = meta.lastBlobSha !== item.sha
         } else if (remoteVersion && localVersion) {
             hasUpdate = compareVersionStrings(remoteVersion, localVersion) > 0
@@ -619,9 +623,10 @@ export async function updateModuleFromSource(
     moduleId: string,
     overrideUrl?: string,
 ): Promise<{ moduleName: string; version: string; fileName: string }> {
-    const [{ DBState }, { readModule, refreshModules }] = await Promise.all([
+    const [{ DBState }, { readModule, refreshModules }, { markModulesDirty, flushPendingSaveNow }] = await Promise.all([
         import('./stores.svelte'),
         import('./process/modules'),
+        import('./storage/saveTracker'),
     ])
     const idx = DBState.db.modules.findIndex((m) => m.id === moduleId)
     if (idx < 0) {
@@ -668,6 +673,8 @@ export async function updateModuleFromSource(
     DBState.db.modules[idx] = merged
     DBState.db.modules = DBState.db.modules
     refreshModules()
+    markModulesDirty()
+    await flushPendingSaveNow()
 
     const version = check.remoteVersion || extractVersionLabel(merged.description ?? '') || check.remoteFileName
     saveContentUpdateMeta(moduleMetaKey(existing), {
@@ -791,9 +798,10 @@ export async function updatePresetFromSource(
         preserveModelSettings?: boolean
     } = {},
 ): Promise<{ presetName: string; version: string; fileName: string }> {
-    const [{ DBState }, { saveCurrentPreset, setPreset }] = await Promise.all([
+    const [{ DBState }, { saveCurrentPreset, setPreset }, { markBotPresetsDirty, flushPendingSaveNow }] = await Promise.all([
         import('./stores.svelte'),
         import('./storage/database.svelte'),
+        import('./storage/saveTracker'),
     ])
     const preserveModelSettings = options.preserveModelSettings ?? true
     if (presetIndex < 0 || presetIndex >= DBState.db.botPresets.length) {
@@ -838,12 +846,16 @@ export async function updatePresetFromSource(
     const merged = mergePresetSafely(existing, incoming, preserveModelSettings)
 
     DBState.db.botPresets[presetIndex] = merged
-    DBState.db.botPresets = DBState.db.botPresets
+    DBState.db.botPresets = [...DBState.db.botPresets]
 
     // If this preset is currently active, apply the updated content immediately
     if (DBState.db.botPresetsId === presetIndex) {
         setPreset(DBState.db, merged)
     }
+
+    // Explicitly mark botPresets dirty and flush database.bin before reporting success
+    markBotPresetsDirty()
+    await flushPendingSaveNow()
 
     const version = check.remoteVersion || extractVersionLabel(merged.name ?? '') || check.remoteFileName
     saveContentUpdateMeta(presetMetaKey(merged.name, presetIndex), {

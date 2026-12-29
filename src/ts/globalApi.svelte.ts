@@ -485,7 +485,7 @@ export async function saveDb() {
 
         $effect(() => {
             DBState.db.botPresetsId
-            DBState.db.botPresets.length
+            $state.snapshot(DBState.db.botPresets)
             changeTracker.botPreset = true
             saveTimeoutExecute()
         })
