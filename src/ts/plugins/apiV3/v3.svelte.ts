@@ -1175,6 +1175,9 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             iframe.style.boxShadow = "";
             iframe.style.bottom = "";
             iframe.style.right = "";
+            iframe.style.maxWidth = "";
+            iframe.style.maxHeight = "";
+            iframe.style.pointerEvents = "";
 
             if (type === 'sheet' || type === 'popup') {
                 const backdrop = document.createElement('div');
