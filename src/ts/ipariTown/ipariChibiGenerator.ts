@@ -319,12 +319,14 @@ export async function importChibiSpriteFromFile(
 export function buildChibiPositivePrompt(
     basePositivePrompt: string,
     appearanceTags: string,
-    pose: IpariChibiPose
+    pose: IpariChibiPose,
+    posePromptOverride?: string
 ): string {
     const poseSpec = IPARI_CHIBI_POSES.find((p) => p.id === pose) ?? IPARI_CHIBI_POSES[0]
     const cleanBase = basePositivePrompt.trim().replace(/,+$/, '')
     const cleanApp = appearanceTags.trim().replace(/^,+|,+$/g, '')
-    return [cleanBase, cleanApp, poseSpec.promptTags].filter(Boolean).join(', ')
+    const cleanPose = (posePromptOverride?.trim() || poseSpec.promptTags).replace(/^,+|,+$/g, '')
+    return [cleanBase, cleanApp, cleanPose].filter(Boolean).join(', ')
 }
 
 function extractFirstImageFromNaiResponse(buf: Uint8Array, contentType: string): Uint8Array {
@@ -369,6 +371,7 @@ export async function resolveEffectiveNaiSettings(override: IpariNaiOverrideSett
 export async function generateChibiPoseWithNovelAi(args: {
     appearanceTags: string
     pose: IpariChibiPose
+    posePromptOverride?: string
     naiSettings: IpariNaiOverrideSettings
     signal?: AbortSignal
 }): Promise<string> {
@@ -382,7 +385,12 @@ export async function generateChibiPoseWithNovelAi(args: {
         throw new Error('캐릭터 외형 태그(예: solo, 1boy, black hair...)를 먼저 입력하거나 추출해 주세요.')
     }
 
-    const positive = buildChibiPositivePrompt(cfg.basePositivePrompt, args.appearanceTags, args.pose)
+    const positive = buildChibiPositivePrompt(
+        cfg.basePositivePrompt,
+        args.appearanceTags,
+        args.pose,
+        args.posePromptOverride
+    )
     const negative = cfg.negativePrompt.trim()
     const seed = Math.floor(Math.random() * 4294967295)
     const isV4OrV5 = /nai-diffusion-(?:4|5)/i.test(cfg.model)

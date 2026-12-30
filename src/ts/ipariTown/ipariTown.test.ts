@@ -119,6 +119,15 @@ describe('Prompt Builder, AssetMaid Bridge & Chat Digest Sanitizer', () => {
         )
         expect(prompt).toContain('yoshida hirofumi (chainsaw man)')
         expect(prompt).toContain('dangling legs')
+
+        const rerollCustomPose = buildChibiPositivePrompt(
+            DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
+            'solo, 1boy, gojo satoru',
+            'happy',
+            'full body, jumping, peace sign, smug grin'
+        )
+        expect(rerollCustomPose).toContain('peace sign, smug grin')
+        expect(rerollCustomPose).not.toContain('arms up')
     })
 
     it('extracts multi-character actors from __ASSET_MAID_DATA__ lorebook', () => {

@@ -204,6 +204,8 @@ export function syncResidentsWithDatabase(): void {
         appearanceTags: existingPersona?.appearanceTags ?? '',
         pinned: true,
         sprites: existingPersona?.sprites ?? {},
+        previousSprites: existingPersona?.previousSprites ?? {},
+        posePromptOverrides: existingPersona?.posePromptOverrides ?? {},
         lastUpdated: existingPersona?.lastUpdated ?? Date.now(),
     }
 
@@ -227,6 +229,8 @@ export function syncResidentsWithDatabase(): void {
             pinned: prevBot?.pinned ?? false,
             hidden: prevBot?.hidden ?? false,
             sprites: prevBot?.sprites ?? {},
+            previousSprites: prevBot?.previousSprites ?? {},
+            posePromptOverrides: prevBot?.posePromptOverrides ?? {},
             lastUpdated: c.lastInteraction || prevBot?.lastUpdated || 0,
         }
 
@@ -247,6 +251,8 @@ export function syncResidentsWithDatabase(): void {
                 pinned: prevActor?.pinned ?? false,
                 hidden: prevActor?.hidden ?? false,
                 sprites: prevActor?.sprites ?? {},
+                previousSprites: prevActor?.previousSprites ?? {},
+                posePromptOverrides: prevActor?.posePromptOverrides ?? {},
                 lastUpdated: c.lastInteraction || prevActor?.lastUpdated || 0,
             }
         }

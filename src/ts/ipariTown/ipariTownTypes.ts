@@ -54,6 +54,10 @@ export interface IpariResidentProfile {
     hidden?: boolean
     /** Saved Risu asset paths (`saveAsset`) per chibi pose */
     sprites: Partial<Record<IpariChibiPose, string>>
+    /** Previous pose sprite asset paths so rerolls can be swapped/restored in 1 tap */
+    previousSprites?: Partial<Record<IpariChibiPose, string>>
+    /** Optional per-pose prompt tag override for targeted single-pose rerolls */
+    posePromptOverrides?: Partial<Record<IpariChibiPose, string>>
     lastUpdated: number
 }
 

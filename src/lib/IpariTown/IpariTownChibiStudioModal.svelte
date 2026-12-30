@@ -3,9 +3,11 @@
     import {
         PinIcon,
         PlusIcon,
+        RefreshCwIcon,
         RotateCcwIcon,
         SparklesIcon,
         Trash2Icon,
+        Undo2Icon,
         UploadIcon,
         WandSparklesIcon,
         XIcon,
@@ -41,6 +43,7 @@
     let newCustomName = $state('')
 
     let busyStatus = $state('')
+    let activeGeneratingPose = $state<IpariChibiPose | null>(null)
     let errorMsg = $state('')
     let assetMaidLinked = $state(false)
     let assetMaidModelName = $state('')
@@ -99,9 +102,64 @@
         )
     )
 
+    let missingPosesCount = $derived.by(() => {
+        if (!selectedProfile) return 0
+        return IPARI_CHIBI_POSES.filter((p) => !selectedProfile.sprites?.[p.id]).length
+    })
+
     function saveAndRefreshActors() {
         scheduleIpariTownSave()
         respawnRoomActors(ipariTownStore.data.activeRoomId)
+    }
+
+    function commitSpriteForPose(profile: IpariResidentProfile, pose: IpariChibiPose, newAssetId: string) {
+        const prev = profile.sprites?.[pose]
+        if (prev && prev !== newAssetId) {
+            profile.previousSprites = {
+                ...(profile.previousSprites || {}),
+                [pose]: prev,
+            }
+        }
+        profile.sprites = {
+            ...(profile.sprites || {}),
+            [pose]: newAssetId,
+        }
+        profile.lastUpdated = Date.now()
+        resolveIpariAssetUrl(newAssetId)
+    }
+
+    /** Swaps current sprite and previous sprite so user can compare before/after reroll freely! */
+    function swapWithPreviousSprite(pose: IpariChibiPose) {
+        if (!selectedProfile) return
+        const prev = selectedProfile.previousSprites?.[pose]
+        if (!prev) return
+        const current = selectedProfile.sprites?.[pose]
+        selectedProfile.sprites = {
+            ...(selectedProfile.sprites || {}),
+            [pose]: prev,
+        }
+        const nextPrevMap = { ...(selectedProfile.previousSprites || {}) }
+        if (current) {
+            nextPrevMap[pose] = current
+        } else {
+            delete nextPrevMap[pose]
+        }
+        selectedProfile.previousSprites = nextPrevMap
+        selectedProfile.lastUpdated = Date.now()
+        resolveIpariAssetUrl(prev)
+        saveAndRefreshActors()
+    }
+
+    function updatePosePromptOverride(pose: IpariChibiPose, val: string) {
+        if (!selectedProfile) return
+        const next = { ...(selectedProfile.posePromptOverrides || {}) }
+        if (val.trim()) {
+            next[pose] = val
+        } else {
+            delete next[pose]
+        }
+        selectedProfile.posePromptOverrides = next
+        scheduleIpariTownSave()
     }
 
     function handleCreateCustomResident() {
@@ -124,73 +182,73 @@
         if (!file || !selectedProfile) return
 
         errorMsg = ''
-        busyStatus = `${selectedProfile.name} (${pose}) 이미지 투명화·등록 중…`
+        activeGeneratingPose = pose
+        busyStatus = `${selectedProfile.name} [${pose}] 이미지 투명화·등록 중…`
         try {
             const assetId = await importChibiSpriteFromFile(
                 file,
                 ipariTownStore.data.nai.autoRemoveBg
             )
-            selectedProfile.sprites = {
-                ...(selectedProfile.sprites || {}),
-                [pose]: assetId,
-            }
-            selectedProfile.lastUpdated = Date.now()
-            resolveIpariAssetUrl(assetId)
+            commitSpriteForPose(selectedProfile, pose, assetId)
             saveAndRefreshActors()
         } catch (err) {
             errorMsg = err instanceof Error ? err.message : '이미지 업로드 처리 실패'
         } finally {
+            activeGeneratingPose = null
             busyStatus = ''
         }
     }
 
     async function handleGenerateSinglePose(pose: IpariChibiPose) {
         if (!selectedProfile || busyStatus) return
+        const poseInfo = IPARI_CHIBI_POSES.find((p) => p.id === pose)
+        const isReroll = Boolean(selectedProfile.sprites?.[pose])
         errorMsg = ''
-        busyStatus = `NovelAI로 ${selectedProfile.name} [${pose}] 치비 도트 생성 중…`
+        activeGeneratingPose = pose
+        busyStatus = `NovelAI로 ${selectedProfile.name} [${poseInfo?.label ?? pose}] ${isReroll ? '리롤' : '생성'} 중…`
         try {
             const assetId = await generateChibiPoseWithNovelAi({
                 appearanceTags: selectedProfile.appearanceTags,
                 pose,
+                posePromptOverride: selectedProfile.posePromptOverrides?.[pose],
                 naiSettings: ipariTownStore.data.nai,
             })
-            selectedProfile.sprites = {
-                ...(selectedProfile.sprites || {}),
-                [pose]: assetId,
-            }
-            selectedProfile.lastUpdated = Date.now()
-            resolveIpariAssetUrl(assetId)
+            commitSpriteForPose(selectedProfile, pose, assetId)
             saveAndRefreshActors()
         } catch (err) {
             errorMsg = err instanceof Error ? err.message : 'NovelAI 치비 생성 실패'
         } finally {
+            activeGeneratingPose = null
             busyStatus = ''
         }
     }
 
-    async function handleGenerateAllFourPoses() {
+    async function handleGenerateBatchPoses(onlyMissing: boolean) {
         if (!selectedProfile || busyStatus) return
+        const targets = onlyMissing
+            ? IPARI_CHIBI_POSES.filter((p) => !selectedProfile.sprites?.[p.id])
+            : IPARI_CHIBI_POSES
+        if (targets.length === 0) return
+
         errorMsg = ''
         try {
-            for (let i = 0; i < IPARI_CHIBI_POSES.length; i++) {
-                const p = IPARI_CHIBI_POSES[i]
-                busyStatus = `NovelAI 4포즈 연속 생성 중 (${i + 1}/4: ${p.label})…`
+            for (let i = 0; i < targets.length; i++) {
+                const p = targets[i]
+                activeGeneratingPose = p.id
+                busyStatus = `NovelAI 동작 생성 중 (${i + 1}/${targets.length}: ${p.label})…`
                 const assetId = await generateChibiPoseWithNovelAi({
                     appearanceTags: selectedProfile.appearanceTags,
                     pose: p.id,
+                    posePromptOverride: selectedProfile.posePromptOverrides?.[p.id],
                     naiSettings: ipariTownStore.data.nai,
                 })
-                selectedProfile.sprites = {
-                    ...(selectedProfile.sprites || {}),
-                    [p.id]: assetId,
-                }
-                resolveIpariAssetUrl(assetId)
+                commitSpriteForPose(selectedProfile, p.id, assetId)
             }
-            selectedProfile.lastUpdated = Date.now()
             saveAndRefreshActors()
         } catch (err) {
             errorMsg = err instanceof Error ? err.message : 'NovelAI 연속 생성 중단'
         } finally {
+            activeGeneratingPose = null
             busyStatus = ''
         }
     }
@@ -216,7 +274,14 @@
     }
 
     function clearPoseSprite(pose: IpariChibiPose) {
-        if (!selectedProfile?.sprites) return
+        if (!selectedProfile?.sprites?.[pose]) return
+        const prev = selectedProfile.sprites[pose]
+        if (prev) {
+            selectedProfile.previousSprites = {
+                ...(selectedProfile.previousSprites || {}),
+                [pose]: prev,
+            }
+        }
         const copy = { ...selectedProfile.sprites }
         delete copy[pose]
         selectedProfile.sprites = copy
@@ -304,7 +369,7 @@
                     </label>
                 </div>
 
-                <!-- Quick Add Custom Chibi (great for multi-character sim-bot characters or pre-generated chibi PNGs!) -->
+                <!-- Quick Add Custom Chibi -->
                 <div class="flex items-center gap-1.5">
                     <input
                         type="text"
@@ -357,7 +422,7 @@
                 <div class="max-h-36 overflow-y-auto flex flex-wrap gap-1.5 pt-1">
                     {#each allProfiles as prof (prof.id)}
                         {@const active = selectedId === prof.id}
-                        {@const hasSpr = Object.keys(prof.sprites || {}).length > 0}
+                        {@const sprCount = Object.keys(prof.sprites || {}).length}
                         <button
                             type="button"
                             class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition-all {active
@@ -373,8 +438,13 @@
                                 <span>📌</span>
                             {/if}
                             <span class="max-w-[120px] truncate">{prof.name}</span>
-                            {#if hasSpr}
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" title="치비 도트 등록됨"></span>
+                            {#if sprCount > 0}
+                                <span
+                                    class="px-1 py-0.2 rounded bg-emerald-500/25 text-emerald-200 text-[10px]"
+                                    title="등록된 동작 수"
+                                >
+                                    {sprCount}/4
+                                </span>
                             {/if}
                         </button>
                     {/each}
@@ -419,18 +489,35 @@
                             {/if}
                         </div>
 
-                        <button
-                            type="button"
-                            disabled={Boolean(busyStatus)}
-                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-semibold active:scale-95"
-                            onclick={() => void handleGenerateAllFourPoses()}
-                        >
-                            <SparklesIcon size={13} />
-                            <span>NAI 4포즈 한 번에 뽑기</span>
-                        </button>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            {#if missingPosesCount > 0 && missingPosesCount < 4}
+                                <button
+                                    type="button"
+                                    disabled={Boolean(busyStatus)}
+                                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-semibold active:scale-95"
+                                    onclick={() => void handleGenerateBatchPoses(true)}
+                                    title="이미 마음에 들어 남겨 둔 동작은 유지하고 비어 있는 동작만 채워 뽑습니다"
+                                >
+                                    <SparklesIcon size={13} />
+                                    <span>빈 동작만 뽑기 ({missingPosesCount}개)</span>
+                                </button>
+                            {/if}
+                            <button
+                                type="button"
+                                disabled={Boolean(busyStatus)}
+                                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl {missingPosesCount === 4
+                                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                    : 'bg-white/10 hover:bg-white/18 border border-white/15 text-white/85'} disabled:opacity-45 text-xs font-semibold active:scale-95"
+                                onclick={() => void handleGenerateBatchPoses(false)}
+                                title="4가지 동작을 순서대로 모두 새로 뽑습니다 (이전 도트는 각 칸의 [이전] 버튼으로 복구 가능)"
+                            >
+                                <RefreshCwIcon size={13} />
+                                <span>{missingPosesCount === 4 ? '4동작 연속 뽑기' : '4동작 전체 리롤'}</span>
+                            </button>
+                        </div>
                     </div>
 
-                    <!-- Optional Bot Link & Personality Hint (for Custom / Sim-Bot Actors so they read that bot's recent chat!) -->
+                    <!-- Optional Bot Link & Personality Hint -->
                     {#if selectedProfile.kind === 'custom' || selectedProfile.kind === 'actor'}
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                             <label class="flex flex-col gap-1">
@@ -486,54 +573,87 @@
                         ></textarea>
                     </div>
 
-                    <!-- 4 Chibi Pose Slots (Direct Upload OR NovelAI Generate! 1 pose is enough to play immediately!) -->
+                    <!-- 4 Chibi Pose Slots: Per-Pose Generate, Single Reroll, 1-Tap Undo/Compare, Custom Pose Tags -->
                     <div>
                         <div class="text-[11px] text-white/55 mb-2">
-                            💡 <b>기본</b> 도트 1장만 올려도 점프·시메지 물리·온천 입수가 모두 작동해요. 뽑아 둔 치비 PNG를 바로 올려 보세요.
+                            💡 동작마다 하나씩 따로 <b>[뽑기]</b> / <b>[리롤]</b> 할 수 있고, 리롤 후 전 그림이 더 나았으면 <b>[이전]</b>으로 언제든 바꿀 수 있어요.
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                             {#each IPARI_CHIBI_POSES as p (p.id)}
                                 {@const savedAsset = selectedProfile.sprites?.[p.id]}
+                                {@const prevAsset = selectedProfile.previousSprites?.[p.id]}
                                 {@const previewUrl = savedAsset ? resolveIpariAssetUrl(savedAsset) : ''}
+                                {@const poseOverride = selectedProfile.posePromptOverrides?.[p.id] ?? ''}
+                                {@const isThisGenerating = activeGeneratingPose === p.id}
+
                                 <div
-                                    class="rounded-xl bg-[#0d0f17] border border-white/12 p-2.5 flex flex-col items-center gap-2"
+                                    class="rounded-xl bg-[#0d0f17] border {isThisGenerating
+                                        ? 'border-amber-400/70'
+                                        : 'border-white/12'} p-2.5 flex flex-col gap-2"
                                 >
-                                    <div class="w-full flex items-center justify-between text-xs font-semibold">
+                                    <!-- Card Top Header: Label + Undo/Swap + Delete -->
+                                    <div class="w-full flex items-center justify-between gap-1 text-xs font-semibold">
                                         <span>{p.label}</span>
-                                        {#if savedAsset}
-                                            <button
-                                                type="button"
-                                                class="text-white/45 hover:text-rose-300"
-                                                onclick={() => clearPoseSprite(p.id)}
-                                                title="이 포즈 도트 지우기"
-                                            >
-                                                <Trash2Icon size={12} />
-                                            </button>
-                                        {/if}
+                                        <div class="flex items-center gap-1">
+                                            {#if prevAsset}
+                                                <button
+                                                    type="button"
+                                                    disabled={Boolean(busyStatus)}
+                                                    class="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/10 hover:bg-amber-500/25 text-[10px] text-amber-200 disabled:opacity-40"
+                                                    onclick={() => swapWithPreviousSprite(p.id)}
+                                                    title="리롤 직전 도트와 맞바꾸기 (다시 누르면 방금 뽑은 도트로 전환)"
+                                                >
+                                                    <Undo2Icon size={10} />
+                                                    <span>이전</span>
+                                                </button>
+                                            {/if}
+                                            {#if savedAsset}
+                                                <button
+                                                    type="button"
+                                                    disabled={Boolean(busyStatus)}
+                                                    class="p-0.5 text-white/45 hover:text-rose-300 disabled:opacity-40"
+                                                    onclick={() => clearPoseSprite(p.id)}
+                                                    title="이 동작 도트 비우기"
+                                                >
+                                                    <Trash2Icon size={12} />
+                                                </button>
+                                            {/if}
+                                        </div>
                                     </div>
 
                                     <!-- Checkerboard Transparency Preview Box -->
                                     <div
-                                        class="w-24 h-24 rounded-xl border border-white/10 flex items-center justify-center overflow-hidden bg-[repeating-conic-gradient(#1c1f2e_0%_25%,#141622_0%_50%)] bg-[length:14px_14px]"
+                                        class="relative w-28 h-28 mx-auto rounded-xl border border-white/10 flex items-center justify-center overflow-hidden bg-[repeating-conic-gradient(#1c1f2e_0%_25%,#141622_0%_50%)] bg-[length:14px_14px]"
                                     >
                                         {#if previewUrl}
                                             <img
                                                 src={previewUrl}
                                                 alt={p.label}
-                                                class="w-full h-full object-contain"
+                                                class="w-full h-full object-contain {isThisGenerating
+                                                    ? 'opacity-40'
+                                                    : ''}"
                                                 style="image-rendering: pixelated;"
                                             />
                                         {:else}
                                             <span class="text-[11px] text-white/30">비어 있음</span>
                                         {/if}
+                                        {#if isThisGenerating}
+                                            <div
+                                                class="absolute inset-0 flex items-center justify-center bg-black/45 text-[11px] font-semibold text-amber-200"
+                                            >
+                                                생성 중…
+                                            </div>
+                                        {/if}
                                     </div>
 
-                                    <div class="w-full flex gap-1">
+                                    <!-- Action Buttons: Upload & Individual Generate / Reroll -->
+                                    <div class="w-full flex gap-1.5">
                                         <label
-                                            class="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 text-[11px] font-medium cursor-pointer active:scale-95"
+                                            class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 text-[11px] font-medium cursor-pointer active:scale-95"
+                                            title="직접 뽑아 둔 이미지 파일 올리기"
                                         >
                                             <UploadIcon size={11} />
-                                            <span>올리기</span>
+                                            <span>파일</span>
                                             <input
                                                 type="file"
                                                 accept="image/png,image/webp,image/jpeg"
@@ -541,16 +661,38 @@
                                                 onchange={(e) => void handleFileUpload(e, p.id)}
                                             />
                                         </label>
+
                                         <button
                                             type="button"
                                             disabled={Boolean(busyStatus)}
-                                            class="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-400/35 text-emerald-100 text-[11px] font-medium disabled:opacity-45 active:scale-95"
+                                            class="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold disabled:opacity-45 active:scale-95 {savedAsset
+                                                ? 'bg-amber-500/20 hover:bg-amber-500/35 border-amber-400/45 text-amber-100'
+                                                : 'bg-emerald-600/30 hover:bg-emerald-600/45 border-emerald-400/45 text-emerald-100'}"
                                             onclick={() => void handleGenerateSinglePose(p.id)}
                                         >
-                                            <SparklesIcon size={11} />
-                                            <span>NAI</span>
+                                            {#if savedAsset}
+                                                <RefreshCwIcon size={11} />
+                                                <span>리롤</span>
+                                            {:else}
+                                                <SparklesIcon size={11} />
+                                                <span>뽑기</span>
+                                            {/if}
                                         </button>
                                     </div>
+
+                                    <!-- Per-Pose Prompt Tag Tweak Input -->
+                                    <input
+                                        type="text"
+                                        value={poseOverride}
+                                        placeholder={p.promptTags}
+                                        title="이 동작에만 들어갈 포즈·표정 태그 (비워 두면 기본값 사용)"
+                                        onchange={(e) =>
+                                            updatePosePromptOverride(
+                                                p.id,
+                                                (e.currentTarget as HTMLInputElement).value
+                                            )}
+                                        class="w-full px-2 py-1 rounded-lg bg-[#141724] border border-white/10 focus:border-emerald-400/50 focus:outline-none text-[10px] text-white/85 placeholder:text-white/30 font-mono"
+                                    />
                                 </div>
                             {/each}
                         </div>
