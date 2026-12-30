@@ -140,7 +140,14 @@ export const ipariTownStore = $state({
     /** Direct 1:1 / rival Visual Novel free chat overlay */
     vnSession: null as IpariVnSession | null,
     assetUrlCache: {} as Record<string, string>,
+    /** Asset paths that failed to decode/load (e.g. deleted by an older version's cleanChunks) */
+    brokenAssetPaths: {} as Record<string, boolean>,
 })
+
+export function markIpariAssetBroken(assetPath: string | undefined): void {
+    if (!assetPath) return
+    ipariTownStore.brokenAssetPaths[assetPath] = true
+}
 
 const pendingAssetLookups = new Set<string>()
 let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -241,7 +248,9 @@ export function scheduleIpariTownSave(): void {
         saveTimer = null
         try {
             const payload = JSON.stringify(ipariTownStore.data)
-            void pluginStorage.setItem(IPARI_TOWN_STORAGE_KEY, payload)
+            void Promise.resolve(pluginStorage.setItem(IPARI_TOWN_STORAGE_KEY, payload)).then(
+                () => pluginStorage.flush().catch(() => {})
+            )
         } catch (err) {
             console.warn('[IpariTown] Save failed:', err)
         }

@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { downloadFile, readImage, saveAsset } from '../globalApi.svelte'
+import { downloadFile, readImage } from '../globalApi.svelte'
+import { saveIpariChibiAsset } from './ipariChibiGenerator'
 import {
     distributeResidentsAcrossRooms,
     ipariTownStore,
@@ -7,10 +8,11 @@ import {
     respawnRoomActors,
     scheduleIpariTownSave,
 } from './ipariTownStore.svelte'
-import type {
-    IpariChibiPose,
-    IpariResidentProfile,
-    IpariTownPersistedState,
+import {
+    IPARI_CHIBI_POSES,
+    type IpariChibiPose,
+    type IpariResidentProfile,
+    type IpariTownPersistedState,
 } from './ipariTownTypes'
 
 const BACKUP_FORMAT = 'minirisu-ipari-town-backup-v1'
@@ -114,7 +116,7 @@ export async function importIpariTownBackupZipBytes(
     for (const [oldAssetPath, zipEntryPath] of Object.entries(manifest.spriteFileMap || {})) {
         const pngBytes = files[zipEntryPath]
         if (!pngBytes || pngBytes.byteLength === 0) continue
-        const newAssetId = await saveAsset(pngBytes, '', 'ipari_chibi_restored.png')
+        const newAssetId = await saveIpariChibiAsset(pngBytes, 'restored')
         restoredPathMap.set(oldAssetPath, newAssetId)
         resolveIpariAssetUrl(newAssetId)
         restoredSprites++
@@ -214,12 +216,11 @@ export async function exportChibiPosePng(
 export async function exportAllResidentPosesPng(
     profile: IpariResidentProfile
 ): Promise<string[]> {
-    const poses: IpariChibiPose[] = ['idle', 'happy', 'sulky', 'sleepy']
     const saved: string[] = []
-    for (const pose of poses) {
-        const assetPath = profile.sprites?.[pose]
+    for (const poseSpec of IPARI_CHIBI_POSES) {
+        const assetPath = profile.sprites?.[poseSpec.id]
         if (!assetPath) continue
-        const fileName = await exportChibiPosePng(profile.name, pose, assetPath)
+        const fileName = await exportChibiPosePng(profile.name, poseSpec.id, assetPath)
         saved.push(fileName)
     }
     if (saved.length === 0) {

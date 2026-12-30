@@ -31,6 +31,7 @@
         addCustomIpariResident,
         distributeResidentsAcrossRooms,
         ipariTownStore,
+        markIpariAssetBroken,
         respawnRoomActors,
         resolveIpariAssetUrl,
         scheduleIpariTownSave,
@@ -44,6 +45,7 @@
         exportIpariTownBackupZip,
         importIpariTownBackupZipBytes,
     } from 'src/ts/ipariTown/ipariTownBackup'
+    import { listSelectableLoreEntriesForChar } from 'src/ts/ipariTown/ipariDialogue'
     import {
         DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
         DEFAULT_CHIBI_NEGATIVE_PROMPT,
@@ -59,6 +61,8 @@
     let selectedId = $state<string>('persona:user')
     let showNaiConfig = $state(false)
     let showTransferBox = $state(false)
+    let showLoreSourceBox = $state(false)
+    let loreSearchQuery = $state('')
     let transferTargetId = $state('')
     let newCustomName = $state('')
 
@@ -103,6 +107,43 @@
             (c): c is character => Boolean(c && c.type !== 'group' && !c.trashTime && c.chaId)
         )
     )
+
+    let linkedBotForSelected = $derived(
+        selectedProfile?.chaId
+            ? availableBots.find((b) => b.chaId === selectedProfile.chaId)
+            : undefined
+    )
+
+    let selectableLoresForSelected = $derived(
+        listSelectableLoreEntriesForChar(linkedBotForSelected)
+    )
+
+    let filteredSelectableLores = $derived.by(() => {
+        const q = loreSearchQuery.trim().toLowerCase()
+        if (!q) return selectableLoresForSelected
+        return selectableLoresForSelected.filter(
+            (l) =>
+                l.label.toLowerCase().includes(q) || l.keyHint.toLowerCase().includes(q)
+        )
+    })
+
+    function toggleLoreSelection(refId: string) {
+        if (!selectedProfile) return
+        const current = new Set(selectedProfile.selectedLoreIds ?? [])
+        if (current.has(refId)) {
+            current.delete(refId)
+        } else {
+            current.add(refId)
+        }
+        selectedProfile.selectedLoreIds = Array.from(current)
+        scheduleIpariTownSave()
+    }
+
+    function clearLoreSelection() {
+        if (!selectedProfile) return
+        selectedProfile.selectedLoreIds = []
+        scheduleIpariTownSave()
+    }
 
     let botNameByChaId = $derived.by(() => {
         const m = new Map<string, string>()
@@ -476,7 +517,7 @@
 </script>
 
 <div
-    class="fixed inset-0 z-[1300] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+    class="fixed inset-0 z-[1300] bg-black/88 flex items-center justify-center p-2 sm:p-4"
 >
     <div
         class="w-full max-w-4xl max-h-[92vh] rounded-2xl bg-[#141622] border border-white/15 shadow-2xl text-[#f4f2ec] flex flex-col overflow-hidden"
@@ -696,6 +737,8 @@
                                 <img
                                     src={thumbUrl}
                                     alt=""
+                                    loading="lazy"
+                                    decoding="async"
                                     class="w-5 h-5 rounded-md object-cover bg-black/40 shrink-0"
                                 />
                             {:else if prof.kind === 'persona'}
@@ -879,16 +922,28 @@
 
                     <!-- Clear Chat Link Indicator for Main Bots, or Dropdown for Custom/Sim-Bot Actors -->
                     {#if selectedProfile.kind === 'bot'}
-                        <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200">
-                            <CheckCircle2Icon size={14} class="shrink-0" />
-                            <span>
-                                본편 봇 <b>[{botNameByChaId.get(selectedProfile.chaId || '') || selectedProfile.name}]</b>와 자동 연결됨 · 이 봇의 최근 채팅을 자동으로 읽고 혼잣말·수다를 나눠요.
-                            </span>
+                        <div class="flex flex-col gap-2">
+                            <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200">
+                                <CheckCircle2Icon size={14} class="shrink-0" />
+                                <span>
+                                    본편 봇 <b>[{botNameByChaId.get(selectedProfile.chaId || '') || selectedProfile.name}]</b>와 자동 연결됨 · 최근 채팅과 시트·로어북을 자동으로 읽어요.
+                                </span>
+                            </div>
+                            <label class="flex flex-col gap-1 text-xs">
+                                <span class="text-white/65">추가 말투·성격 보충 메모 (선택)</span>
+                                <input
+                                    type="text"
+                                    bind:value={selectedProfile.personalityHint}
+                                    onchange={() => scheduleIpariTownSave()}
+                                    placeholder="강조하고 싶은 말버릇이 있을 때만 추가 (예: 무뚝뚝한 반말, 은근한 집착)"
+                                    class="px-2.5 py-1.5 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white"
+                                />
+                            </label>
                         </div>
                     {:else if selectedProfile.kind === 'custom' || selectedProfile.kind === 'actor'}
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                             <label class="flex flex-col gap-1">
-                                <span class="text-white/65">최근 채팅을 읽어 올 본편 봇 연결</span>
+                                <span class="text-white/65">최근 채팅·시트를 읽어 올 본편 봇 연결</span>
                                 <select
                                     bind:value={selectedProfile.chaId}
                                     onchange={() => scheduleIpariTownSave()}
@@ -901,7 +956,7 @@
                                 </select>
                             </label>
                             <label class="flex flex-col gap-1">
-                                <span class="text-white/65">추가 말투·성격 보충 메모 (비워 두면 봇 시트·로어북 자동 참고)</span>
+                                <span class="text-white/65">추가 말투·성격 보충 메모 (선택)</span>
                                 <input
                                     type="text"
                                     bind:value={selectedProfile.personalityHint}
@@ -910,6 +965,105 @@
                                     class="px-2.5 py-1.5 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white"
                                 />
                             </label>
+                        </div>
+                    {/if}
+
+                    <!-- Per-Resident Character Sheet / Lorebook Source Picker -->
+                    {#if linkedBotForSelected && selectedProfile.kind !== 'persona'}
+                        {@const selectedCount = selectedProfile.selectedLoreIds?.length ?? 0}
+                        {@const readDescOn = selectedProfile.readDescription !== false}
+                        <div class="rounded-xl bg-[#0e1018]/90 border border-white/10 overflow-hidden">
+                            <button
+                                type="button"
+                                class="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-white/5"
+                                onclick={() => {
+                                    showLoreSourceBox = !showLoreSourceBox
+                                }}
+                            >
+                                <span class="font-semibold text-white/85 truncate">
+                                    📖 캐해 참고 소스 · {readDescOn ? '디스크립션 ON' : '디스크립션 OFF'} · {selectedCount > 0 ? `로어북 ${selectedCount}개 지정` : '로어북 자동'}
+                                </span>
+                                <span class="text-[11px] text-white/50 shrink-0">
+                                    {showLoreSourceBox ? '접기 ▲' : '고르기 ▼'}
+                                </span>
+                            </button>
+
+                            {#if showLoreSourceBox}
+                                <div class="px-3 pb-3 pt-1 border-t border-white/10 flex flex-col gap-2 text-xs">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={readDescOn}
+                                                onchange={(e) => {
+                                                    if (!selectedProfile) return
+                                                    selectedProfile.readDescription = (e.currentTarget as HTMLInputElement).checked
+                                                    scheduleIpariTownSave()
+                                                }}
+                                                class="accent-emerald-500"
+                                            />
+                                            <span class="text-white/90 font-medium">
+                                                본편 디스크립션·성격 읽기 (최대 3,200자)
+                                            </span>
+                                        </label>
+
+                                        {#if selectedCount > 0}
+                                            <button
+                                                type="button"
+                                                class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-amber-200"
+                                                onclick={() => clearLoreSelection()}
+                                            >
+                                                로어북 선택 초기화 (자동으로)
+                                            </button>
+                                        {/if}
+                                    </div>
+
+                                    {#if selectableLoresForSelected.length > 0}
+                                        <div class="flex flex-col gap-1.5">
+                                            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                                <span class="text-[11px] text-white/60">
+                                                    읽을 로어북 항목 선택 (비워 두면 이름·상시 로어북 자동 읽기, 체크하면 선택한 항목만 전문 읽기)
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    bind:value={loreSearchQuery}
+                                                    placeholder="로어북 검색…"
+                                                    class="w-36 px-2 py-0.5 rounded-lg bg-[#141622] border border-white/15 text-[11px] text-white"
+                                                />
+                                            </div>
+                                            <div class="max-h-40 overflow-y-auto flex flex-col gap-1 pr-1">
+                                                {#each filteredSelectableLores as entry (entry.refId)}
+                                                    {@const checked = Boolean(
+                                                        selectedProfile.selectedLoreIds?.includes(entry.refId)
+                                                    )}
+                                                    <label
+                                                        class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg border cursor-pointer transition-colors {checked
+                                                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-100'
+                                                            : 'bg-[#141622]/80 border-white/8 text-white/75 hover:bg-white/5'}"
+                                                    >
+                                                        <span class="flex items-center gap-1.5 min-w-0">
+                                                            <input
+                                                                type="checkbox"
+                                                                {checked}
+                                                                onchange={() => toggleLoreSelection(entry.refId)}
+                                                                class="accent-emerald-500 shrink-0"
+                                                            />
+                                                            <span class="truncate">{entry.label}</span>
+                                                        </span>
+                                                        <span class="text-[10px] text-white/45 shrink-0">
+                                                            {entry.charLength.toLocaleString()}자
+                                                        </span>
+                                                    </label>
+                                                {/each}
+                                            </div>
+                                        </div>
+                                    {:else}
+                                        <div class="text-[11px] text-white/45">
+                                            이 봇에 선택할 수 있는 캐릭터 로어북 항목이 없어요.
+                                        </div>
+                                    {/if}
+                                </div>
+                            {/if}
                         </div>
                     {/if}
 
@@ -1000,15 +1154,20 @@
                                     <div
                                         class="relative w-28 h-28 mx-auto rounded-xl border border-white/10 flex items-center justify-center overflow-hidden bg-[repeating-conic-gradient(#1c1f2e_0%_25%,#141622_0%_50%)] bg-[length:14px_14px]"
                                     >
-                                        {#if previewUrl}
+                                        {#if previewUrl && savedAsset && !ipariTownStore.brokenAssetPaths[savedAsset]}
                                             <img
                                                 src={previewUrl}
                                                 alt={p.label}
+                                                onerror={() => markIpariAssetBroken(savedAsset)}
                                                 class="w-full h-full object-contain {isThisGenerating
                                                     ? 'opacity-40'
                                                     : ''}"
                                                 style="image-rendering: pixelated;"
                                             />
+                                        {:else if savedAsset && ipariTownStore.brokenAssetPaths[savedAsset]}
+                                            <span class="px-2 text-center text-[10px] leading-tight text-amber-200/80">
+                                                이전 버전 정리로 누락됨<br />[리롤]로 다시 뽑기
+                                            </span>
                                         {:else}
                                             <span class="text-[11px] text-white/30">비어 있음</span>
                                         {/if}

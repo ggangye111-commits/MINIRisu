@@ -50,6 +50,10 @@ export interface IpariResidentProfile {
     appearanceTags: string
     /** Optional short personality / speech hint for custom or actor residents */
     personalityHint?: string
+    /** Whether to read linked bot's description/personality (default true) */
+    readDescription?: boolean
+    /** Optional explicit lorebook entry IDs to read for this resident (empty/undefined = auto-match) */
+    selectedLoreIds?: string[]
     pinned: boolean
     hidden?: boolean
     /** Saved Risu asset paths (`saveAsset`) per chibi pose */

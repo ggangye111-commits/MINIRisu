@@ -552,6 +552,9 @@ async function cleanChunks(options:{
         for (const asset of assets) {
             try {
                 const n = getBasename(asset.name)
+                if (n.startsWith('ipari_chibi_')) {
+                    continue
+                }
                 if (!uncleanable.has(n)) {
                     await remove('assets/' + asset.name, { baseDir: BaseDirectory.AppData })
                 }

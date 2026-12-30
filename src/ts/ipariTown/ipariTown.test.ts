@@ -33,7 +33,7 @@ import {
     removeBackgroundFromRgbaBuffer,
     stripUserTaggingGuideSections,
 } from './ipariChibiGenerator'
-import { stripChatNoiseForDigest } from './ipariDialogue'
+import { safeParseLlmJson, stripChatNoiseForDigest } from './ipariDialogue'
 import { clampPointToRoomWalkable, getIpariRoom, getSubmergeZoneAt } from './ipariRooms'
 import {
     DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
@@ -302,5 +302,14 @@ describe('Prompt Builder, AssetMaid Bridge & Chat Digest Sanitizer', () => {
         expect(clean).not.toContain('secret plan')
         expect(clean).not.toContain('am-illustration-projection')
         expect(clean).toContain('早川アキ')
+    })
+
+    it('recovers truncated and trailing-comma subModel JSON via safeParseLlmJson', () => {
+        const truncated =
+            '```json\n{"mumbles":[{"speakerId":"a","text":"귤 까먹는 중","emote":"🍊",}],"huddle":{"topicHint":"수다","lines":[{"speakerId":"a","text":"잘 지냈어?","pose":"normal","listenerId":"b","listenerReaction":"shock"},{"speakerId":"b","text":"어, 방금'
+        const parsed = safeParseLlmJson(truncated)
+        expect(parsed.mumbles).toHaveLength(1)
+        expect(parsed.mumbles[0].text).toBe('귤 까먹는 중')
+        expect(parsed.huddle.lines.length).toBeGreaterThanOrEqual(1)
     })
 })

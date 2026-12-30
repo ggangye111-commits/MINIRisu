@@ -83,7 +83,7 @@
 </script>
 
 <div
-    class="fixed inset-0 z-[1200] bg-[#0b0c12]/95 backdrop-blur-md flex flex-col text-[#f4f2ec] overflow-hidden"
+    class="fixed inset-0 z-[1200] bg-[#0b0c12]/98 flex flex-col text-[#f4f2ec] overflow-hidden"
 >
     <!-- Top Control Bar -->
     <header
@@ -205,7 +205,7 @@
                 {@const secondaryImg = getBestPortraitUrl(secondary, secondaryPose)}
 
                 <div
-                    class="mt-3 sm:mt-0 sm:absolute sm:inset-x-3 sm:bottom-3 z-[980] rounded-2xl bg-[#11131d]/95 border border-emerald-400/35 shadow-2xl p-3 sm:p-4 flex flex-col gap-2.5 backdrop-blur-md"
+                    class="mt-3 sm:mt-0 sm:absolute sm:inset-x-3 sm:bottom-3 z-[980] rounded-2xl bg-[#11131d]/97 border border-emerald-400/35 shadow-2xl p-3 sm:p-4 flex flex-col gap-2.5"
                 >
                     <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
                         <div class="flex items-center gap-2.5 min-w-0">

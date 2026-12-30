@@ -53,7 +53,7 @@ import { initMobileGesture } from "./hotkey";
 import { fetch as TauriHTTPFetch } from '@tauri-apps/plugin-http';
 import { moduleUpdate } from "./process/modules";
 import type { AccountStorage } from "./storage/accountStorage";
-import { getColdStorageItem, makeColdData } from "./process/coldstorage.svelte";
+import { getColdStorageItem, makeColdData, pluginStorage } from "./process/coldstorage.svelte";
 import { isTauri, isNodeServer } from "./platform";
 import { isLocalNetworkUrl } from "./network/localNetwork";
 import { decodeProxyJobWsChunk, formatProxyStreamErrorMessage, parseProxyJobWsEvent } from "./network/proxyJobWs";
@@ -1287,7 +1287,33 @@ export async function getUncleanables(db: Database, uptype: 'basename' | 'pure' 
         }
     }
 
-    return getUncleanablesSync(db, uptype, { chars });
+    // Protect Ipari Town chibi sprites stored in pluginStorage so cleanChunks() never deletes them
+    const extraAssets: string[] = []
+    try {
+        const ipariRaw = await pluginStorage.getItem('minirisu:ipari-town:v1')
+        if (typeof ipariRaw === 'string' && ipariRaw.trim()) {
+            const parsed = JSON.parse(ipariRaw)
+            if (parsed?.profiles && typeof parsed.profiles === 'object') {
+                for (const prof of Object.values<any>(parsed.profiles)) {
+                    if (!prof || typeof prof !== 'object') continue
+                    if (prof.sprites && typeof prof.sprites === 'object') {
+                        for (const p of Object.values<any>(prof.sprites)) {
+                            if (typeof p === 'string' && p) extraAssets.push(p)
+                        }
+                    }
+                    if (prof.previousSprites && typeof prof.previousSprites === 'object') {
+                        for (const p of Object.values<any>(prof.previousSprites)) {
+                            if (typeof p === 'string' && p) extraAssets.push(p)
+                        }
+                    }
+                }
+            }
+        }
+    } catch {
+        // Ignore parse/storage errors so normal cleanup never crashes
+    }
+
+    return getUncleanablesSync(db, uptype, { chars, extraAssets });
 }
 
 /**
@@ -1298,7 +1324,8 @@ export async function getUncleanables(db: Database, uptype: 'basename' | 'pure' 
  * @returns {Promise<string[]>} - An array of uncleanable resources.
  */
 export function getUncleanablesSync(db: Database, uptype: 'basename' | 'pure' = 'basename', options?:{
-    chars: (character|groupChat)[],
+    chars?: (character|groupChat)[],
+    extraAssets?: string[],
 }) {
     const uncleanable = new Set<string>();
 
@@ -1400,6 +1427,11 @@ export function getUncleanablesSync(db: Database, uptype: 'basename' | 'pure' = 
             if (preset?.image) {
                 addUncleanable(preset.image);
             }
+        }
+    }
+    if (options?.extraAssets) {
+        for (const assetPath of options.extraAssets) {
+            addUncleanable(assetPath);
         }
     }
     return Array.from(uncleanable);

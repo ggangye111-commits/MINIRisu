@@ -31,21 +31,44 @@ export function getActivePersonaName(): string {
     return name || '유저'
 }
 
-export function stripChatNoiseForDigest(raw: string): string {
+export function getActivePersonaSummary(): string {
+    const db = DBState.db
+    if (!db) return ''
+    const persona = db.personas?.[db.selectedPersona ?? 0]
+    const raw = (persona?.personaPrompt || db.personaPrompt || '').trim()
     if (!raw) return ''
-    return raw
+    const userName = getActivePersonaName()
+    return stripChatNoiseForDigest(raw, { userName, keepHeaders: true }).slice(0, 420)
+}
+
+export function stripChatNoiseForDigest(
+    raw: string,
+    opts?: { userName?: string; charName?: string; keepHeaders?: boolean }
+): string {
+    if (!raw) return ''
+    const userName = opts?.userName || getActivePersonaName()
+    const charName = opts?.charName || ''
+    let text = raw
         .replace(/<Thoughts>[\s\S]*?<\/Thoughts>/gi, ' ')
         .replace(/<think>[\s\S]*?<\/think>/gi, ' ')
         .replace(/<style[\s\S]*?<\/style>/gi, ' ')
         .replace(/<script[\s\S]*?<\/script>/gi, ' ')
         .replace(/<div class="am-illustration-projection"[\s\S]*?<\/div>/gi, ' ')
         .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/\{\{\s*user\s*\}\}/gi, userName)
+    if (charName) {
+        text = text.replace(/\{\{\s*char\s*\}\}/gi, charName)
+    }
+    text = text
         .replace(/<[^>]+>/g, ' ')
         .replace(/\{\{[^}]*\}\}/g, ' ')
         .replace(/\[Scene\|[^\]]*\]/gi, ' ')
-        .replace(/^#{1,6}\s+.*$/gm, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
+    if (!opts?.keepHeaders) {
+        text = text.replace(/^#{1,6}\s+.*$/gm, ' ')
+    } else {
+        text = text.replace(/^#{1,6}\s+/gm, '[')
+    }
+    return text.replace(/\s+/g, ' ').trim()
 }
 
 function findLatestLoadedChat(char: character): Chat | null {
@@ -65,6 +88,45 @@ function findLatestLoadedChat(char: character): Chat | null {
     return null
 }
 
+const LORE_META_EXCLUDE_RE =
+    /(?:^__ASSET_MAID|^(?:lb-xnai|asset-maid)|tagging\s*guide|for\s*\{\{\s*user\s*\}\}|\btr\.rule|image\s*tag|상태창|지침|규칙|memory\s*note|기억\s*노트)/iu
+
+export function getLoreEntryRefId(lore: any, idx: number): string {
+    if (lore?.id && typeof lore.id === 'string' && lore.id.trim()) {
+        return lore.id.trim()
+    }
+    const label = String(lore?.comment || lore?.key || '').trim().slice(0, 60)
+    return `idx:${idx}:${label}`
+}
+
+export interface SelectableLoreEntry {
+    refId: string
+    label: string
+    keyHint: string
+    charLength: number
+    alwaysActive: boolean
+}
+
+export function listSelectableLoreEntriesForChar(char: character | undefined): SelectableLoreEntry[] {
+    if (!char || !Array.isArray(char.globalLore)) return []
+    const out: SelectableLoreEntry[] = []
+    char.globalLore.forEach((l: any, idx: number) => {
+        if (!l || l.mode === 'folder') return
+        if (typeof l.content !== 'string' || !l.content.trim()) return
+        const title = `${l.comment || ''} ${l.key || ''} ${l.secondkey || ''}`.trim()
+        if (LORE_META_EXCLUDE_RE.test(title)) return
+        const label = String(l.comment || l.key || `로어북 #${idx + 1}`).trim()
+        out.push({
+            refId: getLoreEntryRefId(l, idx),
+            label,
+            keyHint: String(l.key || '').trim(),
+            charLength: l.content.trim().length,
+            alwaysActive: l.alwaysActive === true,
+        })
+    })
+    return out
+}
+
 export function buildResidentContextDigest(profile: IpariResidentProfile): ResidentContextDigest {
     const chars = DBState.db?.characters ?? []
     const linkedChar = profile.chaId
@@ -75,48 +137,101 @@ export function buildResidentContextDigest(profile: IpariResidentProfile): Resid
         : undefined
 
     const customHint = (profile.personalityHint || '').trim()
+    const userName = getActivePersonaName()
     let sheetSummary = ''
     if (linkedChar) {
-        const rawDesc = [linkedChar.personality, linkedChar.desc]
-            .filter(Boolean)
-            .join('\n')
-        const cleanedDesc = stripChatNoiseForDigest(rawDesc)
-        const loreMetaExclude =
-            /(?:^__ASSET_MAID|^(?:lb-xnai|asset-maid)|tagging\s*guide|for\s*\{\{\s*user\s*\}\}|\btr\.rule|image\s*tag|상태창|지침|규칙)/iu
+        const charName = profile.name || linkedChar.name || ''
+        const shouldReadDesc = profile.readDescription !== false
+        const cleanedDesc = shouldReadDesc
+            ? stripChatNoiseForDigest(
+                  [linkedChar.personality, linkedChar.desc, linkedChar.scenario]
+                      .filter(Boolean)
+                      .join('\n'),
+                  {
+                      userName,
+                      charName,
+                      keepHeaders: true,
+                  }
+              ).slice(0, 3200)
+            : ''
+        const cleanedSpeech =
+            shouldReadDesc && linkedChar.mesExample
+                ? stripChatNoiseForDigest(linkedChar.mesExample, {
+                      userName,
+                      charName,
+                      keepHeaders: false,
+                  }).slice(0, 500)
+                : ''
 
-        // Collect character-relevant lorebook entries (for both sim-bot actors and single-bot profile lores!)
-        const matchedLores = (linkedChar.globalLore ?? [])
-            .filter((l: any) => {
-                if (!l || typeof l.content !== 'string' || !l.content.trim()) return false
-                const title = `${l.comment || ''} ${l.key || ''}`.trim()
-                if (loreMetaExclude.test(title)) return false
-                if (profile.kind === 'actor') {
-                    return (
-                        (l.comment && l.comment.includes(profile.name)) ||
-                        (l.key && l.key.includes(profile.name))
-                    )
+        const manualLoreIds = Array.isArray(profile.selectedLoreIds)
+            ? new Set(profile.selectedLoreIds.filter(Boolean))
+            : null
+        const hasManualLoreSelection = Boolean(manualLoreIds && manualLoreIds.size > 0)
+
+        const allLores = Array.isArray(linkedChar.globalLore) ? linkedChar.globalLore : []
+        const nameLower = profile.name.toLowerCase()
+        const pickedLoreTexts: string[] = []
+
+        allLores.forEach((l: any, idx: number) => {
+            if (!l || l.mode === 'folder') return
+            if (typeof l.content !== 'string' || !l.content.trim()) return
+            const refId = getLoreEntryRefId(l, idx)
+
+            if (hasManualLoreSelection) {
+                if (!manualLoreIds!.has(refId)) return
+                const entryLabel = String(l.comment || l.key || '').trim()
+                const body = stripChatNoiseForDigest(l.content, {
+                    userName,
+                    charName,
+                    keepHeaders: true,
+                }).slice(0, 2500)
+                if (body) {
+                    pickedLoreTexts.push(entryLabel ? `[${entryLabel}] ${body}` : body)
                 }
-                return (
-                    l.alwaysActive === true ||
-                    (l.comment && l.comment.includes(profile.name)) ||
-                    (l.key && l.key.includes(profile.name))
-                )
-            })
-            .slice(0, 3)
-            .map((l: any) => stripChatNoiseForDigest(l.content).slice(0, 260))
-            .filter(Boolean)
-            .join(' / ')
+                return
+            }
+
+            // Auto-match when user hasn't explicitly picked specific lore entries
+            if (pickedLoreTexts.length >= 6) return
+            const title = `${l.comment || ''} ${l.key || ''} ${l.secondkey || ''}`.trim()
+            if (LORE_META_EXCLUDE_RE.test(title)) return
+            const titleLower = title.toLowerCase()
+            const matched =
+                profile.kind === 'actor'
+                    ? Boolean(nameLower && titleLower.includes(nameLower))
+                    : l.alwaysActive === true || Boolean(nameLower && titleLower.includes(nameLower))
+            if (!matched) return
+            const entryLabel = String(l.comment || l.key || '').trim()
+            const body = stripChatNoiseForDigest(l.content, {
+                userName,
+                charName,
+                keepHeaders: true,
+            }).slice(0, 1200)
+            if (body) {
+                pickedLoreTexts.push(entryLabel ? `[${entryLabel}] ${body}` : body)
+            }
+        })
+
+        const loreJoined = pickedLoreTexts.join('\n').slice(0, hasManualLoreSelection ? 6000 : 3000)
 
         if (profile.kind === 'actor') {
-            sheetSummary = [matchedLores, cleanedDesc.slice(0, 360)]
+            sheetSummary = [
+                loreJoined,
+                cleanedDesc,
+                cleanedSpeech ? `[말투 예시] ${cleanedSpeech}` : '',
+            ]
                 .filter(Boolean)
-                .join(' | ')
-                .slice(0, 760)
+                .join('\n')
+                .slice(0, 6500)
         } else {
-            sheetSummary = [cleanedDesc.slice(0, 500), matchedLores]
+            sheetSummary = [
+                cleanedDesc,
+                cleanedSpeech ? `[말투 예시] ${cleanedSpeech}` : '',
+                loreJoined,
+            ]
                 .filter(Boolean)
-                .join(' | ')
-                .slice(0, 760)
+                .join('\n')
+                .slice(0, 6500)
         }
     }
 
@@ -171,17 +286,129 @@ function extractJsonBlock(raw: string): string {
         .trim()
     const fenced = stripped.match(/```(?:json)?\s*([\s\S]*?)```/i)
     if (fenced?.[1]) return fenced[1].trim()
-    const objStart = stripped.indexOf('{')
-    const objEnd = stripped.lastIndexOf('}')
-    const arrStart = stripped.indexOf('[')
-    const arrEnd = stripped.lastIndexOf(']')
-    if (arrStart >= 0 && arrEnd > arrStart && (objStart < 0 || arrStart < objStart)) {
-        return stripped.slice(arrStart, arrEnd + 1)
+    // Handle truncated fenced block (opening ```json without closing ```)
+    const openFence = stripped.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+    const objStart = openFence.indexOf('{')
+    const arrStart = openFence.indexOf('[')
+    if (arrStart >= 0 && (objStart < 0 || arrStart < objStart)) {
+        return openFence.slice(arrStart)
     }
-    if (objStart >= 0 && objEnd > objStart) {
-        return stripped.slice(objStart, objEnd + 1)
+    if (objStart >= 0) {
+        return openFence.slice(objStart)
     }
-    return stripped
+    return openFence
+}
+
+function sanitizeJsonText(src: string): string {
+    // Escape raw newlines/tabs inside JSON string literals & strip trailing commas
+    let out = ''
+    let inStr = false
+    let escaped = false
+    for (let i = 0; i < src.length; i++) {
+        const ch = src[i]
+        if (inStr) {
+            if (escaped) {
+                out += ch
+                escaped = false
+            } else if (ch === '\\') {
+                out += ch
+                escaped = true
+            } else if (ch === '"') {
+                out += ch
+                inStr = false
+            } else if (ch === '\n') {
+                out += '\\n'
+            } else if (ch === '\r') {
+                out += '\\r'
+            } else if (ch === '\t') {
+                out += '\\t'
+            } else {
+                out += ch
+            }
+        } else {
+            if (ch === '"') inStr = true
+            out += ch
+        }
+    }
+    return out.replace(/,\s*([}\]])/g, '$1')
+}
+
+function closeTruncatedJson(src: string): string {
+    const stack: string[] = []
+    let inStr = false
+    let escaped = false
+    for (let i = 0; i < src.length; i++) {
+        const ch = src[i]
+        if (inStr) {
+            if (escaped) {
+                escaped = false
+            } else if (ch === '\\') {
+                escaped = true
+            } else if (ch === '"') {
+                inStr = false
+            }
+        } else {
+            if (ch === '"') {
+                inStr = true
+            } else if (ch === '{') {
+                stack.push('}')
+            } else if (ch === '[') {
+                stack.push(']')
+            } else if ((ch === '}' || ch === ']') && stack.length > 0 && stack[stack.length - 1] === ch) {
+                stack.pop()
+            }
+        }
+    }
+    let repaired = src.trimEnd()
+    if (inStr) {
+        if (escaped) repaired = repaired.slice(0, -1)
+        repaired += '"'
+    }
+    // Remove dangling comma, colon, or unfinished key before closing brackets
+    repaired = repaired
+        .replace(/,\s*$/, '')
+        .replace(/,\s*"[^"]*"\s*:\s*$/, '')
+        .replace(/,\s*"[^"]*"\s*$/, '')
+        .replace(/:\s*$/, ': null')
+    while (stack.length > 0) {
+        repaired += stack.pop()
+    }
+    return repaired.replace(/,\s*([}\]])/g, '$1')
+}
+
+export function safeParseLlmJson(raw: string): any {
+    const extracted = extractJsonBlock(raw)
+    try {
+        return JSON.parse(extracted)
+    } catch {
+        // Retry after sanitizing control chars & trailing commas
+    }
+
+    const sanitized = sanitizeJsonText(extracted)
+    try {
+        return JSON.parse(sanitized)
+    } catch {
+        // Retry closing truncated JSON (e.g. if subModel hit maxTokens mid-output)
+    }
+
+    try {
+        return JSON.parse(closeTruncatedJson(sanitized))
+    } catch {
+        // Last resort: rewind to the last complete '}' or ']' before truncation
+    }
+
+    for (let cut = sanitized.length - 1; cut > 2; cut--) {
+        const ch = sanitized[cut]
+        if (ch !== '}' && ch !== ']') continue
+        const prefix = sanitized.slice(0, cut + 1)
+        try {
+            return JSON.parse(closeTruncatedJson(prefix))
+        } catch {
+            // Keep rewinding
+        }
+    }
+
+    return JSON.parse(sanitized)
 }
 
 function normalizePose(val: unknown): IpariChibiPose {
@@ -245,6 +472,7 @@ export async function generateRoomAmbienceBundle(args: {
 
     const room = getIpariRoom(args.roomId)
     const userName = getActivePersonaName()
+    const userPersonaSummary = getActivePersonaSummary()
     const digests = active.slice(0, 5).map(buildResidentContextDigest)
 
     const huddleCast =
@@ -267,10 +495,14 @@ export async function generateRoomAmbienceBundle(args: {
         `당신은 도트 라운지 '🌿 이파리 타운'의 연출 작가입니다. 동물의 숲 주민들처럼 살아 숨 쉬는 짧은 혼잣말과, 유저가 몰래 엿보는 2~3인 수다·신경전 대본을 작성합니다.`,
         `현재 장소: ${room.name} (${room.ambience})`,
         `유저 이름: ${userName}`,
+        ...(userPersonaSummary
+            ? [`유저 프로필 (성별·호칭·특징 엄수): ${userPersonaSummary}`]
+            : []),
         ``,
         `규칙:`,
-        `1. 각 캐릭터 고유의 말투(반말/존댓말, 어투, 성격)를 자연스럽게 지킨 한국어 구어체만 쓰세요.`,
-        `2. "(질투하며)", "(화들짝)" 같은 괄호 지문이나 ", 야.", ", 내 거." 같은 어색한 번역투는 절대 쓰지 마세요.`,
+        `1. 각 캐릭터의 설정·성격·말투(반말/존댓말, 말버릇, 원작·시트 캐해)를 철저히 지킨 한국어 구어체만 쓰세요. 임의로 성격을 순화하거나 딴사람처럼 말하지 마세요.`,
+        `2. 유저(${userName})의 성별과 호칭은 반드시 위 '유저 프로필'을 정확히 따르세요. 성별을 멋대로 추측하거나 바꿔 부르지 마세요.`,
+        `3. "(질투하며)", "(화들짝)" 같은 괄호 지문이나 ", 야.", ", 내 거." 같은 어색한 번역투는 절대 쓰지 마세요.`,
         `3. mumbles 배열: 방에 있는 캐릭터별로 아주 짧은 혼잣말 1~2개씩(10~26자, 예: 귤 까먹기, 온천 물 온도, ${userName} 생각 등).`,
         ...(huddleCast.length >= 2
             ? [
@@ -280,12 +512,13 @@ export async function generateRoomAmbienceBundle(args: {
                   `   - aftermath에는 대화가 끝난 뒤 각 캐릭터의 기분(mood: "happy" | "grumpy" | "blush")과 돌아다니며 중얼거릴 10~24자 궁시렁/해피 혼잣말(mutter)을 적으세요.`,
               ]
             : [`4. 방에 1명뿐이므로 huddle은 null로 두세요.`]),
-        `5. 반드시 아래 JSON 객체만 출력하세요:`,
-        `{"mumbles":[{"speakerId":"...","text":"짧은 혼잣말","emote":"🍊"|"💭"|"✨"|"♨️"|"🎵"}],"huddle":${
+        `5. 반드시 순수 JSON 객체 하나만 출력하세요(설명·코드블록 금지, 대사 안에 큰따옴표 대신 작은따옴표 사용):`,
+        `{"mumbles":[{"speakerId":"캐릭터ID","text":"짧은 혼잣말","emote":"💭"}],"huddle":${
             huddleCast.length >= 2
-                ? `{"topicHint":"한줄 주제","badgeEmote":"..."|"!"|"💢"|"✨","lines":[{"speakerId":"...","text":"대사 (18~52자)","pose":"normal"|"happy"|"jealous","emote":"💢"|"❤️"|"✨"|"❗"|"💦","listenerId":"듣는 상대 speakerId","listenerReaction":"shock"|"fume"|"blush"|"happy"|"sweat"|"none"}],"aftermath":{"speakerId":{"mood":"happy"|"grumpy"|"blush","mutter":"대화 뒤 혼잣말"}}}`
+                ? `{"topicHint":"한줄 주제","badgeEmote":"...","lines":[{"speakerId":"화자ID","text":"대사 (18~52자)","pose":"normal","emote":"💢","listenerId":"듣는상대ID","listenerReaction":"shock"}],"aftermath":{"화자ID":{"mood":"happy","mutter":"대화 뒤 혼잣말"}}}`
                 : 'null'
         }}`,
+        `   (pose: normal/happy/jealous 중 택1, listenerReaction: shock/fume/blush/happy/sweat/none 중 택1, mood: happy/grumpy/blush 중 택1)`,
     ].join('\n')
 
     const res = await requestChatData(
@@ -297,7 +530,7 @@ export async function generateRoomAmbienceBundle(args: {
             bias: {},
             useStreaming: false,
             noMultiGen: true,
-            maxTokens: 1100,
+            maxTokens: 2400,
             temperature: 0.85,
         },
         'submodel',
@@ -308,7 +541,7 @@ export async function generateRoomAmbienceBundle(args: {
         throw new Error(res.type === 'fail' ? res.result : '보조모델 응답이 비어 있습니다.')
     }
 
-    const parsed = JSON.parse(extractJsonBlock(res.result))
+    const parsed = safeParseLlmJson(res.result)
 
     const mumbles: IpariMumbleItem[] = []
     if (Array.isArray(parsed?.mumbles)) {
@@ -403,6 +636,7 @@ export async function generatePropReactionLines(args: {
 
     const room = getIpariRoom(args.roomId)
     const userName = getActivePersonaName()
+    const userPersonaSummary = getActivePersonaSummary()
     const digests = active.map(buildResidentContextDigest)
     const itemDesc = args.label && args.label !== args.emoji ? `${args.emoji} (${args.label})` : args.emoji
 
@@ -416,10 +650,11 @@ export async function generatePropReactionLines(args: {
                 {
                     role: 'system',
                     content: [
-                        `유저(${userName})가 '${room.name}' 바닥에 소품 [${itemDesc}]을(를) 툭 놓고 갔습니다!`,
-                        `방에 있는 각 캐릭터가 본인 말투 그대로 황당해하거나, 좋아하거나, 경악하거나, 장난치는 짧은 반응 한 줄(12~38자)을 쓰세요.`,
-                        `괄호 지문이나 번역투(", 야.") 금지. 반드시 JSON 배열만 출력:`,
-                        `[{"speakerId":"...","text":"반응 대사","pose":"normal"|"happy"|"jealous","emote":"❗"|"💢"|"❤️"|"💦"|"✨","reaction":"shock"|"fume"|"blush"|"happy"|"sweat"|"none"}]`,
+                        `유저(${userName}${userPersonaSummary ? ` — ${userPersonaSummary.slice(0, 180)}` : ''})가 '${room.name}' 바닥에 소품 [${itemDesc}]을(를) 툭 놓고 갔습니다!`,
+                        `방에 있는 각 캐릭터가 시트의 성격·말투·캐해를 철저히 지켜 황당해하거나, 좋아하거나, 경악하거나, 장난치는 짧은 반응 한 줄(12~38자)을 쓰세요. 유저 성별·호칭을 임의로 바꾸지 마세요.`,
+                        `괄호 지문이나 번역투(", 야.") 금지. 순수 JSON 배열만 출력(대사 안 큰따옴표 대신 작은따옴표 사용):`,
+                        `[{"speakerId":"캐릭터ID","text":"반응 대사","pose":"normal","emote":"❗","reaction":"shock"}]`,
+                        `(pose: normal/happy/jealous, reaction: shock/fume/blush/happy/sweat/none 중 택1)`,
                     ].join('\n'),
                 },
                 { role: 'user', content: rosterPrompt },
@@ -427,7 +662,7 @@ export async function generatePropReactionLines(args: {
             bias: {},
             useStreaming: false,
             noMultiGen: true,
-            maxTokens: 420,
+            maxTokens: 1400,
             temperature: 0.9,
         },
         'submodel',
@@ -438,7 +673,7 @@ export async function generatePropReactionLines(args: {
         throw new Error(res.type === 'fail' ? res.result : '소품 반응 생성 실패')
     }
 
-    const parsed = JSON.parse(extractJsonBlock(res.result))
+    const parsed = safeParseLlmJson(res.result)
     if (!Array.isArray(parsed)) return []
 
     const out: IpariPropReactionLine[] = []
@@ -477,6 +712,7 @@ export async function requestIpariVnDialogueTurn(args: {
 }): Promise<IpariVnReplyPayload> {
     const room = getIpariRoom(args.roomId)
     const userName = getActivePersonaName()
+    const userPersonaSummary = getActivePersonaSummary()
     const p1 = buildResidentContextDigest(args.primary)
     const p2 = args.secondary ? buildResidentContextDigest(args.secondary) : null
 
@@ -488,6 +724,9 @@ export async function requestIpariVnDialogueTurn(args: {
     const systemPrompt = [
         `당신은 미니리스 홈 미연시 라운지 '🌿 이파리 타운'에서 유저(${userName})와 직접 마주 보고 대화하는 캐릭터입니다.`,
         `현재 장소: ${room.name} (${room.ambience})`,
+        ...(userPersonaSummary
+            ? [`유저 프로필 (성별·호칭·특징 엄수): ${userPersonaSummary}`]
+            : []),
         ``,
         `[대화 상대 1] speakerId="${p1.id}" | 이름="${p1.name}"`,
         `- 성격·말투: ${p1.personalitySummary}`,
@@ -505,11 +744,11 @@ export async function requestIpariVnDialogueTurn(args: {
             : []),
         ``,
         `집필 규칙:`,
-        `1. 캐릭터 본연의 말투와 거리감, ${userName}를 향한 감정을 살려 미연시 대사창 호흡(2~4문장)으로 자연스럽게 답하세요.`,
+        `1. 캐릭터 시트 본연의 성격·말투·거리감·${userName}를 향한 감정을 철저히 살려 미연시 대사창 호흡(2~4문장)으로 답하세요. 유저 성별·호칭은 반드시 '유저 프로필'을 따르세요.`,
         `2. 번역투 어미(", 야.", ", 내 거.")나 대사 속 괄호 지문은 쓰지 마세요.`,
         `3. choices 배열에는 ${userName}가 이어서 말하거나 행동할 자연스러운 한국어 선택지 3개를 작성하세요(메타 감정 괄호 금지).`,
-        `4. 반드시 아래 JSON 객체만 출력하세요:`,
-        `{"replies":[{"speakerId":"${p1.id}","text":"캐릭터 대사","pose":"normal"|"happy"|"jealous"}],"choices":["선택지 1","선택지 2","선택지 3"]}`,
+        `4. 반드시 순수 JSON 객체만 출력하세요(pose는 normal/happy/jealous 중 택1):`,
+        `{"replies":[{"speakerId":"${p1.id}","text":"캐릭터 대사","pose":"normal"}],"choices":["선택지 1","선택지 2","선택지 3"]}`,
     ].join('\n')
 
     const historyText = args.history
@@ -534,7 +773,7 @@ export async function requestIpariVnDialogueTurn(args: {
             bias: {},
             useStreaming: false,
             noMultiGen: true,
-            maxTokens: 700,
+            maxTokens: 1600,
             temperature: 0.8,
         },
         'submodel',
@@ -545,7 +784,7 @@ export async function requestIpariVnDialogueTurn(args: {
         throw new Error(res.type === 'fail' ? res.result : '보조모델 응답을 받지 못했습니다.')
     }
 
-    const parsed = JSON.parse(extractJsonBlock(res.result))
+    const parsed = safeParseLlmJson(res.result)
     const validMap = new Map<string, IpariResidentProfile>([[args.primary.id, args.primary]])
     if (args.secondary) validMap.set(args.secondary.id, args.secondary)
 

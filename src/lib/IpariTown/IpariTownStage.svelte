@@ -8,6 +8,7 @@
         dragIpariActor,
         grabIpariActor,
         ipariTownStore,
+        markIpariAssetBroken,
         movePersonaToStagePoint,
         openChibiStudio,
         openEavesdropSession,
@@ -124,24 +125,32 @@
         }
     }
 
-    function getSpriteUrlForActor(actor: IpariRuntimeActor): { url: string; isFullSprite: boolean } {
+    function getSpriteUrlForActor(actor: IpariRuntimeActor): {
+        url: string
+        assetPath: string
+        isFullSprite: boolean
+    } {
         const profile = ipariTownStore.data.profiles[actor.id]
-        if (!profile) return { url: '', isFullSprite: false }
-        const poseAsset =
-            profile.sprites?.[actor.pose] ||
-            profile.sprites?.normal ||
-            profile.sprites?.happy ||
-            profile.sprites?.jealous ||
-            profile.sprites?.dangling
-        if (poseAsset) {
+        if (!profile) return { url: '', assetPath: '', isFullSprite: false }
+        const candidates = [
+            profile.sprites?.[actor.pose],
+            profile.sprites?.normal,
+            profile.sprites?.happy,
+            profile.sprites?.jealous,
+            profile.sprites?.dangling,
+        ]
+        for (const poseAsset of candidates) {
+            if (!poseAsset || ipariTownStore.brokenAssetPaths[poseAsset]) continue
             const resolved = resolveIpariAssetUrl(poseAsset)
-            if (resolved) return { url: resolved, isFullSprite: true }
+            if (resolved) return { url: resolved, assetPath: poseAsset, isFullSprite: true }
         }
-        if (profile.fallbackAvatar) {
+        if (profile.fallbackAvatar && !ipariTownStore.brokenAssetPaths[profile.fallbackAvatar]) {
             const avatarUrl = resolveIpariAssetUrl(profile.fallbackAvatar)
-            if (avatarUrl) return { url: avatarUrl, isFullSprite: false }
+            if (avatarUrl) {
+                return { url: avatarUrl, assetPath: profile.fallbackAvatar, isFullSprite: false }
+            }
         }
-        return { url: '', isFullSprite: false }
+        return { url: '', assetPath: '', isFullSprite: false }
     }
 
     function isLikelyOccludedByForeground(actor: IpariRuntimeActor): boolean {
@@ -295,6 +304,7 @@
                         src={spriteInfo.url}
                         alt={actor.name}
                         draggable="false"
+                        onerror={() => markIpariAssetBroken(spriteInfo.assetPath)}
                         class="ipari-pixel h-full w-auto max-w-none object-contain pointer-events-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
                     />
                 {:else}

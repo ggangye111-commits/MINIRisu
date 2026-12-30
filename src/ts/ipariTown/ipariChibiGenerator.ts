@@ -346,13 +346,45 @@ export async function processChibiImageBytes(
     return new Uint8Array(await outBlob.arrayBuffer())
 }
 
+async function hashChibiBytes(pngBytes: Uint8Array): Promise<string> {
+    try {
+        if (typeof crypto !== 'undefined' && crypto.subtle) {
+            const digest = await crypto.subtle.digest(
+                'SHA-256',
+                pngBytes.slice().buffer
+            )
+            return Array.from(new Uint8Array(digest))
+                .slice(0, 16)
+                .map((b) => b.toString(16).padStart(2, '0'))
+                .join('')
+        }
+    } catch {
+        // Fallback below
+    }
+    return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '')
+        : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Persist a chibi sprite PNG with an explicit `ipari_chibi_` prefix so `cleanChunks()`
+ * never prunes it even if pluginStorage hasn't finished flushing yet.
+ */
+export async function saveIpariChibiAsset(
+    pngBytes: Uint8Array,
+    poseHint = 'chibi'
+): Promise<string> {
+    const hashPart = await hashChibiBytes(pngBytes)
+    return await saveAsset(pngBytes, `ipari_chibi_${hashPart}`, `ipari_chibi_${poseHint}.png`)
+}
+
 export async function importChibiSpriteFromFile(
     file: File,
     autoRemoveBg = true
 ): Promise<string> {
     const raw = new Uint8Array(await file.arrayBuffer())
     const processed = await processChibiImageBytes(raw, autoRemoveBg)
-    return await saveAsset(processed, '', 'ipari_chibi.png')
+    return await saveIpariChibiAsset(processed, 'upload')
 }
 
 export function buildChibiPositivePrompt(
@@ -514,7 +546,7 @@ export async function generateChibiPoseWithNovelAi(args: {
     const rawZipOrPng = new Uint8Array(await res.arrayBuffer())
     const extractedPng = extractFirstImageFromNaiResponse(rawZipOrPng, contentType)
     const processedPng = await processChibiImageBytes(extractedPng, cfg.autoRemoveBg)
-    return await saveAsset(processedPng, '', `ipari_chibi_${args.pose}.png`)
+    return await saveIpariChibiAsset(processedPng, args.pose)
 }
 
 export function stripUserTaggingGuideSections(raw: string): string {

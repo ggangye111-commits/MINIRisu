@@ -121,7 +121,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-        class="fixed inset-0 z-[1260] flex flex-col justify-between bg-black/80 backdrop-blur-md text-[#f7f4ee] overflow-hidden"
+        class="fixed inset-0 z-[1260] flex flex-col justify-between bg-black/92 text-[#f7f4ee] overflow-hidden"
         onclick={() => advanceEavesdropLine()}
     >
         <!-- Softly Zoomed Room Backdrop -->
@@ -129,7 +129,8 @@
             src={room.bgUrl}
             alt=""
             aria-hidden="true"
-            class="absolute inset-0 w-full h-full object-cover scale-125 opacity-35 blur-[2px] pointer-events-none"
+            decoding="async"
+            class="absolute inset-0 w-full h-full object-cover scale-115 opacity-28 pointer-events-none"
             style="image-rendering: pixelated;"
         />
         <div
