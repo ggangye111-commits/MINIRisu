@@ -182,3 +182,48 @@ export async function importIpariTownBackupZipBytes(
 
     return { restoredProfiles, restoredSprites }
 }
+
+function sanitizeFileSegment(name: string): string {
+    const cleaned = (name || 'chibi')
+        .replace(/[\\/:*?"<>|\s]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40)
+    return cleaned || 'chibi'
+}
+
+/**
+ * Save a single transparent PNG chibi pose directly to the device Downloads folder.
+ */
+export async function exportChibiPosePng(
+    residentName: string,
+    pose: IpariChibiPose,
+    assetPath: string
+): Promise<string> {
+    const raw = await readImage(assetPath)
+    if (!raw || raw.byteLength === 0) {
+        throw new Error('저장할 치비 투명 PNG 데이터를 찾을 수 없어요.')
+    }
+    const fileName = `${sanitizeFileSegment(residentName)}_${pose}.png`
+    await downloadFile(fileName, raw)
+    return fileName
+}
+
+/**
+ * Save all available transparent PNG poses of a resident to the device Downloads folder.
+ */
+export async function exportAllResidentPosesPng(
+    profile: IpariResidentProfile
+): Promise<string[]> {
+    const poses: IpariChibiPose[] = ['idle', 'happy', 'sulky', 'sleepy']
+    const saved: string[] = []
+    for (const pose of poses) {
+        const assetPath = profile.sprites?.[pose]
+        if (!assetPath) continue
+        const fileName = await exportChibiPosePng(profile.name, pose, assetPath)
+        saved.push(fileName)
+    }
+    if (saved.length === 0) {
+        throw new Error('저장할 치비 도트가 아직 없어요.')
+    }
+    return saved
+}

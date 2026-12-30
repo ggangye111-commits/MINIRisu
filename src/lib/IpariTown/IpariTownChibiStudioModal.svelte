@@ -39,6 +39,8 @@
         transferChibiSprites,
     } from 'src/ts/ipariTown/ipariTownStore.svelte'
     import {
+        exportAllResidentPosesPng,
+        exportChibiPosePng,
         exportIpariTownBackupZip,
         importIpariTownBackupZipBytes,
     } from 'src/ts/ipariTown/ipariTownBackup'
@@ -433,6 +435,30 @@
         }
     }
 
+    async function handleDownloadPosePng(pose: IpariChibiPose) {
+        if (!selectedProfile || busyStatus) return
+        const assetPath = selectedProfile.sprites?.[pose]
+        if (!assetPath) return
+        errorMsg = ''
+        try {
+            const fileName = await exportChibiPosePng(selectedProfile.name, pose, assetPath)
+            flashNotice(`${fileName} 투명 PNG를 다운로드 폴더에 저장했어요.`)
+        } catch (err) {
+            errorMsg = err instanceof Error ? err.message : '투명 PNG 저장 실패'
+        }
+    }
+
+    async function handleDownloadAllPosesPng() {
+        if (!selectedProfile || busyStatus) return
+        errorMsg = ''
+        try {
+            const files = await exportAllResidentPosesPng(selectedProfile)
+            flashNotice(`${selectedProfile.name} 투명 PNG ${files.length}장을 다운로드 폴더에 저장했어요.`)
+        } catch (err) {
+            errorMsg = err instanceof Error ? err.message : '투명 PNG 일괄 저장 실패'
+        }
+    }
+
     function clearPoseSprite(pose: IpariChibiPose) {
         if (!selectedProfile?.sprites?.[pose]) return
         const prev = selectedProfile.sprites[pose]
@@ -802,6 +828,18 @@
                                 <RefreshCwIcon size={13} />
                                 <span>{missingPosesCount === 4 ? '4동작 연속 뽑기' : '4동작 전체 리롤'}</span>
                             </button>
+                            {#if hasAnySprite}
+                                <button
+                                    type="button"
+                                    disabled={Boolean(busyStatus)}
+                                    class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-100 disabled:opacity-45 text-xs font-semibold active:scale-95"
+                                    onclick={() => void handleDownloadAllPosesPng()}
+                                    title="이 주민의 뽑힌 투명 PNG 도트를 다운로드 폴더에 모두 저장합니다"
+                                >
+                                    <DownloadIcon size={13} />
+                                    <span>PNG 모두 저장</span>
+                                </button>
+                            {/if}
                         </div>
                     </div>
 
@@ -936,6 +974,16 @@
                                                 </button>
                                             {/if}
                                             {#if savedAsset}
+                                                <button
+                                                    type="button"
+                                                    disabled={Boolean(busyStatus)}
+                                                    class="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-[10px] text-sky-200 disabled:opacity-40"
+                                                    onclick={() => void handleDownloadPosePng(p.id)}
+                                                    title="투명 배경 PNG 원본 파일로 저장"
+                                                >
+                                                    <DownloadIcon size={10} />
+                                                    <span>저장</span>
+                                                </button>
                                                 <button
                                                     type="button"
                                                     disabled={Boolean(busyStatus)}
