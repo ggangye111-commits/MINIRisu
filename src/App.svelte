@@ -76,6 +76,9 @@
     import { ColorSchemeTypeStore } from './ts/gui/colorscheme';
     import { ebookStealthState, syncEbookStealthRootClass } from './ts/gui/ebookStealthMode.svelte';
     import { chatPolish, syncChatPolishRootClasses } from './ts/gui/chatPolish.svelte';
+    import IpariTownFullscreenModal from './lib/IpariTown/IpariTownFullscreenModal.svelte';
+    import IpariTownChibiStudioModal from './lib/IpariTown/IpariTownChibiStudioModal.svelte';
+    import { ipariTownStore } from './ts/ipariTown/ipariTownStore.svelte';
 
 
   
@@ -404,6 +407,20 @@
     {#if minirisuPanels.alphaChat}
         <AlphaAssistantModal />
         <BackLayer onback={() => { minirisuPanels.alphaChat = false }} />
+    {/if}
+    {#if ipariTownStore.fullscreenOpen && !ebookStealthState.enabled}
+        <IpariTownFullscreenModal />
+        <BackLayer onback={() => {
+            if (ipariTownStore.vnSession) {
+                ipariTownStore.vnSession = null
+            } else {
+                ipariTownStore.fullscreenOpen = false
+            }
+        }} />
+    {/if}
+    {#if ipariTownStore.studioOpen && !ebookStealthState.enabled}
+        <IpariTownChibiStudioModal />
+        <BackLayer onback={() => { ipariTownStore.studioOpen = false }} />
     {/if}
     {#if readingModeState.activeVn}
         <VisualNovelReaderModal session={readingModeState.activeVn} />

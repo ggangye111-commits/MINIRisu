@@ -13,6 +13,7 @@
     import RisuHubIconSkeleton from "./Realm/RealmHubIconSkeleton.svelte";
     import RealmBannerSkeleton from "./Realm/RealmBannerSkeleton.svelte";
     import AlphaGreeting from "../Setting/AlphaGreeting.svelte";
+    import IpariTownWidget from "../IpariTown/IpariTownWidget.svelte";
     import { ebookStealthState, toggleEbookStealthMode } from "src/ts/gui/ebookStealthMode.svelte";
 
     const recentCharacters = $derived.by(() => {
@@ -160,6 +161,8 @@
           {/if}
         </div>
 
+        <IpariTownWidget />
+
         {#if recentCharacters.length > 0}
           <h2 class="text-base font-bold mb-3 risu-home-section">
             <span class="risu-home-heading">최근 읽은 목록</span>
@@ -212,6 +215,7 @@
       {:else}
       <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
       <AlphaGreeting variant="home" />
+      <IpariTownWidget />
       <h1 class="text-2xl font-bold risu-home-section"><span class="risu-home-heading">Recently Uploaded</span><button class="text-base font-medium float-right hover:ring-3 p-1 bg-darkbg rounded-md risu-home-chip" onclick={() => {
         $OpenRealmStore = true
       }}>Get More</button></h1>
