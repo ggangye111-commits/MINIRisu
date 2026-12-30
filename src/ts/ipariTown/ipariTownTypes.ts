@@ -82,6 +82,8 @@ export interface IpariTownPersistedState {
     activeRoomId: IpariRoomId
     homeWidgetCollapsed: boolean
     maxActiveResidents: number
+    /** When true, only pinned residents visit the 4 rooms (randomly sampled up to 0~3 per room even with 100+ pinned!) */
+    pinnedOnlyMode: boolean
     showPersonaChibi: boolean
     autoBanterOnEnter: boolean
     profiles: Record<string, IpariResidentProfile>

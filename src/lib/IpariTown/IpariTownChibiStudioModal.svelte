@@ -1,8 +1,13 @@
 <script lang="ts">
     import { onMount } from 'svelte'
     import {
+        ArrowRightLeftIcon,
+        CheckCircle2Icon,
+        DownloadIcon,
         EyeIcon,
         EyeOffIcon,
+        FolderInputIcon,
+        MegaphoneIcon,
         PinIcon,
         PlusIcon,
         RefreshCwIcon,
@@ -24,12 +29,19 @@
     } from 'src/ts/ipariTown/ipariChibiGenerator'
     import {
         addCustomIpariResident,
+        distributeResidentsAcrossRooms,
         ipariTownStore,
         respawnRoomActors,
         resolveIpariAssetUrl,
         scheduleIpariTownSave,
+        summonResidentToCurrentRoom,
         syncResidentsWithDatabaseAsync,
+        transferChibiSprites,
     } from 'src/ts/ipariTown/ipariTownStore.svelte'
+    import {
+        exportIpariTownBackupZip,
+        importIpariTownBackupZipBytes,
+    } from 'src/ts/ipariTown/ipariTownBackup'
     import {
         DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
         DEFAULT_CHIBI_NEGATIVE_PROMPT,
@@ -39,14 +51,19 @@
     } from 'src/ts/ipariTown/ipariTownTypes'
 
     let searchQuery = $state('')
-    let filterTab = $state<'all' | 'pinned' | 'actors' | 'custom'>('all')
+    // Clean separated tabs so mob actors never clutter main bots!
+    let filterTab = $state<'bots' | 'pinned' | 'actors' | 'custom'>('bots')
+    let selectedSimBotChaId = $state<string>('')
     let selectedId = $state<string>('persona:user')
     let showNaiConfig = $state(false)
+    let showTransferBox = $state(false)
+    let transferTargetId = $state('')
     let newCustomName = $state('')
 
     let busyStatus = $state('')
     let activeGeneratingPose = $state<IpariChibiPose | null>(null)
     let errorMsg = $state('')
+    let noticeMsg = $state('')
     let assetMaidLinked = $state(false)
     let assetMaidModelName = $state('')
 
@@ -57,11 +74,18 @@
             ipariTownStore.data.profiles[ipariTownStore.studioInitialResidentId]
         ) {
             selectedId = ipariTownStore.studioInitialResidentId
+            const p = ipariTownStore.data.profiles[selectedId]
+            if (p?.kind === 'actor') {
+                filterTab = 'actors'
+                if (p.chaId) selectedSimBotChaId = p.chaId
+            } else if (p?.kind === 'custom') {
+                filterTab = 'custom'
+            }
         } else {
-            const firstNonPersona = Object.values(ipariTownStore.data.profiles).find(
-                (p) => p.kind !== 'persona'
+            const firstBot = Object.values(ipariTownStore.data.profiles).find(
+                (p) => p.kind === 'bot'
             )
-            selectedId = firstNonPersona?.id || 'persona:user'
+            selectedId = firstBot?.id || 'persona:user'
         }
         await refreshNaiStatus()
     })
@@ -72,14 +96,56 @@
         assetMaidModelName = eff.model
     }
 
-    let allProfiles = $derived.by(() => {
+    let availableBots = $derived(
+        (DBState.db?.characters ?? []).filter(
+            (c): c is character => Boolean(c && c.type !== 'group' && !c.trashTime && c.chaId)
+        )
+    )
+
+    let botNameByChaId = $derived.by(() => {
+        const m = new Map<string, string>()
+        for (const b of availableBots) {
+            m.set(b.chaId, b.name || 'Unnamed')
+        }
+        return m
+    })
+
+    let pinnedCount = $derived(
+        Object.values(ipariTownStore.data.profiles).filter((p) => p.kind !== 'persona' && p.pinned && !p.hidden).length
+    )
+
+    // Sim bots that actually have AssetMaid actors, for clean per-bot filtering in the Actors tab!
+    let simBotsWithActors = $derived.by(() => {
+        const counts = new Map<string, number>()
+        for (const p of Object.values(ipariTownStore.data.profiles)) {
+            if (p.kind === 'actor' && p.chaId) {
+                counts.set(p.chaId, (counts.get(p.chaId) ?? 0) + 1)
+            }
+        }
+        return Array.from(counts.entries())
+            .map(([chaId, count]) => ({
+                chaId,
+                name: botNameByChaId.get(chaId) || chaId,
+                count,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+    })
+
+    let filteredProfiles = $derived.by(() => {
         const list = Object.values(ipariTownStore.data.profiles)
         const q = searchQuery.trim().toLowerCase()
         return list
             .filter((p) => {
-                if (filterTab === 'pinned' && !p.pinned && p.kind !== 'persona') return false
-                if (filterTab === 'actors' && p.kind !== 'actor') return false
-                if (filterTab === 'custom' && p.kind !== 'custom') return false
+                if (filterTab === 'bots') {
+                    if (p.kind !== 'bot' && p.kind !== 'persona') return false
+                } else if (filterTab === 'pinned') {
+                    if (!p.pinned && p.kind !== 'persona') return false
+                } else if (filterTab === 'actors') {
+                    if (p.kind !== 'actor') return false
+                    if (selectedSimBotChaId && p.chaId !== selectedSimBotChaId) return false
+                } else if (filterTab === 'custom') {
+                    if (p.kind !== 'custom') return false
+                }
                 if (q && !p.name.toLowerCase().includes(q)) return false
                 return true
             })
@@ -98,19 +164,37 @@
         ipariTownStore.data.profiles[selectedId]
     )
 
-    let availableBots = $derived(
-        (DBState.db?.characters ?? []).filter(
-            (c): c is character => Boolean(c && c.type !== 'group' && !c.trashTime && c.chaId)
-        )
-    )
+    let transferCandidates = $derived.by(() => {
+        return Object.values(ipariTownStore.data.profiles)
+            .filter((p) => p.id !== selectedId && (p.kind === 'bot' || p.kind === 'custom' || p.kind === 'persona' || p.pinned))
+            .sort((a, b) => a.name.localeCompare(b.name))
+    })
 
     let missingPosesCount = $derived.by(() => {
         if (!selectedProfile) return 0
         return IPARI_CHIBI_POSES.filter((p) => !selectedProfile.sprites?.[p.id]).length
     })
 
-    function saveAndRefreshActors() {
+    function getChipThumb(prof: IpariResidentProfile): string {
+        const asset =
+            prof.sprites?.normal ||
+            prof.sprites?.happy ||
+            prof.fallbackAvatar
+        return asset ? resolveIpariAssetUrl(asset) : ''
+    }
+
+    function flashNotice(msg: string) {
+        noticeMsg = msg
+        setTimeout(() => {
+            if (noticeMsg === msg) noticeMsg = ''
+        }, 2800)
+    }
+
+    function saveAndRefreshActors(redistribute = false) {
         scheduleIpariTownSave()
+        if (redistribute) {
+            distributeResidentsAcrossRooms(true)
+        }
         respawnRoomActors(ipariTownStore.data.activeRoomId)
     }
 
@@ -130,7 +214,6 @@
         resolveIpariAssetUrl(newAssetId)
     }
 
-    /** Swaps current sprite and previous sprite so user can compare before/after reroll freely! */
     function swapWithPreviousSprite(pose: IpariChibiPose) {
         if (!selectedProfile) return
         const prev = selectedProfile.previousSprites?.[pose]
@@ -167,14 +250,28 @@
     function handleCreateCustomResident() {
         const created = addCustomIpariResident(newCustomName || '새 치비 주민')
         newCustomName = ''
+        filterTab = 'custom'
         selectedId = created.id
+        flashNotice(`"${created.name}" 주민을 추가하고 지금 방에 데려왔어요.`)
     }
 
     function handleDeleteCustomResident(profile: IpariResidentProfile) {
         if (profile.kind !== 'custom') return
         delete ipariTownStore.data.profiles[profile.id]
         selectedId = 'persona:user'
-        saveAndRefreshActors()
+        saveAndRefreshActors(true)
+    }
+
+    function handleTransferSprites(move: boolean) {
+        if (!selectedProfile || !transferTargetId) return
+        const target = ipariTownStore.data.profiles[transferTargetId]
+        if (!target) return
+        if (transferChibiSprites(selectedProfile.id, target.id, move)) {
+            showTransferBox = false
+            transferTargetId = ''
+            selectedId = target.id
+            flashNotice(`치비 도트를 "${target.name}" 쪽으로 ${move ? '옮겼어요' : '복사했어요'}.`)
+        }
     }
 
     async function handleFileUpload(e: Event, pose: IpariChibiPose) {
@@ -205,7 +302,6 @@
         const existing = profile.appearanceTags.trim()
         if (existing) return existing
 
-        // Auto-extract from linked bot sheet via subModel so tapping [뽑기] works in 1 step!
         const linkedChar = profile.chaId
             ? availableBots.find((c) => c.chaId === profile.chaId)
             : undefined
@@ -301,6 +397,42 @@
         }
     }
 
+    async function handleExportBackup() {
+        if (busyStatus) return
+        errorMsg = ''
+        busyStatus = '이파리 타운 치비 도트·설정 백업 ZIP 만드는 중…'
+        try {
+            const res = await exportIpariTownBackupZip()
+            flashNotice(
+                `백업 완료 (${res.fileName} · 주민 ${res.profileCount}명, 도트 ${res.spriteCount}장)`
+            )
+        } catch (err) {
+            errorMsg = err instanceof Error ? err.message : '백업 저장 실패'
+        } finally {
+            busyStatus = ''
+        }
+    }
+
+    async function handleImportBackup(e: Event) {
+        const input = e.currentTarget as HTMLInputElement
+        const file = input.files?.[0]
+        input.value = ''
+        if (!file || busyStatus) return
+        errorMsg = ''
+        busyStatus = '이파리 타운 백업 ZIP 복원 중…'
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer())
+            const res = await importIpariTownBackupZipBytes(bytes)
+            flashNotice(
+                `백업 복원 완료 (주민 ${res.restoredProfiles}명, 도트 ${res.restoredSprites}장 복구됨)`
+            )
+        } catch (err) {
+            errorMsg = err instanceof Error ? err.message : '백업 복원 실패'
+        } finally {
+            busyStatus = ''
+        }
+    }
+
     function clearPoseSprite(pose: IpariChibiPose) {
         if (!selectedProfile?.sprites?.[pose]) return
         const prev = selectedProfile.sprites[pose]
@@ -324,37 +456,69 @@
         class="w-full max-w-4xl max-h-[92vh] rounded-2xl bg-[#141622] border border-white/15 shadow-2xl text-[#f4f2ec] flex flex-col overflow-hidden"
     >
         <!-- Modal Header -->
-        <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#191c2b]">
-            <div class="flex items-center gap-2 min-w-0">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#191c2b] shrink-0">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="text-base font-bold">🎨 이파리 타운 · 치비 스튜디오</span>
                 {#if assetMaidLinked}
                     <span
                         class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[11px]"
                     >
-                        에셋메이드 NAI 연동됨 ({assetMaidModelName})
+                        에셋메이드 연동 ({assetMaidModelName})
                     </span>
                 {/if}
             </div>
-            <button
-                type="button"
-                class="p-1.5 rounded-xl bg-white/10 hover:bg-rose-500/30 text-white/80 hover:text-white"
-                onclick={() => {
-                    ipariTownStore.studioOpen = false
-                }}
-                aria-label="스튜디오 닫기"
-            >
-                <XIcon size={18} />
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                    type="button"
+                    disabled={Boolean(busyStatus)}
+                    class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-600/30 border border-white/15 text-xs font-medium text-white/90 active:scale-95 disabled:opacity-45"
+                    onclick={() => void handleExportBackup()}
+                    title="뽑아 둔 치비 도트 이미지 전부와 주민 설정을 ZIP 파일로 저장합니다"
+                >
+                    <DownloadIcon size={13} />
+                    <span>백업</span>
+                </button>
+                <label
+                    class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-500/25 border border-white/15 text-xs font-medium text-white/90 cursor-pointer active:scale-95"
+                    title="이파리 타운 백업 ZIP 파일을 불러와 치비 도트와 설정을 복원합니다"
+                >
+                    <FolderInputIcon size={13} />
+                    <span>복원</span>
+                    <input
+                        type="file"
+                        accept=".zip,application/zip"
+                        class="hidden"
+                        onchange={(e) => void handleImportBackup(e)}
+                    />
+                </label>
+                <button
+                    type="button"
+                    class="p-1.5 rounded-xl bg-white/10 hover:bg-rose-500/30 text-white/80 hover:text-white shrink-0"
+                    onclick={() => {
+                        ipariTownStore.studioOpen = false
+                    }}
+                    aria-label="스튜디오 닫기"
+                >
+                    <XIcon size={18} />
+                </button>
+            </div>
         </div>
 
-        <!-- Non-scrolling Pinned Status / Error Banner (always visible regardless of scroll position!) -->
-        {#if busyStatus || errorMsg}
+        <!-- Non-scrolling Pinned Status / Error / Notice Banner -->
+        {#if busyStatus || errorMsg || noticeMsg}
             <div class="px-4 py-2 border-b border-white/10 bg-[#151826] flex flex-col gap-1.5 shrink-0">
                 {#if busyStatus}
                     <div
                         class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-100 text-xs font-semibold animate-pulse"
                     >
                         ⏳ {busyStatus}
+                    </div>
+                {/if}
+                {#if noticeMsg}
+                    <div
+                        class="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/45 text-emerald-100 text-xs font-medium"
+                    >
+                        ✓ {noticeMsg}
                     </div>
                 {/if}
                 {#if errorMsg}
@@ -376,67 +540,73 @@
             </div>
         {/if}
 
-        <div class="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col gap-4">
-
-            <!-- Top Town Population Settings + Add Custom Resident -->
-            <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10">
-                <div class="flex flex-wrap items-center gap-3 text-xs">
-                    <label class="flex items-center gap-1.5">
-                        <span class="text-white/70">방 최대 인원</span>
-                        <select
-                            bind:value={ipariTownStore.data.maxActiveResidents}
-                            onchange={saveAndRefreshActors}
-                            class="px-2 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white"
+        <div class="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col gap-3.5">
+            <!-- Town Roster Mode & Quick Custom Add -->
+            <div class="flex flex-col gap-2 p-3 rounded-xl bg-white/5 border border-white/10">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-3 text-xs">
+                        <label
+                            class="flex items-center gap-1.5 cursor-pointer px-2.5 py-1 rounded-lg border {ipariTownStore.data.pinnedOnlyMode
+                                ? 'bg-amber-500/20 border-amber-400/50 text-amber-100 font-semibold'
+                                : 'bg-white/5 border-white/10 text-white/80'}"
+                            title="고정한 주민이 100명이어도 4개 방에 방당 0~3명씩 매번 랜덤으로 놀러 나와요"
                         >
-                            {#each [2, 3, 4, 5, 6, 7, 8] as n (n)}
-                                <option value={n}>{n}명</option>
-                            {/each}
-                        </select>
-                    </label>
-                    <label class="flex items-center gap-1.5 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            bind:checked={ipariTownStore.data.showPersonaChibi}
-                            onchange={saveAndRefreshActors}
-                        />
-                        <span>내 페르소나 치비 표시</span>
-                    </label>
-                    <label class="flex items-center gap-1.5 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            bind:checked={ipariTownStore.data.autoBanterOnEnter}
-                            onchange={() => scheduleIpariTownSave()}
-                        />
-                        <span>입장 시 자동 신경전</span>
-                    </label>
-                </div>
+                            <input
+                                type="checkbox"
+                                bind:checked={ipariTownStore.data.pinnedOnlyMode}
+                                onchange={() => saveAndRefreshActors(true)}
+                            />
+                            <span>📌 고정한 주민만 마을 등장 ({pinnedCount}명 입주)</span>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                bind:checked={ipariTownStore.data.showPersonaChibi}
+                                onchange={() => saveAndRefreshActors()}
+                            />
+                            <span>내 페르소나 표시</span>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                bind:checked={ipariTownStore.data.autoBanterOnEnter}
+                                onchange={() => scheduleIpariTownSave()}
+                            />
+                            <span>입장 시 자동 혼잣말·수다</span>
+                        </label>
+                    </div>
 
-                <!-- Quick Add Custom Chibi -->
-                <div class="flex items-center gap-1.5">
-                    <input
-                        type="text"
-                        bind:value={newCustomName}
-                        placeholder="새 인물 이름 (예: 요시다)"
-                        class="w-36 sm:w-44 px-2.5 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white placeholder:text-white/35"
-                    />
-                    <button
-                        type="button"
-                        class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold active:scale-95"
-                        onclick={handleCreateCustomResident}
-                    >
-                        <PlusIcon size={13} />
-                        <span>인물 추가</span>
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <input
+                            type="text"
+                            bind:value={newCustomName}
+                            placeholder="새 인물 이름 (예: 요시다)"
+                            class="w-36 sm:w-44 px-2.5 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white placeholder:text-white/35"
+                        />
+                        <button
+                            type="button"
+                            class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold active:scale-95"
+                            onclick={handleCreateCustomResident}
+                        >
+                            <PlusIcon size={13} />
+                            <span>인물 추가</span>
+                        </button>
+                    </div>
                 </div>
+                {#if ipariTownStore.data.pinnedOnlyMode}
+                    <p class="text-[11px] text-amber-200/75">
+                        💡 고정한 주민 {pinnedCount}명 중에서 4개 장소에 방마다 0~3명씩 매번 랜덤으로 놀러 나와요. 모브캐를 일일이 숨길 필요가 없어요!
+                    </p>
+                {/if}
             </div>
 
-            <!-- Resident Selector Grid -->
+            <!-- Resident Selector (Cleanly separated tabs + Sim-Bot filter dropdown + Avatars!) -->
             <div class="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap gap-1">
                         {#each [
-                            { id: 'all', label: '전체' },
-                            { id: 'pinned', label: '📌 고정 주민' },
+                            { id: 'bots', label: '📖 봇 목록' },
+                            { id: 'pinned', label: `📌 고정 (${pinnedCount})` },
                             { id: 'actors', label: '🎭 시뮬봇 인물' },
                             { id: 'custom', label: '✨ 직접 추가' },
                         ] as tab (tab.id)}
@@ -456,64 +626,97 @@
                     <input
                         type="text"
                         bind:value={searchQuery}
-                        placeholder="주민 검색…"
+                        placeholder="이름 검색…"
                         class="w-36 sm:w-48 px-2.5 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white"
                     />
                 </div>
 
-                <div class="max-h-36 overflow-y-auto flex flex-wrap gap-1.5 pt-1">
-                    {#each allProfiles as prof (prof.id)}
+                {#if filterTab === 'actors'}
+                    <div class="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                        <span class="text-white/60">시뮬봇 선택:</span>
+                        <select
+                            bind:value={selectedSimBotChaId}
+                            class="px-2.5 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white max-w-xs"
+                        >
+                            <option value="">전체 시뮬봇 ({simBotsWithActors.reduce((s, x) => s + x.count, 0)}명)</option>
+                            {#each simBotsWithActors as sb (sb.chaId)}
+                                <option value={sb.chaId}>{sb.name} ({sb.count}명)</option>
+                            {/each}
+                        </select>
+                        <span class="text-[11px] text-white/45">
+                            원하는 최애만 눌러서 [마을에 고정하기]를 켜 두세요
+                        </span>
+                    </div>
+                {/if}
+
+                <div class="max-h-40 overflow-y-auto flex flex-wrap gap-1.5 pt-1">
+                    {#each filteredProfiles as prof (prof.id)}
                         {@const active = selectedId === prof.id}
                         {@const sprCount = Object.keys(prof.sprites || {}).length}
+                        {@const thumbUrl = getChipThumb(prof)}
                         <button
                             type="button"
-                            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition-all {active
+                            class="flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-xl text-xs border transition-all {active
                                 ? 'bg-emerald-600/30 border-emerald-400 text-white font-semibold'
-                                : 'bg-[#0e1018]/80 border-white/10 text-white/75 hover:text-white'}"
+                                : prof.hidden
+                                  ? 'bg-[#0e1018]/45 border-white/5 text-white/40 line-through'
+                                  : 'bg-[#0e1018]/80 border-white/10 text-white/80 hover:text-white'}"
                             onclick={() => {
                                 selectedId = prof.id
+                                showTransferBox = false
                             }}
                         >
-                            {#if prof.kind === 'persona'}
-                                <span>🌿</span>
-                            {:else if prof.pinned}
-                                <span>📌</span>
+                            {#if thumbUrl}
+                                <img
+                                    src={thumbUrl}
+                                    alt=""
+                                    class="w-5 h-5 rounded-md object-cover bg-black/40 shrink-0"
+                                />
+                            {:else if prof.kind === 'persona'}
+                                <span class="text-xs">🌿</span>
                             {/if}
-                            <span class="max-w-[120px] truncate">{prof.name}</span>
+                            {#if prof.pinned && prof.kind !== 'persona'}
+                                <span class="text-[10px]">📌</span>
+                            {/if}
+                            <span class="max-w-[125px] truncate">{prof.name}</span>
                             {#if sprCount > 0}
                                 <span
-                                    class="px-1 py-0.2 rounded bg-emerald-500/25 text-emerald-200 text-[10px]"
-                                    title="등록된 동작 수"
+                                    class="px-1 rounded bg-emerald-500/25 text-emerald-200 text-[10px]"
                                 >
                                     {sprCount}/4
                                 </span>
                             {/if}
                         </button>
                     {/each}
+                    {#if filteredProfiles.length === 0}
+                        <span class="text-xs text-white/40 py-2">표시할 주민이 없어요.</span>
+                    {/if}
                 </div>
             </div>
 
             <!-- Selected Resident Editor -->
             {#if selectedProfile}
+                {@const hasAnySprite = Object.keys(selectedProfile.sprites || {}).length > 0}
                 <div class="rounded-2xl bg-white/5 border border-white/12 p-3.5 flex flex-col gap-3">
+                    <!-- Resident Title & Action Buttons -->
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
                             <input
                                 type="text"
                                 bind:value={selectedProfile.name}
-                                onchange={saveAndRefreshActors}
-                                class="px-2.5 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-sm font-bold text-white w-44"
+                                onchange={() => saveAndRefreshActors()}
+                                class="px-2.5 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-sm font-bold text-white w-40"
                             />
                             {#if selectedProfile.kind !== 'persona'}
                                 <button
                                     type="button"
                                     class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border {selectedProfile.pinned
                                         ? 'bg-amber-500/25 border-amber-400/60 text-amber-100'
-                                        : 'bg-white/8 border-white/15 text-white/70'}"
+                                        : 'bg-white/8 border-white/15 text-white/75'}"
                                     onclick={() => {
                                         selectedProfile.pinned = !selectedProfile.pinned
                                         if (selectedProfile.pinned) selectedProfile.hidden = false
-                                        saveAndRefreshActors()
+                                        saveAndRefreshActors(true)
                                     }}
                                 >
                                     <PinIcon size={12} />
@@ -521,23 +724,47 @@
                                 </button>
                                 <button
                                     type="button"
-                                    class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border {selectedProfile.hidden
+                                    class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-400/40 text-emerald-100 text-xs font-medium active:scale-95"
+                                    onclick={() => {
+                                        summonResidentToCurrentRoom(selectedProfile.id)
+                                        flashNotice(`"${selectedProfile.name}" 주민을 지금 방으로 불렀어요!`)
+                                    }}
+                                    title="지금 보고 있는 방으로 바로 소환합니다"
+                                >
+                                    <MegaphoneIcon size={12} />
+                                    <span>지금 방으로 부르기</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="flex items-center gap-1 px-2 py-1 rounded-lg text-xs border {selectedProfile.hidden
                                         ? 'bg-rose-500/20 border-rose-400/45 text-rose-200'
-                                        : 'bg-white/8 border-white/15 text-white/65 hover:text-white'}"
+                                        : 'bg-white/6 border-white/12 text-white/60 hover:text-white'}"
                                     onclick={() => {
                                         selectedProfile.hidden = !selectedProfile.hidden
                                         if (selectedProfile.hidden) selectedProfile.pinned = false
-                                        saveAndRefreshActors()
+                                        saveAndRefreshActors(true)
                                     }}
-                                    title="시뮬봇 본체 등 마을에 나오지 않게 숨깁니다"
                                 >
                                     {#if selectedProfile.hidden}
                                         <EyeIcon size={12} />
                                         <span>숨김 해제</span>
                                     {:else}
                                         <EyeOffIcon size={12} />
-                                        <span>마을에서 숨기기</span>
+                                        <span>숨기기</span>
                                     {/if}
+                                </button>
+                            {/if}
+                            {#if hasAnySprite}
+                                <button
+                                    type="button"
+                                    class="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/8 hover:bg-white/15 border border-white/12 text-white/75 text-xs"
+                                    onclick={() => {
+                                        showTransferBox = !showTransferBox
+                                    }}
+                                    title="이 치비 도트 4동작을 다른 주민으로 복사하거나 옮깁니다"
+                                >
+                                    <ArrowRightLeftIcon size={12} />
+                                    <span>도트 옮기기</span>
                                 </button>
                             {/if}
                             {#if selectedProfile.kind === 'custom'}
@@ -547,7 +774,7 @@
                                     onclick={() => handleDeleteCustomResident(selectedProfile)}
                                 >
                                     <Trash2Icon size={12} />
-                                    <span>주민 삭제</span>
+                                    <span>삭제</span>
                                 </button>
                             {/if}
                         </div>
@@ -559,7 +786,6 @@
                                     disabled={Boolean(busyStatus)}
                                     class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-semibold active:scale-95"
                                     onclick={() => void handleGenerateBatchPoses(true)}
-                                    title="이미 마음에 들어 남겨 둔 동작은 유지하고 비어 있는 동작만 채워 뽑습니다"
                                 >
                                     <SparklesIcon size={13} />
                                     <span>빈 동작만 뽑기 ({missingPosesCount}개)</span>
@@ -572,7 +798,6 @@
                                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                                     : 'bg-white/10 hover:bg-white/18 border border-white/15 text-white/85'} disabled:opacity-45 text-xs font-semibold active:scale-95"
                                 onclick={() => void handleGenerateBatchPoses(false)}
-                                title="4가지 동작을 순서대로 모두 새로 뽑습니다 (이전 도트는 각 칸의 [이전] 버튼으로 복구 가능)"
                             >
                                 <RefreshCwIcon size={13} />
                                 <span>{missingPosesCount === 4 ? '4동작 연속 뽑기' : '4동작 전체 리롤'}</span>
@@ -580,8 +805,49 @@
                         </div>
                     </div>
 
-                    <!-- Optional Bot Link & Personality Hint -->
-                    {#if selectedProfile.kind === 'custom' || selectedProfile.kind === 'actor'}
+                    <!-- Sprite Copy / Move Box -->
+                    {#if showTransferBox && hasAnySprite}
+                        <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs">
+                            <span class="text-amber-200 font-semibold">도트 보낼 주민:</span>
+                            <select
+                                bind:value={transferTargetId}
+                                class="px-2.5 py-1 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white max-w-xs"
+                            >
+                                <option value="">주민 선택…</option>
+                                {#each transferCandidates as cand (cand.id)}
+                                    <option value={cand.id}>
+                                        {cand.name} ({cand.kind === 'bot' ? '본편 봇' : cand.kind === 'persona' ? '내 페르소나' : '인물'})
+                                    </option>
+                                {/each}
+                            </select>
+                            <button
+                                type="button"
+                                disabled={!transferTargetId}
+                                class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold"
+                                onclick={() => handleTransferSprites(false)}
+                            >
+                                복사
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!transferTargetId}
+                                class="px-2.5 py-1 rounded-lg bg-amber-500/30 hover:bg-amber-500/45 disabled:opacity-40 text-amber-100 font-semibold"
+                                onclick={() => handleTransferSprites(true)}
+                            >
+                                이동
+                            </button>
+                        </div>
+                    {/if}
+
+                    <!-- Clear Chat Link Indicator for Main Bots, or Dropdown for Custom/Sim-Bot Actors -->
+                    {#if selectedProfile.kind === 'bot'}
+                        <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200">
+                            <CheckCircle2Icon size={14} class="shrink-0" />
+                            <span>
+                                본편 봇 <b>[{botNameByChaId.get(selectedProfile.chaId || '') || selectedProfile.name}]</b>와 자동 연결됨 · 이 봇의 최근 채팅을 자동으로 읽고 혼잣말·수다를 나눠요.
+                            </span>
+                        </div>
+                    {:else if selectedProfile.kind === 'custom' || selectedProfile.kind === 'actor'}
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                             <label class="flex flex-col gap-1">
                                 <span class="text-white/65">최근 채팅을 읽어 올 본편 봇 연결</span>
@@ -597,12 +863,12 @@
                                 </select>
                             </label>
                             <label class="flex flex-col gap-1">
-                                <span class="text-white/65">성격 · 말투 한줄 메모 (신경전·대화 반영)</span>
+                                <span class="text-white/65">추가 말투·성격 보충 메모 (비워 두면 봇 시트·로어북 자동 참고)</span>
                                 <input
                                     type="text"
                                     bind:value={selectedProfile.personalityHint}
                                     onchange={() => scheduleIpariTownSave()}
-                                    placeholder="예: 능글맞은 존댓말과 반말 혼용, 은근한 독점욕"
+                                    placeholder="강조하고 싶은 말버릇이 있을 때만 추가 (예: 능글맞은 존댓말)"
                                     class="px-2.5 py-1.5 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white"
                                 />
                             </label>
@@ -636,7 +902,7 @@
                         ></textarea>
                     </div>
 
-                    <!-- 4 Chibi Pose Slots: Per-Pose Generate, Single Reroll, 1-Tap Undo/Compare, Custom Pose Tags -->
+                    <!-- 4 Chibi Pose Slots -->
                     <div>
                         <div class="text-[11px] text-white/55 mb-2">
                             💡 동작마다 하나씩 따로 <b>[뽑기]</b> / <b>[리롤]</b> 할 수 있고, 리롤 후 전 그림이 더 나았으면 <b>[이전]</b>으로 언제든 바꿀 수 있어요.
@@ -654,7 +920,6 @@
                                         ? 'border-amber-400/70'
                                         : 'border-white/12'} p-2.5 flex flex-col gap-2"
                                 >
-                                    <!-- Card Top Header: Label + Undo/Swap + Delete -->
                                     <div class="w-full flex items-center justify-between gap-1 text-xs font-semibold">
                                         <span>{p.label}</span>
                                         <div class="flex items-center gap-1">
@@ -664,7 +929,7 @@
                                                     disabled={Boolean(busyStatus)}
                                                     class="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/10 hover:bg-amber-500/25 text-[10px] text-amber-200 disabled:opacity-40"
                                                     onclick={() => swapWithPreviousSprite(p.id)}
-                                                    title="리롤 직전 도트와 맞바꾸기 (다시 누르면 방금 뽑은 도트로 전환)"
+                                                    title="리롤 직전 도트와 맞바꾸기"
                                                 >
                                                     <Undo2Icon size={10} />
                                                     <span>이전</span>
@@ -684,7 +949,6 @@
                                         </div>
                                     </div>
 
-                                    <!-- Checkerboard Transparency Preview Box -->
                                     <div
                                         class="relative w-28 h-28 mx-auto rounded-xl border border-white/10 flex items-center justify-center overflow-hidden bg-[repeating-conic-gradient(#1c1f2e_0%_25%,#141622_0%_50%)] bg-[length:14px_14px]"
                                     >
@@ -709,11 +973,9 @@
                                         {/if}
                                     </div>
 
-                                    <!-- Action Buttons: Upload & Individual Generate / Reroll -->
                                     <div class="w-full flex gap-1.5">
                                         <label
                                             class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 text-[11px] font-medium cursor-pointer active:scale-95"
-                                            title="직접 뽑아 둔 이미지 파일 올리기"
                                         >
                                             <UploadIcon size={11} />
                                             <span>파일</span>
@@ -743,12 +1005,10 @@
                                         </button>
                                     </div>
 
-                                    <!-- Per-Pose Prompt Tag Tweak Input -->
                                     <input
                                         type="text"
                                         value={poseOverride}
                                         placeholder={p.promptTags}
-                                        title="이 동작에만 들어갈 포즈·표정 태그 (비워 두면 기본값 사용)"
                                         onchange={(e) =>
                                             updatePosePromptOverride(
                                                 p.id,

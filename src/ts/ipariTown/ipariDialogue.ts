@@ -74,28 +74,58 @@ export function buildResidentContextDigest(profile: IpariResidentProfile): Resid
           )
         : undefined
 
-    let personalitySummary = (profile.personalityHint || '').trim()
-    if (!personalitySummary && linkedChar) {
+    const customHint = (profile.personalityHint || '').trim()
+    let sheetSummary = ''
+    if (linkedChar) {
         const rawDesc = [linkedChar.personality, linkedChar.desc]
             .filter(Boolean)
             .join('\n')
         const cleanedDesc = stripChatNoiseForDigest(rawDesc)
+        const loreMetaExclude =
+            /(?:^__ASSET_MAID|^(?:lb-xnai|asset-maid)|tagging\s*guide|for\s*\{\{\s*user\s*\}\}|\btr\.rule|image\s*tag|상태창|지침|규칙)/iu
+
+        // Collect character-relevant lorebook entries (for both sim-bot actors and single-bot profile lores!)
+        const matchedLores = (linkedChar.globalLore ?? [])
+            .filter((l: any) => {
+                if (!l || typeof l.content !== 'string' || !l.content.trim()) return false
+                const title = `${l.comment || ''} ${l.key || ''}`.trim()
+                if (loreMetaExclude.test(title)) return false
+                if (profile.kind === 'actor') {
+                    return (
+                        (l.comment && l.comment.includes(profile.name)) ||
+                        (l.key && l.key.includes(profile.name))
+                    )
+                }
+                return (
+                    l.alwaysActive === true ||
+                    (l.comment && l.comment.includes(profile.name)) ||
+                    (l.key && l.key.includes(profile.name))
+                )
+            })
+            .slice(0, 3)
+            .map((l: any) => stripChatNoiseForDigest(l.content).slice(0, 260))
+            .filter(Boolean)
+            .join(' / ')
+
         if (profile.kind === 'actor') {
-            const matchingLore = (linkedChar.globalLore ?? []).find(
-                (l: any) =>
-                    l &&
-                    typeof l.content === 'string' &&
-                    l.comment !== '__ASSET_MAID_DATA__' &&
-                    (l.comment?.includes(profile.name) || l.key?.includes(profile.name))
-            )
-            if (matchingLore?.content) {
-                personalitySummary = stripChatNoiseForDigest(matchingLore.content).slice(0, 380)
-            }
-        }
-        if (!personalitySummary) {
-            personalitySummary = cleanedDesc.slice(0, 380)
+            sheetSummary = [matchedLores, cleanedDesc.slice(0, 360)]
+                .filter(Boolean)
+                .join(' | ')
+                .slice(0, 760)
+        } else {
+            sheetSummary = [cleanedDesc.slice(0, 500), matchedLores]
+                .filter(Boolean)
+                .join(' | ')
+                .slice(0, 760)
         }
     }
+
+    const personalitySummary = [
+        customHint ? `(강조 말투·성격) ${customHint}` : '',
+        sheetSummary,
+    ]
+        .filter(Boolean)
+        .join(' / ')
 
     let recentChatSummary = ''
     if (linkedChar) {

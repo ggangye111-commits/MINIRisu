@@ -48,6 +48,7 @@ function createDefaultPersistedState(): IpariTownPersistedState {
         activeRoomId: 'kotatsu_lounge',
         homeWidgetCollapsed: false,
         maxActiveResidents: 6,
+        pinnedOnlyMode: false,
         showPersonaChibi: true,
         autoBanterOnEnter: true,
         profiles: {},
@@ -351,11 +352,13 @@ export function syncResidentsWithDatabase(): void {
 }
 
 /**
- * Pure read-only selector returning the pool of eligible town residents (up to 8).
+ * Pure read-only selector returning ALL eligible town residents.
+ * - When `pinnedOnlyMode` is ON: returns EVERY pinned resident (even 100+!) so each room
+ *   randomly samples 0~3 visitors from the full pinned roster (falls back to recent bots only if 0 are pinned).
+ * - When `pinnedOnlyMode` is OFF: returns all pinned residents + sprite-equipped residents + top recent bots.
  */
 export function getTownResidentPool(): IpariResidentProfile[] {
     const profiles = Object.values(ipariTownStore.data.profiles)
-    const poolLimit = Math.max(4, Math.min(10, (ipariTownStore.data.maxActiveResidents || 6) + 2))
     const candidates = profiles.filter(
         (p) => p.kind !== 'persona' && !p.hidden && !GHOST_UUID_NAME_RE.test(p.name)
     )
@@ -363,16 +366,21 @@ export function getTownResidentPool(): IpariResidentProfile[] {
     const pinned = candidates
         .filter((p) => p.pinned)
         .sort((a, b) => (b.lastUpdated || 0) - (a.lastUpdated || 0))
+
+    if (ipariTownStore.data.pinnedOnlyMode && pinned.length > 0) {
+        return pinned
+    }
+
     const withSprites = candidates
         .filter((p) => !p.pinned && Object.keys(p.sprites || {}).length > 0)
         .sort((a, b) => (b.lastUpdated || 0) - (a.lastUpdated || 0))
     const recentBots = candidates
         .filter((p) => !p.pinned && p.kind === 'bot' && Object.keys(p.sprites || {}).length === 0)
         .sort((a, b) => (b.lastUpdated || 0) - (a.lastUpdated || 0))
+        .slice(0, Math.max(6, ipariTownStore.data.maxActiveResidents || 6))
 
     const chosen: IpariResidentProfile[] = []
     for (const item of [...pinned, ...withSprites, ...recentBots]) {
-        if (chosen.length >= poolLimit) break
         if (!chosen.some((x) => x.id === item.id)) {
             chosen.push(item)
         }
@@ -381,8 +389,8 @@ export function getTownResidentPool(): IpariResidentProfile[] {
 }
 
 /**
- * Distributes the town pool randomly across the 4 rooms (0~3 residents per room)
- * so every room feels airy, cozy, and alive instead of overcrowded!
+ * Samples from the full resident pool (works smoothly whether there are 3 or 100+ pinned residents!)
+ * and scatters 0~3 visitors per room across the 4 locations so maps never get crowded.
  */
 export function distributeResidentsAcrossRooms(ensureActiveRoomHasVisitors = true): void {
     const pool = getTownResidentPool()
@@ -397,7 +405,7 @@ export function distributeResidentsAcrossRooms(ensureActiveRoomHasVisitors = tru
         return
     }
 
-    // Shuffle pool using Fisher-Yates
+    // Fisher-Yates shuffle over the entire pool so every one of 100+ pinned residents gets fair turns!
     const shuffled = [...pool]
     for (let i = shuffled.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1))
@@ -406,41 +414,102 @@ export function distributeResidentsAcrossRooms(ensureActiveRoomHasVisitors = tru
         shuffled[j] = tmp
     }
 
+    // Light cap of total on-stage visitors across all 4 rooms (max 10 total, max 3 per room)
+    const totalBudget = Math.min(shuffled.length, 10)
+    const sampled = shuffled.slice(0, totalBudget)
+
     const roomIds = IPARI_ROOMS.map((r) => r.id)
     const activeRoom = ipariTownStore.data.activeRoomId
 
-    // Guarantee active room gets a pleasant 2~3 visitors (or 1 if only 1 bot exists) so opening Home is fun immediately!
     let cursor = 0
     if (ensureActiveRoomHasVisitors) {
         const desiredActive =
-            shuffled.length >= 3
+            sampled.length >= 3
                 ? Math.random() < 0.65
                     ? 2
                     : 3
-                : shuffled.length
-        for (let k = 0; k < desiredActive && cursor < shuffled.length; k++) {
-            next[activeRoom].push(shuffled[cursor++].id)
+                : sampled.length
+        for (let k = 0; k < desiredActive && cursor < sampled.length; k++) {
+            next[activeRoom].push(sampled[cursor++].id)
         }
     }
 
-    // Scatter remaining residents across the other rooms with natural probability (cap 3 per room)
     const otherRooms = roomIds.filter((id) => id !== activeRoom)
-    while (cursor < shuffled.length) {
-        // 15% chance a character is "out taking a walk" (not in any room right now) for natural town rhythm
-        if (shuffled.length > 4 && Math.random() < 0.15) {
+    while (cursor < sampled.length) {
+        if (sampled.length > 4 && Math.random() < 0.15) {
             cursor++
             continue
         }
         const candidates = otherRooms.filter((id) => next[id].length < 3)
         if (candidates.length === 0) break
         const pickedRoom = candidates[Math.floor(Math.random() * candidates.length)]
-        next[pickedRoom].push(shuffled[cursor++].id)
+        next[pickedRoom].push(sampled[cursor++].id)
     }
 
     ipariTownStore.roomAssignments = next
     ipariTownStore.ambienceFetchedRooms = {}
     ipariTownStore.huddlesByRoom = {}
     ipariTownStore.mumblesByRoom = {}
+}
+
+/**
+ * Summons a specific resident (even out of 100+ pinned residents!) right into the active room now.
+ */
+export function summonResidentToCurrentRoom(residentId: string): void {
+    const profile = ipariTownStore.data.profiles[residentId]
+    if (!profile || profile.kind === 'persona') return
+    profile.hidden = false
+    const activeRoom = ipariTownStore.data.activeRoomId
+    for (const r of IPARI_ROOMS) {
+        ipariTownStore.roomAssignments[r.id] = ipariTownStore.roomAssignments[r.id].filter(
+            (id) => id !== residentId
+        )
+    }
+    const current = ipariTownStore.roomAssignments[activeRoom]
+    ipariTownStore.roomAssignments[activeRoom] = [
+        residentId,
+        ...current.slice(0, 2),
+    ]
+    ipariTownStore.ambienceFetchedRooms[activeRoom] = ''
+    ipariTownStore.huddlesByRoom[activeRoom] = null
+    scheduleIpariTownSave()
+    respawnRoomActors(activeRoom)
+}
+
+/**
+ * Copies (or moves) generated chibi pose sprites from one resident profile to another
+ * so accidentally generated sprites are never wasted!
+ */
+export function transferChibiSprites(
+    sourceId: string,
+    targetId: string,
+    move = false
+): boolean {
+    if (!sourceId || !targetId || sourceId === targetId) return false
+    const src = ipariTownStore.data.profiles[sourceId]
+    const dst = ipariTownStore.data.profiles[targetId]
+    if (!src || !dst) return false
+    const srcSprites = src.sprites || {}
+    if (Object.keys(srcSprites).length === 0) return false
+
+    dst.previousSprites = {
+        ...(dst.previousSprites || {}),
+        ...(dst.sprites || {}),
+    }
+    dst.sprites = {
+        ...(dst.sprites || {}),
+        ...srcSprites,
+    }
+    dst.lastUpdated = Date.now()
+    for (const assetPath of Object.values(srcSprites)) {
+        if (assetPath) resolveIpariAssetUrl(assetPath)
+    }
+    if (move) {
+        src.sprites = {}
+    }
+    scheduleIpariTownSave()
+    respawnRoomActors(ipariTownStore.data.activeRoomId)
+    return true
 }
 
 /**
