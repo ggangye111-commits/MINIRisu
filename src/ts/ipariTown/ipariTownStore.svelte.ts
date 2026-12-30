@@ -1,7 +1,13 @@
+import { untrack } from 'svelte'
 import { getFileSrc } from '../globalApi.svelte'
 import { pluginStorage } from '../process/coldstorage.svelte'
 import { DBState } from '../stores.svelte'
-import { extractAssetMaidActorsFromCharacter } from './ipariAssetMaidBridge'
+import {
+    ASSET_MAID_DEFAULT_NAI_MODEL,
+    extractAssetMaidActorsFromCharacter,
+    extractPersonaPromptFromAssetMaidSettings,
+    readAssetMaidGlobalPromptShards,
+} from './ipariAssetMaidBridge'
 import {
     generateCrossChatJealousyBanter,
     getActivePersonaName,
@@ -39,11 +45,11 @@ function createDefaultPersistedState(): IpariTownPersistedState {
         nai: {
             useAssetMaidCredentials: true,
             apiKey: '',
-            naiModel: 'nai-diffusion-4-5-full',
+            naiModel: ASSET_MAID_DEFAULT_NAI_MODEL,
             basePositivePrompt: DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
             negativePrompt: DEFAULT_CHIBI_NEGATIVE_PROMPT,
-            width: 832,
-            height: 832,
+            width: 1024,
+            height: 1024,
             steps: 28,
             scale: 6,
             sampler: 'k_euler_ancestral',
@@ -117,19 +123,21 @@ export function resolveIpariAssetUrl(assetPath: string | undefined): string {
     }
     const cached = ipariTownStore.assetUrlCache[assetPath]
     if (cached) return cached
-    if (!pendingAssetLookups.has(assetPath)) {
-        pendingAssetLookups.add(assetPath)
-        getFileSrc(assetPath)
-            .then((src) => {
-                if (src) {
-                    ipariTownStore.assetUrlCache[assetPath] = src
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                pendingAssetLookups.delete(assetPath)
-            })
-    }
+    untrack(() => {
+        if (!pendingAssetLookups.has(assetPath)) {
+            pendingAssetLookups.add(assetPath)
+            getFileSrc(assetPath)
+                .then((src) => {
+                    if (src) {
+                        ipariTownStore.assetUrlCache[assetPath] = src
+                    }
+                })
+                .catch(() => {})
+                .finally(() => {
+                    pendingAssetLookups.delete(assetPath)
+                })
+        }
+    })
     return ''
 }
 
@@ -143,6 +151,16 @@ export async function ensureIpariTownLoaded(): Promise<void> {
                 const parsed = JSON.parse(raw)
                 if (parsed && typeof parsed === 'object') {
                     const def = createDefaultPersistedState()
+                    const loadedNai =
+                        parsed.nai && typeof parsed.nai === 'object' ? parsed.nai : {}
+                    // Migrate accidental v2.3.0 default 'nai-diffusion-4-5-full' when using AssetMaid credentials
+                    if (
+                        loadedNai.useAssetMaidCredentials !== false &&
+                        loadedNai.naiModel === 'nai-diffusion-4-5-full' &&
+                        !loadedNai.apiKey
+                    ) {
+                        loadedNai.naiModel = ASSET_MAID_DEFAULT_NAI_MODEL
+                    }
                     ipariTownStore.data = {
                         ...def,
                         ...parsed,
@@ -152,7 +170,7 @@ export async function ensureIpariTownLoaded(): Promise<void> {
                                 : {},
                         nai: {
                             ...def.nai,
-                            ...(parsed.nai && typeof parsed.nai === 'object' ? parsed.nai : {}),
+                            ...loadedNai,
                         },
                     }
                 }
@@ -161,7 +179,7 @@ export async function ensureIpariTownLoaded(): Promise<void> {
             console.warn('[IpariTown] Failed to read saved state:', err)
         } finally {
             ipariTownStore.loaded = true
-            syncResidentsWithDatabase()
+            await syncResidentsWithDatabaseAsync()
             respawnRoomActors(ipariTownStore.data.activeRoomId)
         }
     })()
@@ -182,9 +200,20 @@ export function scheduleIpariTownSave(): void {
     }, 350)
 }
 
+let cachedGlobalPromptsCharPrompt: Record<string, any> | null = null
+let cachedGlobalSettingsCharPrompt: Record<string, any> | null = null
+
+export async function syncResidentsWithDatabaseAsync(): Promise<void> {
+    const shards = await readAssetMaidGlobalPromptShards()
+    cachedGlobalPromptsCharPrompt = shards.promptsCharPrompt
+    cachedGlobalSettingsCharPrompt = shards.settingsCharPrompt
+    syncResidentsWithDatabase()
+}
+
 /**
- * Syncs character cards, AssetMaid sim-bot actors, and user persona into `data.profiles`
- * without losing custom uploaded/generated sprites or pinned flags.
+ * Syncs character cards, AssetMaid sim-bot actors (`characterForms` / `prompts` / global shards),
+ * and user persona into `data.profiles` without losing custom uploaded/generated sprites or pinned flags.
+ * IMPORTANT: Never call inside `$derived(...)`!
  */
 export function syncResidentsWithDatabase(): void {
     const db = DBState.db
@@ -196,12 +225,16 @@ export function syncResidentsWithDatabase(): void {
     const activePersona = db.personas?.[db.selectedPersona ?? 0]
     const personaName = getActivePersonaName()
     const existingPersona = profiles['persona:user']
+    const amPersonaTags = extractPersonaPromptFromAssetMaidSettings(
+        cachedGlobalSettingsCharPrompt,
+        personaName
+    )
     profiles['persona:user'] = {
         id: 'persona:user',
         kind: 'persona',
         name: personaName,
         fallbackAvatar: activePersona?.icon || db.userIcon || '',
-        appearanceTags: existingPersona?.appearanceTags ?? '',
+        appearanceTags: existingPersona?.appearanceTags || amPersonaTags || '',
         pinned: true,
         sprites: existingPersona?.sprites ?? {},
         previousSprites: existingPersona?.previousSprites ?? {},
@@ -214,7 +247,10 @@ export function syncResidentsWithDatabase(): void {
     for (const c of chars) {
         if (!c || c.type === 'group' || c.trashTime || !c.chaId) continue
         const botKey = `bot:${c.chaId}`
-        const extractedActors = extractAssetMaidActorsFromCharacter(c)
+        const extractedActors = extractAssetMaidActorsFromCharacter(
+            c,
+            cachedGlobalPromptsCharPrompt
+        )
         const selfActor = extractedActors.find((a) => a.actorId === 'self')
 
         const prevBot = profiles[botKey]
@@ -259,17 +295,15 @@ export function syncResidentsWithDatabase(): void {
     }
 }
 
+/**
+ * Pure read-only selector safe to call inside `$derived(...)` without causing `state_unsafe_mutation`.
+ */
 export function getActiveRoomResidents(): IpariResidentProfile[] {
-    syncResidentsWithDatabase()
     const profiles = Object.values(ipariTownStore.data.profiles)
     const maxCount = Math.max(1, Math.min(8, ipariTownStore.data.maxActiveResidents || 5))
 
     const candidates = profiles.filter((p) => p.kind !== 'persona' && !p.hidden)
 
-    // Priority:
-    // 1) Pinned residents (custom chibis, pinned actors, pinned bots)
-    // 2) Residents that already have chibi sprites uploaded/generated
-    // 3) Most recently interacted character bots
     const pinned = candidates
         .filter((p) => p.pinned)
         .sort((a, b) => (b.lastUpdated || 0) - (a.lastUpdated || 0))
@@ -290,7 +324,10 @@ export function getActiveRoomResidents(): IpariResidentProfile[] {
         }
     }
 
-    // Warm asset URL cache
+    return chosen
+}
+
+function warmActiveResidentAssets(chosen: IpariResidentProfile[]): void {
     for (const r of chosen) {
         if (r.fallbackAvatar) resolveIpariAssetUrl(r.fallbackAvatar)
         for (const spr of Object.values(r.sprites || {})) {
@@ -304,8 +341,6 @@ export function getActiveRoomResidents(): IpariResidentProfile[] {
             if (spr) resolveIpariAssetUrl(spr)
         }
     }
-
-    return chosen
 }
 
 function pickRandomRoomPoint(room: IpariRoomSpec, preferHotspotProbability = 0.55): IpariPoint {
@@ -325,8 +360,10 @@ function pickRandomRoomPoint(room: IpariRoomSpec, preferHotspotProbability = 0.5
 }
 
 export function respawnRoomActors(roomId: IpariRoomId): void {
+    syncResidentsWithDatabase()
     const room = getIpariRoom(roomId)
     const residents = getActiveRoomResidents()
+    warmActiveResidentAssets(residents)
     const nextActors: IpariRuntimeActor[] = []
 
     if (ipariTownStore.data.showPersonaChibi) {
@@ -835,7 +872,7 @@ export function addCustomIpariResident(name: string, appearanceTags = ''): Ipari
 }
 
 export function openChibiStudio(residentId?: string | null): void {
-    syncResidentsWithDatabase()
+    void syncResidentsWithDatabaseAsync()
     ipariTownStore.studioInitialResidentId = residentId ?? null
     ipariTownStore.studioOpen = true
 }

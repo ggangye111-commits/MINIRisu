@@ -1067,6 +1067,18 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
     displayData?: string
     tempVars?: Record<string, string>
 }){
+    if(!char){
+        return {
+            stopSending: arg.stopSending ?? false,
+            chat: arg.chat,
+            additonalSysPrompt: arg.additonalSysPrompt ?? {
+                start: '',
+                historyend: '',
+                promptend: '',
+            },
+            displayData: arg.displayData,
+        }
+    }
     arg.recursiveCount ??= 0
     char = arg.displayMode ? char : safeStructuredClone(char)
     let varChanged = false

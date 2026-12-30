@@ -21,7 +21,12 @@ vi.mock('../stores.svelte', () => ({
     DBState: { db: { characters: [], personas: [], selectedPersona: 0, username: '유저' } },
 }))
 
-import { extractAssetMaidActorsFromCharacter } from './ipariAssetMaidBridge'
+import {
+    ASSET_MAID_DEFAULT_NAI_MODEL,
+    extractAssetMaidActorsFromCharacter,
+    readAssetMaidNovelAiConfig,
+} from './ipariAssetMaidBridge'
+import { pluginStorage } from '../process/coldstorage.svelte'
 import { buildChibiPositivePrompt, removeBackgroundFromRgbaBuffer } from './ipariChibiGenerator'
 import { stripChatNoiseForDigest } from './ipariDialogue'
 import { clampPointToRoomWalkable, getIpariRoom, getSubmergeZoneAt } from './ipariRooms'
@@ -130,7 +135,68 @@ describe('Prompt Builder, AssetMaid Bridge & Chat Digest Sanitizer', () => {
         expect(rerollCustomPose).not.toContain('arms up')
     })
 
-    it('extracts multi-character actors from __ASSET_MAID_DATA__ lorebook', () => {
+    it('extracts multi-character actors from __ASSET_MAID_DATA__ lorebook (both prompts and modern characterForms + description:self)', async () => {
+        expect(ASSET_MAID_DEFAULT_NAI_MODEL).toBe('nai-diffusion-5-full')
+
+        // When AssetMaid omits default naiModel in diff storage, readAssetMaidNovelAiConfig must default to nai-diffusion-5-full
+        vi.mocked(pluginStorage.getItem).mockResolvedValueOnce(
+            JSON.stringify({ novelai: { apiKey: 'pst-test-key' } })
+        )
+        const naiCfg = await readAssetMaidNovelAiConfig()
+        expect(naiCfg?.naiModel).toBe('nai-diffusion-5-full')
+
+        const modernChar: any = {
+            name: 'N',
+            chaId: 'char-n-1',
+            globalLore: [
+                {
+                    id: 'asset-maid:data',
+                    comment: '__ASSET_MAID_DATA__',
+                    content:
+                        '@@dont_activate ' +
+                        JSON.stringify({
+                            features: {
+                                characterForms: {
+                                    entries: [
+                                        {
+                                            target: 'description:self',
+                                            defaultFormId: 'form-1',
+                                            forms: [
+                                                {
+                                                    id: 'form-1',
+                                                    gender: 'male',
+                                                    basePromptGroups: {
+                                                        identity: ['n (pokemon)'],
+                                                        hair: ['green hair', 'long ponytail'],
+                                                    },
+                                                    defaultOutfitId: 'out-1',
+                                                    outfits: [
+                                                        {
+                                                            id: 'out-1',
+                                                            parts: {
+                                                                head: 'black baseball cap',
+                                                                top: 'white collared shirt',
+                                                            },
+                                                        },
+                                                    ],
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            },
+                        }),
+                },
+            ],
+        }
+        const modernActors = extractAssetMaidActorsFromCharacter(modernChar)
+        expect(modernActors).toHaveLength(1)
+        expect(modernActors[0].actorId).toBe('self')
+        expect(modernActors[0].appearanceTags).toContain('1boy')
+        expect(modernActors[0].appearanceTags).toContain('n (pokemon)')
+        expect(modernActors[0].appearanceTags).toContain('green hair')
+        expect(modernActors[0].appearanceTags).toContain('black baseball cap')
+
         const fakeChar: any = {
             name: '체인소맨 시뮬',
             globalLore: [

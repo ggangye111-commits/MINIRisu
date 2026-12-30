@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onMount } from 'svelte'
     import {
         FlameIcon,
         MessageCircleIcon,
@@ -17,6 +18,7 @@
         resolveIpariAssetUrl,
         sendIpariVnUserMessage,
         switchIpariRoom,
+        syncResidentsWithDatabaseAsync,
         triggerCrossChatBanter,
     } from 'src/ts/ipariTown/ipariTownStore.svelte'
     import type { IpariChibiPose, IpariResidentProfile } from 'src/ts/ipariTown/ipariTownTypes'
@@ -25,6 +27,10 @@
     let userFreeInput = $state('')
     let room = $derived(getIpariRoom(ipariTownStore.data.activeRoomId))
     let activeResidents = $derived(getActiveRoomResidents())
+
+    onMount(() => {
+        void syncResidentsWithDatabaseAsync()
+    })
 
     function getBestPortraitUrl(profile: IpariResidentProfile | undefined, pose: IpariChibiPose = 'normal'): string {
         if (!profile) return ''

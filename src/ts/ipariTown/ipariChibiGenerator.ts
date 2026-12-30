@@ -2,7 +2,10 @@ import { unzipSync } from 'fflate'
 import { fetchNative, saveAsset } from '../globalApi.svelte'
 import { requestChatData } from '../process/request/request'
 import type { character } from '../storage/database.svelte'
-import { readAssetMaidNovelAiConfig } from './ipariAssetMaidBridge'
+import {
+    ASSET_MAID_DEFAULT_NAI_MODEL,
+    readAssetMaidNovelAiConfig,
+} from './ipariAssetMaidBridge'
 import {
     IPARI_CHIBI_POSES,
     type IpariChibiPose,
@@ -249,6 +252,49 @@ export function removeBackgroundFromRgbaBuffer(
     return { data: cropped, width: cropW, height: cropH }
 }
 
+async function decodeImageBytesToCanvas(rawBytes: Uint8Array): Promise<HTMLCanvasElement | null> {
+    if (typeof document === 'undefined') return null
+    const blob = new Blob([rawBytes as unknown as BlobPart], { type: 'image/png' })
+
+    if (typeof createImageBitmap === 'function') {
+        try {
+            const bitmap = await createImageBitmap(blob)
+            try {
+                const c = document.createElement('canvas')
+                c.width = bitmap.width
+                c.height = bitmap.height
+                const ctx = c.getContext('2d', { willReadFrequently: true })
+                if (!ctx) return null
+                ctx.drawImage(bitmap, 0, 0)
+                return c
+            } finally {
+                bitmap.close()
+            }
+        } catch {
+            // Fall through to HTMLImageElement loader on older Android WebViews
+        }
+    }
+
+    const url = URL.createObjectURL(blob)
+    try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const el = new Image()
+            el.onload = () => resolve(el)
+            el.onerror = () => reject(new Error('이미지 디코딩 실패'))
+            el.src = url
+        })
+        const c = document.createElement('canvas')
+        c.width = img.naturalWidth || img.width
+        c.height = img.naturalHeight || img.height
+        const ctx = c.getContext('2d', { willReadFrequently: true })
+        if (!ctx) return null
+        ctx.drawImage(img, 0, 0)
+        return c
+    } finally {
+        URL.revokeObjectURL(url)
+    }
+}
+
 export async function processChibiImageBytes(
     rawBytes: Uint8Array,
     autoRemoveBg: boolean,
@@ -257,54 +303,47 @@ export async function processChibiImageBytes(
     if (typeof document === 'undefined') {
         return rawBytes
     }
-    const blob = new Blob([rawBytes as unknown as BlobPart])
-    const bitmap = await createImageBitmap(blob)
-    try {
-        const srcCanvas = document.createElement('canvas')
-        srcCanvas.width = bitmap.width
-        srcCanvas.height = bitmap.height
-        const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })
-        if (!srcCtx) return rawBytes
-        srcCtx.drawImage(bitmap, 0, 0)
-        const imgData = srcCtx.getImageData(0, 0, bitmap.width, bitmap.height)
-
-        const processed = autoRemoveBg
-            ? removeBackgroundFromRgbaBuffer(imgData.data, bitmap.width, bitmap.height)
-            : { data: imgData.data, width: bitmap.width, height: bitmap.height }
-
-        const cropCanvas = document.createElement('canvas')
-        cropCanvas.width = processed.width
-        cropCanvas.height = processed.height
-        const cropCtx = cropCanvas.getContext('2d')
-        if (!cropCtx) return rawBytes
-        const outImgData = new ImageData(new Uint8ClampedArray(processed.data), processed.width, processed.height)
-        cropCtx.putImageData(outImgData, 0, 0)
-
-        // Downscale oversized images with nearest-neighbor crispness to keep mobile RAM tiny
-        let finalCanvas = cropCanvas
-        if (processed.width > maxDimension || processed.height > maxDimension) {
-            const ratio = Math.min(maxDimension / processed.width, maxDimension / processed.height)
-            const dstW = Math.max(1, Math.round(processed.width * ratio))
-            const dstH = Math.max(1, Math.round(processed.height * ratio))
-            const scaledCanvas = document.createElement('canvas')
-            scaledCanvas.width = dstW
-            scaledCanvas.height = dstH
-            const sCtx = scaledCanvas.getContext('2d')
-            if (sCtx) {
-                sCtx.imageSmoothingEnabled = false
-                sCtx.drawImage(cropCanvas, 0, 0, dstW, dstH)
-                finalCanvas = scaledCanvas
-            }
-        }
-
-        const outBlob = await new Promise<Blob | null>((resolve) =>
-            finalCanvas.toBlob((b) => resolve(b), 'image/png')
-        )
-        if (!outBlob) return rawBytes
-        return new Uint8Array(await outBlob.arrayBuffer())
-    } finally {
-        bitmap.close()
+    const srcCanvas = await decodeImageBytesToCanvas(rawBytes)
+    if (!srcCanvas || srcCanvas.width === 0 || srcCanvas.height === 0) {
+        return rawBytes
     }
+    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })
+    if (!srcCtx) return rawBytes
+    const imgData = srcCtx.getImageData(0, 0, srcCanvas.width, srcCanvas.height)
+
+    const processed = autoRemoveBg
+        ? removeBackgroundFromRgbaBuffer(imgData.data, srcCanvas.width, srcCanvas.height)
+        : { data: imgData.data, width: srcCanvas.width, height: srcCanvas.height }
+
+    const cropCanvas = document.createElement('canvas')
+    cropCanvas.width = processed.width
+    cropCanvas.height = processed.height
+    const cropCtx = cropCanvas.getContext('2d')
+    if (!cropCtx) return rawBytes
+    const outImgData = new ImageData(new Uint8ClampedArray(processed.data), processed.width, processed.height)
+    cropCtx.putImageData(outImgData, 0, 0)
+
+    let finalCanvas = cropCanvas
+    if (processed.width > maxDimension || processed.height > maxDimension) {
+        const ratio = Math.min(maxDimension / processed.width, maxDimension / processed.height)
+        const dstW = Math.max(1, Math.round(processed.width * ratio))
+        const dstH = Math.max(1, Math.round(processed.height * ratio))
+        const scaledCanvas = document.createElement('canvas')
+        scaledCanvas.width = dstW
+        scaledCanvas.height = dstH
+        const sCtx = scaledCanvas.getContext('2d')
+        if (sCtx) {
+            sCtx.imageSmoothingEnabled = false
+            sCtx.drawImage(cropCanvas, 0, 0, dstW, dstH)
+            finalCanvas = scaledCanvas
+        }
+    }
+
+    const outBlob = await new Promise<Blob | null>((resolve) =>
+        finalCanvas.toBlob((b) => resolve(b), 'image/png')
+    )
+    if (!outBlob) return rawBytes
+    return new Uint8Array(await outBlob.arrayBuffer())
 }
 
 export async function importChibiSpriteFromFile(
@@ -348,7 +387,11 @@ function extractFirstImageFromNaiResponse(buf: Uint8Array, contentType: string):
 export async function resolveEffectiveNaiSettings(override: IpariNaiOverrideSettings) {
     const am = override.useAssetMaidCredentials ? await readAssetMaidNovelAiConfig() : null
     const apiKey = (am?.apiKey || override.apiKey || '').trim()
-    const model = (am?.naiModel || override.naiModel || 'nai-diffusion-4-5-full').trim()
+    const model = (
+        (am?.apiKey ? am.naiModel : '') ||
+        override.naiModel ||
+        ASSET_MAID_DEFAULT_NAI_MODEL
+    ).trim()
     const endpoint = am?.endpoint || 'https://image.novelai.net/ai/generate-image'
     return {
         apiKey,
@@ -359,8 +402,8 @@ export async function resolveEffectiveNaiSettings(override: IpariNaiOverrideSett
         steps: override.steps || am?.steps || 28,
         scale: override.scale || am?.scale || 6,
         cfgRescale: override.cfgRescale ?? am?.cfgRescale ?? 0.5,
-        width: override.width || 832,
-        height: override.height || 832,
+        width: override.width || 1024,
+        height: override.height || 1024,
         basePositivePrompt: override.basePositivePrompt,
         negativePrompt: override.negativePrompt,
         autoRemoveBg: override.autoRemoveBg,
@@ -416,6 +459,9 @@ export async function generateChibiPoseWithNovelAi(args: {
         add_original_image: false,
         prefer_brownian: true,
         deliberate_euler_ancestral_bug: false,
+        reference_image_multiple: [],
+        reference_information_extracted_multiple: [],
+        reference_strength_multiple: [],
         use_coords: false,
     }
 
@@ -455,6 +501,8 @@ export async function generateChibiPoseWithNovelAi(args: {
         },
         body,
         signal: args.signal,
+        requestTimeoutMs: 120000,
+        logFetch: false,
     })
 
     if (!res.ok) {
@@ -502,6 +550,7 @@ export async function extractAppearanceTagsWithSubmodel(
 
     const res = await requestChatData(
         {
+            currentChar: char,
             formated: [
                 {
                     role: 'system',

@@ -26,7 +26,7 @@
         respawnRoomActors,
         resolveIpariAssetUrl,
         scheduleIpariTownSave,
-        syncResidentsWithDatabase,
+        syncResidentsWithDatabaseAsync,
     } from 'src/ts/ipariTown/ipariTownStore.svelte'
     import {
         DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
@@ -49,7 +49,7 @@
     let assetMaidModelName = $state('')
 
     onMount(async () => {
-        syncResidentsWithDatabase()
+        await syncResidentsWithDatabaseAsync()
         if (
             ipariTownStore.studioInitialResidentId &&
             ipariTownStore.data.profiles[ipariTownStore.studioInitialResidentId]
@@ -199,16 +199,40 @@
         }
     }
 
+    async function ensureAppearanceTagsReady(profile: IpariResidentProfile): Promise<string> {
+        const existing = profile.appearanceTags.trim()
+        if (existing) return existing
+
+        // Auto-extract from linked bot sheet via subModel so tapping [뽑기] works in 1 step!
+        const linkedChar = profile.chaId
+            ? availableBots.find((c) => c.chaId === profile.chaId)
+            : undefined
+        if (linkedChar) {
+            busyStatus = `${profile.name} 캐릭터 시트에서 외형 태그 자동 추출 중…`
+            const extracted = await extractAppearanceTagsWithSubmodel(linkedChar, profile.name)
+            if (extracted.trim()) {
+                profile.appearanceTags = extracted.trim()
+                scheduleIpariTownSave()
+                return profile.appearanceTags
+            }
+        }
+        throw new Error(
+            '외형 태그가 비어 있습니다. 외형 태그 칸에 태그(예: solo, 1boy, ...)를 적어 주세요.'
+        )
+    }
+
     async function handleGenerateSinglePose(pose: IpariChibiPose) {
         if (!selectedProfile || busyStatus) return
         const poseInfo = IPARI_CHIBI_POSES.find((p) => p.id === pose)
         const isReroll = Boolean(selectedProfile.sprites?.[pose])
         errorMsg = ''
         activeGeneratingPose = pose
-        busyStatus = `NovelAI로 ${selectedProfile.name} [${poseInfo?.label ?? pose}] ${isReroll ? '리롤' : '생성'} 중…`
+        busyStatus = `${selectedProfile.name} [${poseInfo?.label ?? pose}] 준비 중…`
         try {
+            const readyTags = await ensureAppearanceTagsReady(selectedProfile)
+            busyStatus = `NovelAI (${assetMaidModelName || ipariTownStore.data.nai.naiModel})로 ${selectedProfile.name} [${poseInfo?.label ?? pose}] ${isReroll ? '리롤' : '생성'} 중…`
             const assetId = await generateChibiPoseWithNovelAi({
-                appearanceTags: selectedProfile.appearanceTags,
+                appearanceTags: readyTags,
                 pose,
                 posePromptOverride: selectedProfile.posePromptOverrides?.[pose],
                 naiSettings: ipariTownStore.data.nai,
@@ -232,12 +256,14 @@
 
         errorMsg = ''
         try {
+            activeGeneratingPose = targets[0].id
+            const readyTags = await ensureAppearanceTagsReady(selectedProfile)
             for (let i = 0; i < targets.length; i++) {
                 const p = targets[i]
                 activeGeneratingPose = p.id
                 busyStatus = `NovelAI 동작 생성 중 (${i + 1}/${targets.length}: ${p.label})…`
                 const assetId = await generateChibiPoseWithNovelAi({
-                    appearanceTags: selectedProfile.appearanceTags,
+                    appearanceTags: readyTags,
                     pose: p.id,
                     posePromptOverride: selectedProfile.posePromptOverrides?.[p.id],
                     naiSettings: ipariTownStore.data.nai,
@@ -319,22 +345,36 @@
             </button>
         </div>
 
+        <!-- Non-scrolling Pinned Status / Error Banner (always visible regardless of scroll position!) -->
+        {#if busyStatus || errorMsg}
+            <div class="px-4 py-2 border-b border-white/10 bg-[#151826] flex flex-col gap-1.5 shrink-0">
+                {#if busyStatus}
+                    <div
+                        class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-100 text-xs font-semibold animate-pulse"
+                    >
+                        ⏳ {busyStatus}
+                    </div>
+                {/if}
+                {#if errorMsg}
+                    <div
+                        class="px-3 py-1.5 rounded-xl bg-rose-950/85 border border-rose-400/45 text-rose-100 text-xs flex items-center justify-between gap-2"
+                    >
+                        <span class="break-keep">{errorMsg}</span>
+                        <button
+                            type="button"
+                            class="text-rose-200/70 hover:text-white shrink-0 text-[11px]"
+                            onclick={() => {
+                                errorMsg = ''
+                            }}
+                        >
+                            닫기
+                        </button>
+                    </div>
+                {/if}
+            </div>
+        {/if}
+
         <div class="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col gap-4">
-            <!-- Status / Error Banner -->
-            {#if busyStatus}
-                <div
-                    class="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-xs font-medium animate-pulse"
-                >
-                    ⏳ {busyStatus}
-                </div>
-            {/if}
-            {#if errorMsg}
-                <div
-                    class="px-3 py-2 rounded-xl bg-rose-950/70 border border-rose-400/40 text-rose-200 text-xs"
-                >
-                    {errorMsg}
-                </div>
-            {/if}
 
             <!-- Top Town Population Settings + Add Custom Resident -->
             <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10">
@@ -751,13 +791,19 @@
                                 </label>
                                 <label class="flex flex-col gap-1">
                                     <span class="text-white/65">NovelAI 모델</span>
-                                    <input
-                                        type="text"
+                                    <select
                                         bind:value={ipariTownStore.data.nai.naiModel}
-                                        onchange={() => scheduleIpariTownSave()}
-                                        placeholder="nai-diffusion-4-5-full"
+                                        onchange={async () => {
+                                            scheduleIpariTownSave()
+                                            await refreshNaiStatus()
+                                        }}
                                         class="px-2.5 py-1.5 rounded-lg bg-[#0e1018] border border-white/15 text-xs text-white"
-                                    />
+                                    >
+                                        <option value="nai-diffusion-5-full">nai-diffusion-5-full</option>
+                                        <option value="nai-diffusion-5-curated">nai-diffusion-5-curated</option>
+                                        <option value="nai-diffusion-4-5-full">nai-diffusion-4-5-full</option>
+                                        <option value="nai-diffusion-4-5-curated">nai-diffusion-4-5-curated</option>
+                                    </select>
                                 </label>
                             </div>
                         {/if}
