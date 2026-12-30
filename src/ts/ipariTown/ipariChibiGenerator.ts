@@ -599,7 +599,6 @@ export async function extractAppearanceTagsWithSubmodel(
             noMultiGen: true,
             maxTokens: 220,
             temperature: 0.2,
-            blockPlugins: true,
         },
         'submodel'
     )

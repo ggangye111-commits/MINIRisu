@@ -411,7 +411,9 @@
     {#if ipariTownStore.fullscreenOpen && !ebookStealthState.enabled}
         <IpariTownFullscreenModal />
         <BackLayer onback={() => {
-            if (ipariTownStore.vnSession) {
+            if (ipariTownStore.eavesdropSession) {
+                ipariTownStore.eavesdropSession = null
+            } else if (ipariTownStore.vnSession) {
                 ipariTownStore.vnSession = null
             } else {
                 ipariTownStore.fullscreenOpen = false

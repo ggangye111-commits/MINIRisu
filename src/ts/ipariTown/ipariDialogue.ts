@@ -4,9 +4,14 @@ import { DBState } from '../stores.svelte'
 import type { Chat, character } from '../storage/database.svelte'
 import { getIpariRoom } from './ipariRooms'
 import type {
+    IpariAftermathMood,
     IpariBanterLine,
     IpariChibiPose,
+    IpariHuddleLine,
+    IpariMumbleItem,
+    IpariReactionKind,
     IpariResidentProfile,
+    IpariRoomHuddle,
     IpariRoomId,
     IpariVnTurn,
 } from './ipariTownTypes'
@@ -47,7 +52,6 @@ function findLatestLoadedChat(char: character): Chat | null {
     const chats = Array.isArray(char.chats) ? char.chats : []
     if (chats.length === 0) return null
 
-    // Sort candidate chats by lastDate descending, preferring currently active chatPage on tie
     const activeChat = chats[char.chatPage ?? 0]
     const sorted = [...chats].sort((a, b) => (b?.lastDate ?? 0) - (a?.lastDate ?? 0))
     const ordered = activeChat ? [activeChat, ...sorted.filter((c) => c !== activeChat)] : sorted
@@ -77,7 +81,6 @@ export function buildResidentContextDigest(profile: IpariResidentProfile): Resid
             .join('\n')
         const cleanedDesc = stripChatNoiseForDigest(rawDesc)
         if (profile.kind === 'actor') {
-            // Look for matching character lorebook entry first for multi-character sim bots
             const matchingLore = (linkedChar.globalLore ?? []).find(
                 (l: any) =>
                     l &&
@@ -86,11 +89,11 @@ export function buildResidentContextDigest(profile: IpariResidentProfile): Resid
                     (l.comment?.includes(profile.name) || l.key?.includes(profile.name))
             )
             if (matchingLore?.content) {
-                personalitySummary = stripChatNoiseForDigest(matchingLore.content).slice(0, 420)
+                personalitySummary = stripChatNoiseForDigest(matchingLore.content).slice(0, 380)
             }
         }
         if (!personalitySummary) {
-            personalitySummary = cleanedDesc.slice(0, 420)
+            personalitySummary = cleanedDesc.slice(0, 380)
         }
     }
 
@@ -107,18 +110,18 @@ export function buildResidentContextDigest(profile: IpariResidentProfile): Resid
                 if (profile.kind === 'actor' && text.length > 220) {
                     const sentences = text.split(/(?<=[.!?。！？])\s+/)
                     const focused = sentences.filter((s) => s.includes(profile.name)).join(' ')
-                    snippets.push(`${roleLabel}: ${(focused || text).slice(0, 180)}`)
+                    snippets.push(`${roleLabel}: ${(focused || text).slice(0, 170)}`)
                 } else {
-                    snippets.push(`${roleLabel}: ${text.slice(0, 180)}`)
+                    snippets.push(`${roleLabel}: ${text.slice(0, 170)}`)
                 }
             }
-            recentChatSummary = snippets.slice(-4).join(' / ').slice(0, 560)
+            recentChatSummary = snippets.slice(-4).join(' / ').slice(0, 500)
         } else if (linkedChar.firstMsgIndex >= 0 || linkedChar.firstMessage) {
             const greeting =
                 linkedChar.alternateGreetings?.[linkedChar.firstMsgIndex] || linkedChar.firstMessage || ''
             const cleanedGreeting = stripChatNoiseForDigest(greeting)
             if (cleanedGreeting) {
-                recentChatSummary = `(첫 만남 장면) ${cleanedGreeting.slice(0, 260)}`
+                recentChatSummary = `(첫 만남) ${cleanedGreeting.slice(0, 220)}`
             }
         }
     }
@@ -127,7 +130,7 @@ export function buildResidentContextDigest(profile: IpariResidentProfile): Resid
         id: profile.id,
         name: profile.name,
         personalitySummary: personalitySummary || '개성 있고 솔직한 성격',
-        recentChatSummary: recentChatSummary || '아직 유저와 나눈 최근 채팅 기록이 없음 (유저를 기다리는 중)',
+        recentChatSummary: recentChatSummary || '아직 유저와 나눈 최근 채팅 기록이 없음',
     }
 }
 
@@ -138,10 +141,10 @@ function extractJsonBlock(raw: string): string {
         .trim()
     const fenced = stripped.match(/```(?:json)?\s*([\s\S]*?)```/i)
     if (fenced?.[1]) return fenced[1].trim()
-    const arrStart = stripped.indexOf('[')
-    const arrEnd = stripped.lastIndexOf(']')
     const objStart = stripped.indexOf('{')
     const objEnd = stripped.lastIndexOf('}')
+    const arrStart = stripped.indexOf('[')
+    const arrEnd = stripped.lastIndexOf(']')
     if (arrStart >= 0 && arrEnd > arrStart && (objStart < 0 || arrStart < objStart)) {
         return stripped.slice(arrStart, arrEnd + 1)
     }
@@ -158,21 +161,68 @@ function normalizePose(val: unknown): IpariChibiPose {
     return 'normal'
 }
 
+function normalizeReaction(val: unknown): IpariReactionKind {
+    if (
+        val === 'shock' ||
+        val === 'fume' ||
+        val === 'blush' ||
+        val === 'happy' ||
+        val === 'sweat'
+    ) {
+        return val
+    }
+    return 'none'
+}
+
+function normalizeAftermathMood(val: unknown): IpariAftermathMood {
+    if (val === 'happy' || val === 'grumpy' || val === 'blush') return val
+    return 'none'
+}
+
+function resolveResidentFromList(
+    list: IpariResidentProfile[],
+    idVal: unknown,
+    nameVal?: unknown
+): IpariResidentProfile {
+    const byId = list.find((r) => r.id === String(idVal ?? ''))
+    if (byId) return byId
+    if (typeof nameVal === 'string' && nameVal.trim()) {
+        const byName = list.find((r) => r.name === nameVal.trim())
+        if (byName) return byName
+    }
+    return list[0]
+}
+
+export interface IpariRoomAmbienceBundle {
+    mumbles: IpariMumbleItem[]
+    huddle: IpariRoomHuddle | null
+}
+
 /**
- * Generates a batch of 6-8 lively cross-chat jealousy / bragging / banter lines
- * among active chibis in the current room using MINIRisu's subModel.
+ * Single cost-safe subModel call per room visit:
+ * 1) Short ambient mumbles ("혼잣말 쫑알쫑알") for each resident in the room
+ * 2) When 2+ residents are present, an Animal-Crossing style eavesdrop huddle (2-3 participants)
+ *    with listener reactions (shock / fume / blush / happy) and aftermath mood + mutter!
  */
-export async function generateCrossChatJealousyBanter(args: {
+export async function generateRoomAmbienceBundle(args: {
     roomId: IpariRoomId
     residents: IpariResidentProfile[]
+    forcedHuddleParticipants?: IpariResidentProfile[]
     signal?: AbortSignal
-}): Promise<IpariBanterLine[]> {
+}): Promise<IpariRoomAmbienceBundle> {
     const active = args.residents.filter((r) => r.kind !== 'persona')
-    if (active.length === 0) return []
+    if (active.length === 0) return { mumbles: [], huddle: null }
 
     const room = getIpariRoom(args.roomId)
     const userName = getActivePersonaName()
-    const digests = active.slice(0, 6).map(buildResidentContextDigest)
+    const digests = active.slice(0, 5).map(buildResidentContextDigest)
+
+    const huddleCast =
+        args.forcedHuddleParticipants && args.forcedHuddleParticipants.length >= 2
+            ? args.forcedHuddleParticipants.slice(0, 3)
+            : active.length >= 2
+              ? active.slice(0, Math.min(3, active.length))
+              : []
 
     const rosterPrompt = digests
         .map(
@@ -181,67 +231,201 @@ export async function generateCrossChatJealousyBanter(args: {
         )
         .join('\n\n')
 
+    const huddleCastDesc = huddleCast.map((r) => `${r.name}(${r.id})`).join(', ')
+
     const systemPrompt = [
-        `당신은 미니리스 홈 화면의 도트 라운지 '🌿 이파리 타운'에서 치비 캐릭터들이 서로 최근 채팅 기록을 엿보고 자랑하거나 질투·신경전을 벌이는 짧은 티키타카 대본 작가입니다.`,
+        `당신은 도트 라운지 '🌿 이파리 타운'의 연출 작가입니다. 동물의 숲 주민들처럼 살아 숨 쉬는 짧은 혼잣말과, 유저가 몰래 엿보는 2~3인 수다·신경전 대본을 작성합니다.`,
         `현재 장소: ${room.name} (${room.ambience})`,
         `유저 이름: ${userName}`,
         ``,
-        `작성 규칙:`,
-        `1. 각 캐릭터는 반드시 본인의 고유 말투(반말/존댓말, 어투, 성격)를 자연스럽게 유지한 한국어 구어체로 말합니다.`,
-        `2. 캐릭터들이 서로 "${userName}랑 최근 채팅에서 무엇을 했는지" 은근슬쩍 자랑하거나, 다른 캐릭터와 ${userName}의 다정한/아슬아슬한 장면을 듣고 질투·견제·어이없어하며 귀엽고 찰진 신경전을 벌이게 하세요. 현재 장소(${room.name})의 소품(코타츠 귤, 바 카운터 술잔, 노천탕 온천수, 벚꽃 다리 등)도 자연스럽게 녹여 주세요.`,
-        `3. 대사 안에 "(질투하며)", "(화들짝)" 같은 괄호 지문이나 번역투(", 야.", ", 내 거.")는 절대 넣지 마세요. 말풍선 한 줄은 공백 포함 18~55자 이내로 간결하고 생생하게 씁니다.`,
-        `4. 총 ${active.length >= 2 ? '6~8줄' : '3~4줄'}의 JSON 배열만 출력하세요. 다른 설명은 절대 붙이지 마세요.`,
-        `JSON 스키마: [{"speakerId":"주민 speakerId 그대로","targetId":"상대방 speakerId (혼잣말이면 생략)","text":"한국어 대사","pose":"normal"|"happy"|"jealous","emote":"💢"|"❤️"|"✨"|"😒"|"💦"|"♨️"|"🎵"}]`,
+        `규칙:`,
+        `1. 각 캐릭터 고유의 말투(반말/존댓말, 어투, 성격)를 자연스럽게 지킨 한국어 구어체만 쓰세요.`,
+        `2. "(질투하며)", "(화들짝)" 같은 괄호 지문이나 ", 야.", ", 내 거." 같은 어색한 번역투는 절대 쓰지 마세요.`,
+        `3. mumbles 배열: 방에 있는 캐릭터별로 아주 짧은 혼잣말 1~2개씩(10~26자, 예: 귤 까먹기, 온천 물 온도, ${userName} 생각 등).`,
+        ...(huddleCast.length >= 2
+            ? [
+                  `4. huddle 객체: [${huddleCastDesc}] ${huddleCast.length}명이 유저 몰래 나누는 5~7줄 수다·질투·자랑 대본!`,
+                  `   - 서로 최근 채팅에서 ${userName}랑 있었던 일을 은근슬쩍 자랑하거나, 상대방 말을 듣고 어이없어하거나 질투·경계하며 티키타카합니다.`,
+                  `   - 매 대사마다 듣는 상대(listenerId)가 어떤 리액션을 취하는지 listenerReaction("shock"=헉! 펄쩍 뜀, "fume"=ㅂㄷㅂㄷ 부들부들, "blush"=얼굴 붉히며 움찔, "happy"=기분 좋음, "sweat"=식은땀, "none")을 꼭 지정하세요.`,
+                  `   - aftermath에는 대화가 끝난 뒤 각 캐릭터의 기분(mood: "happy" | "grumpy" | "blush")과 돌아다니며 중얼거릴 10~24자 궁시렁/해피 혼잣말(mutter)을 적으세요.`,
+              ]
+            : [`4. 방에 1명뿐이므로 huddle은 null로 두세요.`]),
+        `5. 반드시 아래 JSON 객체만 출력하세요:`,
+        `{"mumbles":[{"speakerId":"...","text":"짧은 혼잣말","emote":"🍊"|"💭"|"✨"|"♨️"|"🎵"}],"huddle":${
+            huddleCast.length >= 2
+                ? `{"topicHint":"한줄 주제","badgeEmote":"..."|"!"|"💢"|"✨","lines":[{"speakerId":"...","text":"대사 (18~52자)","pose":"normal"|"happy"|"jealous","emote":"💢"|"❤️"|"✨"|"❗"|"💦","listenerId":"듣는 상대 speakerId","listenerReaction":"shock"|"fume"|"blush"|"happy"|"sweat"|"none"}],"aftermath":{"speakerId":{"mood":"happy"|"grumpy"|"blush","mutter":"대화 뒤 혼잣말"}}}`
+                : 'null'
+        }}`,
     ].join('\n')
 
     const res = await requestChatData(
         {
             formated: [
                 { role: 'system', content: systemPrompt },
-                { role: 'user', content: `현재 방에 모인 캐릭터 목록:\n\n${rosterPrompt}` },
+                { role: 'user', content: `현재 ${room.name}에 있는 주민들:\n\n${rosterPrompt}` },
             ],
             bias: {},
             useStreaming: false,
             noMultiGen: true,
-            maxTokens: 900,
+            maxTokens: 1100,
             temperature: 0.85,
-            blockPlugins: true,
         },
         'submodel',
         args.signal ?? null
     )
 
     if (res.type !== 'success' || !res.result.trim()) {
-        throw new Error(res.type === 'fail' ? res.result : '보조모델 대사 생성 실패')
+        throw new Error(res.type === 'fail' ? res.result : '보조모델 응답이 비어 있습니다.')
+    }
+
+    const parsed = JSON.parse(extractJsonBlock(res.result))
+
+    const mumbles: IpariMumbleItem[] = []
+    if (Array.isArray(parsed?.mumbles)) {
+        for (const m of parsed.mumbles) {
+            if (!m || typeof m !== 'object') continue
+            const resident = resolveResidentFromList(active, m.speakerId, m.speakerName)
+            const text = String(m.text ?? '').trim()
+            if (!text) continue
+            mumbles.push({
+                speakerId: resident.id,
+                text,
+                emote: typeof m.emote === 'string' ? m.emote.slice(0, 4) : '💭',
+            })
+        }
+    }
+
+    let huddle: IpariRoomHuddle | null = null
+    if (huddleCast.length >= 2 && parsed?.huddle && Array.isArray(parsed.huddle.lines)) {
+        const lines: IpariHuddleLine[] = []
+        for (const item of parsed.huddle.lines) {
+            if (!item || typeof item !== 'object') continue
+            const speaker = resolveResidentFromList(huddleCast, item.speakerId, item.speakerName)
+            const text = String(item.text ?? '').trim()
+            if (!text) continue
+            const listenerCandidate = item.listenerId
+                ? huddleCast.find((r) => r.id === String(item.listenerId))
+                : huddleCast.find((r) => r.id !== speaker.id)
+            lines.push({
+                speakerId: speaker.id,
+                speakerName: speaker.name,
+                text,
+                pose: normalizePose(item.pose),
+                emote: typeof item.emote === 'string' ? item.emote.slice(0, 4) : undefined,
+                listenerId: listenerCandidate?.id,
+                listenerReaction: normalizeReaction(item.listenerReaction),
+            })
+        }
+
+        if (lines.length > 0) {
+            const aftermath: Record<string, { mood: IpariAftermathMood; mutter: string }> = {}
+            const rawAfter =
+                parsed.huddle.aftermath && typeof parsed.huddle.aftermath === 'object'
+                    ? parsed.huddle.aftermath
+                    : {}
+            for (const participant of huddleCast) {
+                const entry = rawAfter[participant.id] ?? rawAfter[participant.name]
+                if (entry && typeof entry === 'object') {
+                    aftermath[participant.id] = {
+                        mood: normalizeAftermathMood(entry.mood),
+                        mutter: String(entry.mutter ?? '').trim(),
+                    }
+                }
+            }
+            const rawBadge = String(parsed.huddle.badgeEmote ?? '...').trim()
+            huddle = {
+                id: `huddle:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
+                roomId: args.roomId,
+                participantIds: huddleCast.map((r) => r.id),
+                topicHint: String(parsed.huddle.topicHint ?? '속닥속닥 대화 중').trim(),
+                badgeEmote: rawBadge.slice(0, 4) || '...',
+                lines,
+                aftermath,
+                viewed: false,
+            }
+        }
+    }
+
+    return { mumbles, huddle }
+}
+
+export interface IpariPropReactionLine {
+    speakerId: string
+    text: string
+    pose: IpariChibiPose
+    emote: string
+    reaction: IpariReactionKind
+}
+
+/**
+ * Generates instant in-character reactions when the user drops ANY custom emoji prop
+ * (e.g. 💩, 🦖, 🍊, 💍, 🍰) onto the room floor!
+ */
+export async function generatePropReactionLines(args: {
+    roomId: IpariRoomId
+    residents: IpariResidentProfile[]
+    emoji: string
+    label: string
+    signal?: AbortSignal
+}): Promise<IpariPropReactionLine[]> {
+    const active = args.residents.filter((r) => r.kind !== 'persona').slice(0, 4)
+    if (active.length === 0) return []
+
+    const room = getIpariRoom(args.roomId)
+    const userName = getActivePersonaName()
+    const digests = active.map(buildResidentContextDigest)
+    const itemDesc = args.label && args.label !== args.emoji ? `${args.emoji} (${args.label})` : args.emoji
+
+    const rosterPrompt = digests
+        .map((d) => `- speakerId="${d.id}" | 이름="${d.name}" | 말투·성격: ${d.personalitySummary}`)
+        .join('\n')
+
+    const res = await requestChatData(
+        {
+            formated: [
+                {
+                    role: 'system',
+                    content: [
+                        `유저(${userName})가 '${room.name}' 바닥에 소품 [${itemDesc}]을(를) 툭 놓고 갔습니다!`,
+                        `방에 있는 각 캐릭터가 본인 말투 그대로 황당해하거나, 좋아하거나, 경악하거나, 장난치는 짧은 반응 한 줄(12~38자)을 쓰세요.`,
+                        `괄호 지문이나 번역투(", 야.") 금지. 반드시 JSON 배열만 출력:`,
+                        `[{"speakerId":"...","text":"반응 대사","pose":"normal"|"happy"|"jealous","emote":"❗"|"💢"|"❤️"|"💦"|"✨","reaction":"shock"|"fume"|"blush"|"happy"|"sweat"|"none"}]`,
+                    ].join('\n'),
+                },
+                { role: 'user', content: rosterPrompt },
+            ],
+            bias: {},
+            useStreaming: false,
+            noMultiGen: true,
+            maxTokens: 420,
+            temperature: 0.9,
+        },
+        'submodel',
+        args.signal ?? null
+    )
+
+    if (res.type !== 'success' || !res.result.trim()) {
+        throw new Error(res.type === 'fail' ? res.result : '소품 반응 생성 실패')
     }
 
     const parsed = JSON.parse(extractJsonBlock(res.result))
     if (!Array.isArray(parsed)) return []
 
-    const validMap = new Map(active.map((r) => [r.id, r]))
-    const lines: IpariBanterLine[] = []
-
+    const out: IpariPropReactionLine[] = []
     for (const item of parsed) {
         if (!item || typeof item !== 'object') continue
-        let resident = validMap.get(String(item.speakerId ?? ''))
-        if (!resident && typeof item.speakerName === 'string') {
-            resident = active.find((r) => r.name === item.speakerName)
-        }
-        if (!resident) resident = active[0]
+        const resident = resolveResidentFromList(active, item.speakerId, item.speakerName)
         const text = String(item.text ?? '').trim()
         if (!text) continue
-        const targetId = validMap.has(String(item.targetId ?? '')) ? String(item.targetId) : undefined
-        lines.push({
+        out.push({
             speakerId: resident.id,
-            speakerName: resident.name,
-            targetId,
             text,
             pose: normalizePose(item.pose),
-            emote: typeof item.emote === 'string' ? item.emote.slice(0, 4) : undefined,
+            emote: typeof item.emote === 'string' ? item.emote.slice(0, 4) : '❗',
+            reaction: normalizeReaction(item.reaction),
         })
     }
-
-    return lines
+    return out
 }
 
 export interface IpariVnReplyPayload {
@@ -281,26 +465,21 @@ export async function requestIpariVnDialogueTurn(args: {
         ...(p2
             ? [
                   ``,
-                  `[옆에서 끼어든 라이벌 2] speakerId="${p2.id}" | 이름="${p2.name}"`,
+                  `[옆에서 끼어든 상대 2] speakerId="${p2.id}" | 이름="${p2.name}"`,
                   `- 성격·말투: ${p2.personalitySummary}`,
                   `- ${userName}와의 최근 본편 채팅 기억: ${p2.recentChatSummary}`,
               ]
             : []),
         ...(banterContext
-            ? [``, `[방금 전 라운지에서 나누던 신경전·수다]:`, banterContext]
+            ? [``, `[방금 전 라운지에서 나누던 수다]:`, banterContext]
             : []),
         ``,
         `집필 규칙:`,
-        `1. 캐릭터 본연의 말투와 거리감, ${userName}를 향한 감정과 은근한 독점욕/질투/다정함을 살려 미연시 대사창 호흡(2~4문장)으로 자연스럽게 답하세요.`,
-        `2. 번역투 어미(", 야.", ", 내 거.")나 대사 속 메타 감정 괄호는 절대 쓰지 마세요.`,
-        `3. choices 배열에는 ${userName}가 이어서 말하거나 행동할 자연스러운 한국어 선택지 3개를 작성하세요. 선택지에 "(두근두근)", "꺄아!" 같은 유치한 감정 괄호나 감탄사는 절대 넣지 마세요.`,
+        `1. 캐릭터 본연의 말투와 거리감, ${userName}를 향한 감정을 살려 미연시 대사창 호흡(2~4문장)으로 자연스럽게 답하세요.`,
+        `2. 번역투 어미(", 야.", ", 내 거.")나 대사 속 괄호 지문은 쓰지 마세요.`,
+        `3. choices 배열에는 ${userName}가 이어서 말하거나 행동할 자연스러운 한국어 선택지 3개를 작성하세요(메타 감정 괄호 금지).`,
         `4. 반드시 아래 JSON 객체만 출력하세요:`,
         `{"replies":[{"speakerId":"${p1.id}","text":"캐릭터 대사","pose":"normal"|"happy"|"jealous"}],"choices":["선택지 1","선택지 2","선택지 3"]}`,
-        ...(p2
-            ? [
-                  `(라이벌 ${p2.name}도 한마디 거들거나 견제하는 상황이면 replies 배열에 speakerId="${p2.id}" 항목을 이어서 총 2개까지 넣을 수 있습니다.)`,
-              ]
-            : []),
     ].join('\n')
 
     const historyText = args.history
@@ -314,7 +493,7 @@ export async function requestIpariVnDialogueTurn(args: {
 
     const userPrompt = args.userMessage
         ? `${historyText ? `[이전 대화]\n${historyText}\n\n` : ''}[${userName}의 새 말/행동]\n${args.userMessage}`
-        : `[상황] ${userName}가 ${room.name}에서 ${p1.name}${p2 ? `와 ${p2.name}` : ''}에게 다가와 말을 걸었습니다. 반갑게(혹은 방금 다른 치비와 신경전 하던 걸 들켜 움찔하며) 첫 마디를 건네 주세요.`
+        : `[상황] ${userName}가 ${room.name}에서 ${p1.name}${p2 ? `와 ${p2.name}` : ''}에게 다가와 말을 걸었습니다. 자연스럽게 첫 마디를 건네 주세요.`
 
     const res = await requestChatData(
         {
@@ -327,7 +506,6 @@ export async function requestIpariVnDialogueTurn(args: {
             noMultiGen: true,
             maxTokens: 700,
             temperature: 0.8,
-            blockPlugins: true,
         },
         'submodel',
         args.signal ?? null
@@ -378,9 +556,9 @@ export async function requestIpariVnDialogueTurn(args: {
             choices.length > 0
                 ? choices
                 : [
-                      '방금 둘이서 내 얘기 하고 있었지?',
-                      '옆자리 비었으면 나도 같이 앉을래.',
-                      '머리카락 살짝 쓰다듬어 준다.',
+                      '방금 여기서 무슨 얘기 하고 있었어?',
+                      '옆자리 비었으면 나도 잠깐 앉을래.',
+                      '가만히 다가가서 머리를 살짝 쓰다듬어 준다.',
                   ],
     }
 }

@@ -97,6 +97,54 @@ export interface IpariBanterLine {
     emote?: string
 }
 
+export type IpariReactionKind = 'none' | 'shock' | 'fume' | 'blush' | 'happy' | 'sweat'
+
+export type IpariAftermathMood = 'none' | 'happy' | 'grumpy' | 'blush'
+
+export interface IpariMumbleItem {
+    speakerId: string
+    text: string
+    emote?: string
+}
+
+export interface IpariHuddleLine {
+    speakerId: string
+    speakerName: string
+    text: string
+    pose: IpariChibiPose
+    emote?: string
+    listenerId?: string
+    listenerReaction?: IpariReactionKind
+}
+
+export interface IpariRoomHuddle {
+    id: string
+    roomId: IpariRoomId
+    participantIds: string[]
+    topicHint: string
+    badgeEmote: string
+    lines: IpariHuddleLine[]
+    aftermath: Record<string, { mood: IpariAftermathMood; mutter: string }>
+    viewed: boolean
+}
+
+export interface IpariEavesdropSession {
+    huddle: IpariRoomHuddle
+    currentIndex: number
+    autoPlay: boolean
+}
+
+export interface IpariDroppedProp {
+    id: string
+    roomId: IpariRoomId
+    emoji: string
+    label: string
+    x: number
+    y: number
+    createdAt: number
+    expiresAt: number
+}
+
 export interface IpariVnTurn {
     role: 'user' | 'char' | 'narration'
     speakerId?: string

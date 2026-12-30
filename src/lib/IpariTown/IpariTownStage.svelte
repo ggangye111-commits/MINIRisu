@@ -10,6 +10,7 @@
         ipariTownStore,
         movePersonaToStagePoint,
         openChibiStudio,
+        openEavesdropSession,
         openIpariVnDialogue,
         releaseIpariActor,
         resolveIpariAssetUrl,
@@ -27,8 +28,11 @@
 
     let stageEl = $state<HTMLDivElement | null>(null)
     let room = $derived(getIpariRoom(ipariTownStore.data.activeRoomId))
+    let activeHuddle = $derived(ipariTownStore.huddlesByRoom[ipariTownStore.data.activeRoomId] ?? null)
+    let roomProps = $derived(
+        ipariTownStore.droppedProps.filter((p) => p.roomId === ipariTownStore.data.activeRoomId)
+    )
 
-    // Pointer interaction tracking for tap vs long-press scruff grab & drag ("꾸꾹 누르고 반응보고")
     let activePointerId = $state<number | null>(null)
     let pressedActorId = $state<string | null>(null)
     let isDraggingActor = $state(false)
@@ -83,7 +87,6 @@
         if (isDraggingActor) {
             const pt = clientToStagePct(e.clientX, e.clientY)
             if (pt) {
-                // Anchor slightly below finger so chibi dangles by the scruff under the fingertip!
                 dragIpariActor(actor.id, pt.x, Math.min(95, pt.y + 11))
             }
         }
@@ -100,7 +103,15 @@
         if (wasDragging) {
             releaseIpariActor(actor.id)
         } else {
-            tapIpariActor(actor.id)
+            const isHuddling = Boolean(
+                activeHuddle && !activeHuddle.viewed && activeHuddle.participantIds.includes(actor.id)
+            )
+            if (isHuddling) {
+                if (compact && onRequestExpand) onRequestExpand()
+                openEavesdropSession(room.id)
+            } else {
+                tapIpariActor(actor.id)
+            }
         }
     }
 
@@ -133,6 +144,10 @@
         return { url: '', isFullSprite: false }
     }
 
+    function isLikelyOccludedByForeground(actor: IpariRuntimeActor): boolean {
+        return room.foregroundLayers.some((fg) => actor.y < fg.occlusionY)
+    }
+
     function jumpToOriginalBotChat(actorId: string) {
         const profile = ipariTownStore.data.profiles[actorId]
         if (!profile?.chaId) return
@@ -147,12 +162,23 @@
 
     onMount(() => {
         let rafId = 0
-        let lastTs = performance.now()
+        let lastStepTs = performance.now()
+        const FRAME_INTERVAL_MS = 33 // Cap at ~30fps so 120Hz mobile screens stay cool & silky!
         const tick = (now: number) => {
-            const dt = now - lastTs
-            lastTs = now
-            stepIpariTownSimulation(dt)
             rafId = requestAnimationFrame(tick)
+            if (
+                document.hidden ||
+                ipariTownStore.studioOpen ||
+                ipariTownStore.eavesdropSession ||
+                ipariTownStore.vnSession
+            ) {
+                lastStepTs = now
+                return
+            }
+            const elapsed = now - lastStepTs
+            if (elapsed < FRAME_INTERVAL_MS) return
+            lastStepTs = now
+            stepIpariTownSimulation(elapsed)
         }
         rafId = requestAnimationFrame(tick)
         return () => {
@@ -178,6 +204,29 @@
         style="z-index: 1;"
     />
 
+    <!-- Room Ambient Drifting Sakura Petals for Sakura Garden -->
+    {#if room.id === 'sakura_garden'}
+        <div class="absolute inset-0 pointer-events-none overflow-hidden" style="z-index: 910;">
+            <span class="ipari-petal" style="left: 14%; animation-delay: 0s;"></span>
+            <span class="ipari-petal" style="left: 38%; animation-delay: 1.8s;"></span>
+            <span class="ipari-petal" style="left: 63%; animation-delay: 3.1s;"></span>
+            <span class="ipari-petal" style="left: 84%; animation-delay: 0.9s;"></span>
+        </div>
+    {/if}
+
+    <!-- User-Dropped Custom Emoji Props (e.g. 💩, 🦖, 🍊, 🍰) -->
+    {#each roomProps as prop (prop.id)}
+        <div
+            class="absolute -translate-x-1/2 -translate-y-full pointer-events-none flex flex-col items-center"
+            style="left: {prop.x}%; top: {prop.y}%; z-index: {Math.round(prop.y * 10)};"
+        >
+            <span class="text-xl sm:text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] ipari-prop-drop">
+                {prop.emoji}
+            </span>
+            <div class="ipari-soft-shadow w-6 h-1.5 -mt-1"></div>
+        </div>
+    {/each}
+
     <!-- 2. Chibi Actors (Depth-sorted against 2.5D Foreground Layers by footY!) -->
     {#each ipariTownStore.actors as actor (actor.id)}
         {@const spriteInfo = getSpriteUrlForActor(actor)}
@@ -185,13 +234,17 @@
             actor.state !== 'grabbed' && actor.z < 1.8
                 ? getSubmergeZoneAt(room, { x: actor.x, y: actor.y })
                 : null}
+        {@const occluded = isLikelyOccludedByForeground(actor)}
         {@const walkBobPct =
-            actor.state === 'walk' ? Math.abs(Math.sin(actor.walkPhase)) * 1.6 : 0}
+            actor.state === 'walk' ? Math.abs(Math.sin(actor.walkPhase)) * 1.3 : 0}
         {@const zIndex = actor.state === 'grabbed' ? 920 : Math.max(2, Math.round(actor.y * 10))}
         {@const isSelected = ipariTownStore.selectedActorId === actor.id}
+        {@const waterCutPct = subZone ? Math.round(subZone.visibleTopRatio * 100) : 100}
 
         <div
-            class="absolute pointer-events-auto cursor-grab active:cursor-grabbing"
+            class="absolute pointer-events-auto cursor-grab active:cursor-grabbing {actor.stageReaction === 'fume'
+                ? 'ipari-stage-fume'
+                : ''}"
             style="
                 left: {actor.x}%;
                 top: {actor.y - actor.z - walkBobPct}%;
@@ -207,20 +260,32 @@
             onpointercancel={(e) => handleActorPointerUp(e, actor)}
             onclick={(e) => e.stopPropagation()}
         >
-            <!-- Ground Shadow (hidden when submerged in onsen or lifted high) -->
-            {#if !subZone && actor.state !== 'grabbed'}
+            <!-- Soft Ground Contact Shadow (hidden in water, while grabbed, or tucked behind furniture) -->
+            {#if !subZone && !occluded && actor.state !== 'grabbed'}
                 <div
-                    class="absolute left-1/2 -bottom-1 -translate-x-1/2 w-[62%] h-[10%] rounded-full bg-black/45 pointer-events-none"
-                    style="transform: translateX(-50%) scale({Math.max(0.5, 1 - actor.z * 0.05)});"
+                    class="ipari-soft-shadow absolute left-1/2 bottom-0 w-[46%] max-w-[44px] h-[11%] pointer-events-none"
+                    style="transform: translateX(-50%) scale({Math.max(0.45, 1 - actor.z * 0.05)});"
                 ></div>
             {/if}
 
-            <!-- Sprite Body (clipped at waterline when submerged in Starry Onsen!) -->
+            <!-- Soft Oval Onsen Water Ripple Rings (replaces the jagged dashed bar!) -->
+            {#if subZone}
+                <div
+                    class="ipari-onsen-ring absolute left-1/2 -translate-x-1/2 pointer-events-none"
+                    style="top: {waterCutPct - 5}%;"
+                ></div>
+                <div
+                    class="ipari-onsen-ring ipari-onsen-ring-2 absolute left-1/2 -translate-x-1/2 pointer-events-none"
+                    style="top: {waterCutPct - 4}%;"
+                ></div>
+            {/if}
+
+            <!-- Sprite Body (soft gradient waterline fade when submerged in Starry Onsen!) -->
             <div
                 class="relative h-full flex items-end justify-center"
                 style="
                     {subZone
-                    ? `clip-path: inset(0 0 ${Math.round((1 - subZone.visibleTopRatio) * 100)}% 0);`
+                    ? `-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 ${waterCutPct - 4}%, rgba(0,0,0,0.28) ${waterCutPct + 4}%, transparent ${waterCutPct + 8}%); mask-image: linear-gradient(to bottom, #000 0%, #000 ${waterCutPct - 4}%, rgba(0,0,0,0.28) ${waterCutPct + 4}%, transparent ${waterCutPct + 8}%);`
                     : ''}
                     transform: scaleX({actor.facing === 'left' ? -1 : 1});
                 "
@@ -230,15 +295,15 @@
                         src={spriteInfo.url}
                         alt={actor.name}
                         draggable="false"
-                        class="ipari-pixel h-full w-auto max-w-none object-contain pointer-events-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]"
+                        class="ipari-pixel h-full w-auto max-w-none object-contain pointer-events-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
                     />
                 {:else}
-                    <!-- Cute fallback pixel-badge chibi doll before NAI / custom chibi sprite is set -->
+                    <!-- Cozy fallback chibi badge when sprite isn't generated yet -->
                     <div class="h-full aspect-[3/4] flex flex-col items-center justify-end pb-0.5 pointer-events-none">
                         <div
-                            class="w-[76%] aspect-square rounded-xl overflow-hidden border-2 {actor.isPersona
+                            class="w-[78%] aspect-square rounded-full overflow-hidden border-2 {actor.isPersona
                                 ? 'border-emerald-300'
-                                : 'border-amber-200'} bg-[#232533] shadow-md flex items-center justify-center"
+                                : 'border-amber-200/90'} bg-[#232533] shadow flex items-center justify-center"
                         >
                             {#if spriteInfo.url}
                                 <img
@@ -248,37 +313,44 @@
                                     class="w-full h-full object-cover"
                                 />
                             {:else}
-                                <span class="text-xs font-bold text-white/90">
+                                <span class="text-[11px] font-bold text-white/90">
                                     {actor.name.slice(0, 2)}
                                 </span>
                             {/if}
                         </div>
                         <div
-                            class="w-[46%] h-[24%] -mt-0.5 rounded-b-md border-x-2 border-b-2 {actor.isPersona
-                                ? 'bg-emerald-600 border-emerald-200'
-                                : 'bg-rose-500 border-amber-100'}"
+                            class="w-[38%] h-[18%] -mt-1 rounded-b-lg border-x border-b {actor.isPersona
+                                ? 'bg-emerald-600/90 border-emerald-200/70'
+                                : 'bg-slate-600/90 border-amber-100/60'}"
                         ></div>
                     </div>
                 {/if}
             </div>
 
-            <!-- Onsen Waterline Pixel Ripple & Steam when submerged -->
-            {#if subZone}
+            <!-- Cute Onsen Folded Towel on Head -->
+            {#if subZone && actor.onsenTowel}
                 <div
-                    class="ipari-water-ripple absolute left-1/2 -translate-x-1/2 w-[86%] h-[3px] rounded-full pointer-events-none"
-                    style="top: {Math.round(subZone.visibleTopRatio * 100 - 1)}%;"
+                    class="absolute left-1/2 -top-1.5 -translate-x-1/2 w-5 h-2 rounded-sm bg-[#faf7f0] border border-[#cbd5e1] shadow-sm pointer-events-none"
+                    title="온천 수건"
                 ></div>
-                {#if actor.splashTimerMs > 0}
-                    <div
-                        class="absolute left-1/2 -translate-x-1/2 text-xs pointer-events-none animate-ping"
-                        style="top: {Math.round(subZone.visibleTopRatio * 100 - 12)}%;"
-                    >
-                        💦
-                    </div>
-                {/if}
             {/if}
 
-            <!-- Selection ring -->
+            <!-- Cute Kotatsu Mandarin Orange on Head -->
+            {#if actor.kotatsuOrange}
+                <div class="absolute left-1/2 -top-3 -translate-x-1/2 text-xs pointer-events-none drop-shadow">
+                    🍊
+                </div>
+            {/if}
+
+            {#if subZone && actor.splashTimerMs > 0}
+                <div
+                    class="absolute left-1/2 -translate-x-1/2 text-xs pointer-events-none animate-ping"
+                    style="top: {waterCutPct - 14}%;"
+                >
+                    💦
+                </div>
+            {/if}
+
             {#if isSelected}
                 <div
                     class="absolute -inset-1 rounded-xl border border-emerald-300/80 bg-emerald-400/10 pointer-events-none"
@@ -287,7 +359,7 @@
         </div>
     {/each}
 
-    <!-- 3. 2.5D Foreground Occlusion Props (Kotatsu, Bar Counter, Booth Table, Onsen Rocks, Bridge Rail) -->
+    <!-- 3. 2.5D Foreground Occlusion Props -->
     {#each room.foregroundLayers as fg (fg.id)}
         <img
             src={fg.imageUrl}
@@ -299,15 +371,83 @@
         />
     {/each}
 
-    <!-- 4. Top UI Overlay Layer: Speech Bubbles, Emotes, Nameplates & Action Pill (never occluded by furniture!) -->
+    <!-- 4. Top UI Overlay Layer: Huddle `...` Eavesdrop Bubble, Short Mumbles, Aftermath Moods & Nameplates -->
     {#each ipariTownStore.actors as actor (actor.id)}
         {@const clampedX = Math.max(14, Math.min(86, actor.x))}
-        {@const headTopPct = Math.max(8, actor.y - actor.z - room.baseChibiHeightPct)}
+        {@const headTopPct = Math.max(9, actor.y - actor.z - room.baseChibiHeightPct)}
         {@const isSelected = ipariTownStore.selectedActorId === actor.id}
         {@const profile = ipariTownStore.data.profiles[actor.id]}
+        {@const inActiveHuddle = Boolean(
+            activeHuddle && !activeHuddle.viewed && activeHuddle.participantIds.includes(actor.id)
+        )}
+        {@const isHuddleAnchor = Boolean(
+            inActiveHuddle && activeHuddle?.participantIds[0] === actor.id
+        )}
 
-        <!-- Floating Emote Badge -->
-        {#if actor.emote && !actor.bubbleText}
+        <!-- Animal-Crossing Eavesdrop Bubble (`💬 ...` / `!`) — tap to zoom in and eavesdrop! -->
+        {#if isHuddleAnchor && activeHuddle}
+            <button
+                type="button"
+                class="absolute -translate-x-1/2 -translate-y-full px-2.5 py-1 rounded-full bg-[#fffaf0] text-[#221f28] border-2 border-amber-400 shadow-lg text-xs font-extrabold flex items-center gap-1 animate-bounce active:scale-95"
+                style="left: {clampedX}%; top: {Math.max(13, headTopPct - 2)}%; z-index: 960;"
+                onclick={(e) => {
+                    e.stopPropagation()
+                    if (compact && onRequestExpand) onRequestExpand()
+                    openEavesdropSession(room.id)
+                }}
+                title="탭해서 대화를 몰래 엿보기"
+            >
+                <span>💬</span>
+                <span>{activeHuddle.badgeEmote}</span>
+                <span class="text-[10px] font-semibold text-amber-700">엿보기</span>
+            </button>
+        {:else if inActiveHuddle}
+            <!-- Secondary participant shows quiet listening indicator -->
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full px-1.5 py-0.5 rounded-full bg-white/90 text-[#221f28] text-[10px] font-bold shadow pointer-events-none"
+                style="left: {actor.x}%; top: {Math.max(11, headTopPct - 1)}%; z-index: 942;"
+            >
+                …
+            </div>
+        {:else if actor.bubbleText}
+            <!-- Short Ambient Mumble / Prop Reaction / Aftermath Mutter -->
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none max-w-[180px] sm:max-w-[220px] px-2.5 py-1 rounded-xl bg-[#181a24]/92 text-[#f7f4ee] border border-white/20 shadow-md text-[11px] leading-snug"
+                style="left: {clampedX}%; top: {Math.max(12, headTopPct - 1.5)}%; z-index: 952;"
+            >
+                <span class="break-keep">
+                    {#if actor.emote}<span class="mr-0.5">{actor.emote}</span>{/if}{actor.bubbleText}
+                </span>
+            </div>
+        {:else if actor.sleeping}
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-pulse"
+                style="left: {actor.x + 2}%; top: {headTopPct}%; z-index: 940;"
+            >
+                💤
+            </div>
+        {:else if actor.aftermathMood === 'happy'}
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-bounce"
+                style="left: {actor.x}%; top: {headTopPct}%; z-index: 940;"
+            >
+                🌸🎵
+            </div>
+        {:else if actor.aftermathMood === 'grumpy'}
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-pulse"
+                style="left: {actor.x}%; top: {headTopPct}%; z-index: 940;"
+            >
+                💢🌀
+            </div>
+        {:else if actor.aftermathMood === 'blush'}
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-pulse"
+                style="left: {actor.x}%; top: {headTopPct}%; z-index: 940;"
+            >
+                💕
+            </div>
+        {:else if actor.emote}
             <div
                 class="absolute -translate-x-1/2 -translate-y-full pointer-events-none animate-bounce text-sm drop-shadow"
                 style="left: {actor.x}%; top: {headTopPct}%; z-index: 940;"
@@ -316,45 +456,25 @@
             </div>
         {/if}
 
-        <!-- Cross-Chat Jealousy / Reaction Speech Bubble -->
-        {#if actor.bubbleText}
-            <div
-                class="absolute -translate-x-1/2 -translate-y-full pointer-events-auto max-w-[210px] sm:max-w-[250px] px-2.5 py-1.5 rounded-xl bg-[#181a24]/95 text-[#f7f4ee] border border-white/20 shadow-lg text-[11px] sm:text-xs leading-snug"
-                style="left: {clampedX}%; top: {Math.max(12, headTopPct - 1.5)}%; z-index: 955;"
-                onclick={(e) => {
-                    e.stopPropagation()
-                    if (!actor.isPersona) {
-                        if (compact && onRequestExpand) onRequestExpand()
-                        void openIpariVnDialogue(actor.id)
-                    }
-                }}
-            >
-                <div class="flex items-center gap-1 font-bold text-[10px] text-amber-300 mb-0.5">
-                    {#if actor.emote}<span>{actor.emote}</span>{/if}
-                    <span class="truncate">{actor.name}</span>
-                </div>
-                <div class="break-keep">{actor.bubbleText}</div>
-            </div>
-        {/if}
-
-        <!-- Nameplate + Quick Action Pill when tapped -->
+        <!-- Subtle Compact Nameplate -->
         <div
             class="absolute -translate-x-1/2 pointer-events-none flex flex-col items-center"
-            style="left: {actor.x}%; top: {Math.min(96, actor.y + 0.6)}%; z-index: 945;"
+            style="left: {actor.x}%; top: {Math.min(96, actor.y + 0.8)}%; z-index: 945;"
         >
             <span
-                class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold leading-none whitespace-nowrap {actor.isPersona
-                    ? 'bg-emerald-950/85 text-emerald-200 border border-emerald-400/30'
-                    : 'bg-black/65 text-white/90'}"
+                class="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-medium leading-none whitespace-nowrap {actor.isPersona
+                    ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-400/25'
+                    : 'bg-black/55 text-white/85'}"
             >
                 {actor.isPersona ? `🌿 ${actor.name}` : actor.name}
             </span>
         </div>
 
+        <!-- Quick Action Pill when tapped -->
         {#if isSelected}
             <div
                 class="absolute -translate-x-1/2 -translate-y-full flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#151722]/95 border border-emerald-400/45 shadow-xl pointer-events-auto"
-                style="left: {clampedX}%; top: {Math.max(11, headTopPct - (actor.bubbleText ? 14 : 2))}%; z-index: 965;"
+                style="left: {clampedX}%; top: {Math.max(11, headTopPct - (actor.bubbleText ? 12 : 2))}%; z-index: 965;"
                 onclick={(e) => e.stopPropagation()}
             >
                 {#if !actor.isPersona}
@@ -368,7 +488,7 @@
                         }}
                     >
                         <MessageCircleIcon size={11} />
-                        <span>대화</span>
+                        <span>말 걸기</span>
                     </button>
                 {/if}
                 <button
@@ -387,7 +507,6 @@
                         type="button"
                         class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-amber-200 text-[11px] whitespace-nowrap active:scale-95"
                         onclick={() => jumpToOriginalBotChat(actor.id)}
-                        title="이 캐릭터의 본편 채팅방으로 이동"
                     >
                         <BookOpenIcon size={11} />
                         <span>본편</span>
@@ -397,14 +516,23 @@
         {/if}
     {/each}
 
-    <!-- Subtle Status Indicator while subModel generates cross-chat jealousy script -->
-    {#if ipariTownStore.banterGenerating}
+    <!-- Subtle Empty-Room Hint when random distribution leaves this room peaceful -->
+    {#if ipariTownStore.actors.filter((a) => !a.isPersona).length === 0}
         <div
-            class="absolute top-2 right-2 px-2.5 py-1 rounded-full bg-black/70 border border-white/15 text-[11px] text-amber-200 flex items-center gap-1.5 pointer-events-none"
+            class="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/10 text-[11px] text-white/75 pointer-events-none"
+            style="z-index: 950;"
+        >
+            지금은 조용한 빈 방이에요 · 다른 장소에 애들이 놀고 있을지도 몰라요
+        </div>
+    {/if}
+
+    {#if ipariTownStore.banterGenerating || ipariTownStore.propReacting}
+        <div
+            class="absolute top-2 right-2 px-2.5 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] text-amber-200 flex items-center gap-1.5 pointer-events-none"
             style="z-index: 970;"
         >
             <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse"></span>
-            <span>최근 채팅 엿보며 속닥거리는 중…</span>
+            <span>{ipariTownStore.propReacting ? '소품에 반응하는 중…' : '속닥속닥 준비 중…'}</span>
         </div>
     {/if}
 </div>
@@ -414,26 +542,76 @@
         image-rendering: pixelated;
         image-rendering: crisp-edges;
     }
-    .ipari-water-ripple {
-        background: repeating-linear-gradient(
-            90deg,
-            rgba(225, 255, 255, 0.92) 0px,
-            rgba(225, 255, 255, 0.92) 5px,
-            rgba(130, 238, 245, 0.45) 5px,
-            rgba(130, 238, 245, 0.45) 9px
+    .ipari-soft-shadow {
+        border-radius: 9999px;
+        background: radial-gradient(
+            ellipse at center,
+            rgba(10, 12, 20, 0.42) 0%,
+            rgba(10, 12, 20, 0.16) 54%,
+            transparent 78%
         );
-        box-shadow: 0 1px 4px rgba(110, 240, 250, 0.65);
-        animation: ipariRippleShift 1.6s steps(3) infinite;
     }
-    @keyframes ipariRippleShift {
+    .ipari-onsen-ring {
+        width: 78%;
+        max-width: 72px;
+        height: 11px;
+        border-radius: 9999px;
+        border: 1.5px solid rgba(225, 255, 255, 0.72);
+        box-shadow: 0 0 6px rgba(125, 240, 246, 0.4);
+        animation: ipariOnsenExpand 2.6s ease-out infinite;
+    }
+    .ipari-onsen-ring-2 {
+        animation-delay: 1.3s;
+    }
+    @keyframes ipariOnsenExpand {
         0% {
-            transform: translateX(-52%) scaleX(0.96);
-        }
-        50% {
-            transform: translateX(-48%) scaleX(1.04);
+            transform: translateX(-50%) scale(0.76);
+            opacity: 0.75;
         }
         100% {
-            transform: translateX(-52%) scaleX(0.96);
+            transform: translateX(-50%) scale(1.22);
+            opacity: 0;
+        }
+    }
+    .ipari-stage-fume {
+        animation: ipariStageFume 0.25s linear 4;
+    }
+    @keyframes ipariStageFume {
+        0%, 100% { margin-left: 0; }
+        25% { margin-left: -3px; }
+        75% { margin-left: 3px; }
+    }
+    .ipari-prop-drop {
+        animation: ipariPropBounce 0.42s cubic-bezier(0.2, 1.35, 0.4, 1);
+    }
+    @keyframes ipariPropBounce {
+        0% { transform: translateY(-28px) scale(0.7); opacity: 0.4; }
+        70% { transform: translateY(2px) scale(1.12); opacity: 1; }
+        100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .ipari-petal {
+        position: absolute;
+        top: -8px;
+        width: 6px;
+        height: 4px;
+        border-radius: 70% 30% 60% 40%;
+        background: rgba(255, 200, 218, 0.85);
+        animation: ipariPetalFall 6.8s linear infinite;
+    }
+    @keyframes ipariPetalFall {
+        0% {
+            transform: translate(0, 0) rotate(0deg);
+            opacity: 0;
+        }
+        12% {
+            opacity: 0.9;
+        }
+        85% {
+            opacity: 0.8;
+        }
+        100% {
+            transform: translate(-55px, 240px) rotate(220deg);
+            opacity: 0;
         }
     }
 </style>

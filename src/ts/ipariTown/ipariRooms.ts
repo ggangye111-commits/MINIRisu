@@ -170,7 +170,7 @@ export const IPARI_ROOMS: IpariRoomSpec[] = [
                     { x: 49, y: 84 },
                     { x: 40, y: 73 },
                 ],
-                visibleTopRatio: 0.58,
+                visibleTopRatio: 0.66,
                 waterTint: 'rgba(116, 232, 236, 0.45)',
                 steamParticles: true,
             },

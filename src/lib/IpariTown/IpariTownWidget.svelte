@@ -3,19 +3,22 @@
     import {
         ChevronDownIcon,
         ChevronUpIcon,
-        FlameIcon,
         Maximize2Icon,
         PaletteIcon,
+        ShuffleIcon,
+        SparklesIcon,
     } from '@lucide/svelte'
     import { ebookStealthState } from 'src/ts/gui/ebookStealthMode.svelte'
     import { IPARI_ROOMS } from 'src/ts/ipariTown/ipariRooms'
     import {
         ensureIpariTownLoaded,
+        getRoomResidents,
         ipariTownStore,
         openChibiStudio,
         scheduleIpariTownSave,
+        shuffleAllRooms,
         switchIpariRoom,
-        triggerCrossChatBanter,
+        triggerRoomAmbience,
     } from 'src/ts/ipariTown/ipariTownStore.svelte'
     import IpariTownStage from './IpariTownStage.svelte'
 
@@ -40,7 +43,7 @@
                     <span>🌿 이파리 타운</span>
                 </span>
                 <span class="text-[11px] text-textcolor2 hidden sm:inline">
-                    치비 꾸꾹 잡기 · 바닥 탭 이동 · 말풍선 탭 대화
+                    💬 버블 탭 엿보기 · 꾸꾹 합석 · 소품 던지기
                 </span>
             </div>
 
@@ -49,20 +52,27 @@
                     type="button"
                     class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-xs font-medium transition-all active:scale-95 disabled:opacity-50"
                     disabled={ipariTownStore.banterGenerating}
-                    onclick={() => void triggerCrossChatBanter(true)}
-                    title="최근 채팅을 서로 나눠 읽고 질투·신경전 대화를 시작합니다"
+                    onclick={() => void triggerRoomAmbience(true)}
+                    title="이 방 애들의 새 혼잣말과 수다 이벤트를 만듭니다"
                 >
-                    <FlameIcon size={13} />
-                    <span>신경전</span>
+                    <SparklesIcon size={13} />
+                    <span>새 수다</span>
+                </button>
+                <button
+                    type="button"
+                    class="flex items-center gap-1 px-2 py-1 rounded-lg bg-selected/40 hover:bg-selected border border-darkborderc/60 text-textcolor2 hover:text-textcolor text-xs transition-all active:scale-95"
+                    onclick={() => shuffleAllRooms()}
+                    title="4개 장소에 주민들을 랜덤하게 다시 흩어 놓습니다"
+                >
+                    <ShuffleIcon size={12} />
                 </button>
                 <button
                     type="button"
                     class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-selected/50 hover:bg-selected border border-darkborderc/60 text-textcolor text-xs font-medium transition-all active:scale-95"
                     onclick={() => openChibiStudio(null)}
-                    title="치비 도트 업로드 · NAI 생성 · 마을 고정 주민 관리"
                 >
                     <PaletteIcon size={13} />
-                    <span>치비 관리</span>
+                    <span>치비</span>
                 </button>
                 <button
                     type="button"
@@ -70,7 +80,6 @@
                     onclick={() => {
                         ipariTownStore.fullscreenOpen = true
                     }}
-                    title="전체화면 미연시 라운지로 크게 열기"
                 >
                     <Maximize2Icon size={13} />
                     <span>크게</span>
@@ -91,23 +100,36 @@
         </div>
 
         {#if !ipariTownStore.data.homeWidgetCollapsed}
-            <!-- 4 Room Switcher Buttons (wrapped cleanly, no horizontal scroll trap) -->
+            <!-- 4 Room Switcher Buttons with live resident dots & huddle indicator -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mt-2.5 mb-2.5">
                 {#each IPARI_ROOMS as r (r.id)}
                     {@const active = ipariTownStore.data.activeRoomId === r.id}
+                    {@const count = getRoomResidents(r.id).length}
+                    {@const hasHuddle = Boolean(
+                        ipariTownStore.huddlesByRoom[r.id] && !ipariTownStore.huddlesByRoom[r.id]?.viewed
+                    )}
                     <button
                         type="button"
-                        class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border text-left truncate transition-all active:scale-95 {active
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center justify-between gap-1 transition-all active:scale-95 {active
                             ? 'bg-emerald-600/25 border-emerald-400/60 text-emerald-100 shadow-sm'
                             : 'bg-bgcolor/60 border-darkborderc/50 text-textcolor2 hover:text-textcolor hover:bg-selected/40'}"
                         onclick={() => switchIpariRoom(r.id)}
                     >
-                        {r.badge} · {r.name}
+                        <span class="truncate">{r.badge}</span>
+                        <span class="flex items-center gap-0.5 shrink-0 text-[10px]">
+                            {#if hasHuddle}
+                                <span class="animate-pulse">💬</span>
+                            {/if}
+                            {#if count > 0}
+                                <span class="text-emerald-300/90">{'•'.repeat(Math.min(3, count))}</span>
+                            {:else}
+                                <span class="text-textcolor2/40">빈방</span>
+                            {/if}
+                        </span>
                     </button>
                 {/each}
             </div>
 
-            <!-- Live Compact Pixel Stage (render only when fullscreen modal isn't open so 1 loop runs at a time) -->
             {#if ipariTownStore.loaded && !ipariTownStore.fullscreenOpen}
                 <IpariTownStage
                     compact={true}

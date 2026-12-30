@@ -455,6 +455,26 @@ export function parseAssetMaidExtraGuide(
     return entries
 }
 
+const INTERNAL_UUID_NAME_RE = /^character_[0-9a-f-]{8,}$/iu
+
+function pickCustomCharacterDisplayName(cc: any): string {
+    if (!cc || typeof cc !== 'object') return ''
+    const candidates = [
+        cc.title,
+        cc.displayName,
+        cc.name,
+        cc.label,
+        Array.isArray(cc.recognitionKeys) ? cc.recognitionKeys[0] : '',
+    ]
+    for (const c of candidates) {
+        const s = typeof c === 'string' ? c.trim() : ''
+        if (s && !INTERNAL_UUID_NAME_RE.test(s) && !META_LORE_NAME_RE.test(s)) {
+            return s
+        }
+    }
+    return ''
+}
+
 function classifyTargetToken(
     target: string,
     char: character,
@@ -470,7 +490,9 @@ function classifyTargetToken(
     }
     if (clean.startsWith('custom:')) {
         const rawId = clean.slice('custom:'.length)
-        return { actorId: rawId, name: customNameMap.get(clean) || rawId }
+        const resolved = customNameMap.get(clean) || ''
+        if (!resolved || INTERNAL_UUID_NAME_RE.test(resolved)) return null
+        return { actorId: rawId, name: resolved }
     }
     const loreMatch = clean.match(/^lore:(\d+)$/u)
     if (loreMatch) {
@@ -524,7 +546,9 @@ function extractFromRuntimeCharacterPromptObj(
             actorId = 'self'
             actorName = char.name || 'Character'
         } else if (key.includes('::custom::')) {
-            const rawId = key.split('::custom::')[1] || key
+            // Skip anonymous internal UUID keys from global shard (real custom actors have titles in __ASSET_MAID_DATA__)
+            const rawId = key.split('::custom::')[1] || ''
+            if (!rawId || INTERNAL_UUID_NAME_RE.test(rawId)) continue
             actorId = rawId
             actorName = rawId
         } else {
@@ -601,7 +625,7 @@ export function extractAssetMaidActorsFromCharacter(
             const customNameMap = new Map<string, string>()
             for (const cc of customChars) {
                 if (cc && typeof cc.id === 'string') {
-                    const label = (cc.name ?? cc.label ?? cc.id).toString().trim()
+                    const label = pickCustomCharacterDisplayName(cc)
                     if (label) customNameMap.set(`custom:${cc.id}`, label)
                 }
             }
@@ -667,10 +691,15 @@ export function extractAssetMaidActorsFromCharacter(
             // 3. Include custom characters from features.characters.entries even if prompts aren't generated yet
             for (const cc of customChars) {
                 if (!cc || typeof cc.id !== 'string' || byActorId.has(cc.id)) continue
-                const actorName = (cc.name ?? cc.label ?? '').toString().trim()
+                const actorName = pickCustomCharacterDisplayName(cc)
                 if (!actorName) continue
                 const gTag = genderToTag(cc.gender)
-                const rawPrompt = typeof cc.prompt === 'string' ? cc.prompt.trim() : ''
+                const rawPrompt =
+                    typeof cc.prompt === 'string' && cc.prompt.trim()
+                        ? cc.prompt.trim()
+                        : typeof cc.appearanceDescription === 'string' && cc.appearanceDescription.trim()
+                          ? cc.appearanceDescription.trim()
+                          : ''
                 byActorId.set(cc.id, {
                     actorId: cc.id,
                     name: actorName,

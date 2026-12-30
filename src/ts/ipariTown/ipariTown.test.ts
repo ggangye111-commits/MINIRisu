@@ -45,7 +45,7 @@ describe('Ipari Town 2.5D Rooms & Submerge Zones', () => {
         const onsen = getIpariRoom('starry_onsen')
         const inWater = getSubmergeZoneAt(onsen, { x: 63, y: 74 })
         expect(inWater).not.toBeNull()
-        expect(inWater?.visibleTopRatio).toBeCloseTo(0.58)
+        expect(inWater?.visibleTopRatio).toBeCloseTo(0.66)
 
         const onDeck = getSubmergeZoneAt(onsen, { x: 20, y: 78 })
         expect(onDeck).toBeNull()
@@ -213,16 +213,27 @@ describe('Prompt Builder, AssetMaid Bridge & Chat Digest Sanitizer', () => {
                         JSON.stringify({
                             features: {
                                 characters: {
-                                    entries: [{ id: 'aki', name: '하야카와 아키' }],
+                                    entries: [
+                                        { id: 'character_e45551fc-97a1-4b2c-9abc', title: '하야카와 아키' },
+                                        { id: 'character_a39b9060-1111-2222-3333' },
+                                    ],
                                 },
                                 prompts: {
                                     entries: [
                                         {
-                                            target: 'custom:aki',
+                                            target: 'custom:character_e45551fc-97a1-4b2c-9abc',
                                             gender: 'male',
                                             positive: {
                                                 kind: 'text',
                                                 value: 'aki hayakawa, topknot, black suit',
+                                            },
+                                        },
+                                        {
+                                            target: 'custom:character_a39b9060-1111-2222-3333',
+                                            gender: 'male',
+                                            positive: {
+                                                kind: 'text',
+                                                value: 'anonymous mob',
                                             },
                                         },
                                     ],
