@@ -517,6 +517,37 @@ export async function generateChibiPoseWithNovelAi(args: {
     return await saveAsset(processedPng, '', `ipari_chibi_${args.pose}.png`)
 }
 
+export function stripUserTaggingGuideSections(raw: string): string {
+    if (!raw) return ''
+    const lines = raw.replace(/\r\n?/gu, '\n').split('\n')
+    const out: string[] = []
+    let skippingUserSection = false
+    let inFence = false
+
+    for (const line of lines) {
+        if (/^\s*```/u.test(line)) {
+            inFence = !inFence
+            if (!skippingUserSection) out.push(line)
+            continue
+        }
+        if (!inFence) {
+            const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*$/u.exec(line)
+            if (heading) {
+                const title = heading[1].trim()
+                if (/^tagging\s+guide\s+for\s+(?:\{\{\s*user\s*\}\}|user\b)/iu.test(title)) {
+                    skippingUserSection = true
+                    continue
+                }
+                skippingUserSection = false
+            }
+        }
+        if (!skippingUserSection) {
+            out.push(line)
+        }
+    }
+    return out.join('\n').trim()
+}
+
 /**
  * Extracts concise English Danbooru appearance tags for a character from their card description
  * via MINIRisu's subModel when AssetMaid tags aren't registered yet.
@@ -526,10 +557,9 @@ export async function extractAppearanceTagsWithSubmodel(
     targetActorName?: string
 ): Promise<string> {
     const targetName = (targetActorName || char.name || 'Character').trim()
-    const descSnippet = [char.desc, char.personality]
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, 4000)
+    const descSnippet = stripUserTaggingGuideSections(
+        [char.desc, char.personality].filter(Boolean).join('\n')
+    ).slice(0, 4000)
 
     const loreSnippets = (char.globalLore ?? [])
         .filter(
@@ -537,10 +567,12 @@ export async function extractAppearanceTagsWithSubmodel(
                 l &&
                 typeof l.content === 'string' &&
                 l.comment !== '__ASSET_MAID_DATA__' &&
+                !/^(?:lb-xnai\.lb\.extra|asset-maid\.extra)$/iu.test(String(l.comment ?? '').trim()) &&
+                !/tagging\s*guide\s*for\s*(?:\{\{\s*user\s*\}\}|user)/iu.test(String(l.comment ?? '')) &&
                 (l.comment?.includes(targetName) || l.key?.includes(targetName))
         )
         .slice(0, 3)
-        .map((l: any) => l.content.slice(0, 1200))
+        .map((l: any) => stripUserTaggingGuideSections(l.content).slice(0, 1200))
         .join('\n')
 
     const sourceContext = [descSnippet, loreSnippets].filter(Boolean).join('\n\n').trim()
@@ -555,7 +587,7 @@ export async function extractAppearanceTagsWithSubmodel(
                 {
                     role: 'system',
                     content:
-                        'You convert a character profile into concise NovelAI / Danbooru English visual appearance tags for a full-body chibi sprite. Output ONLY a single comma-separated line of tags (start with "solo, 1boy" or "solo, 1girl", followed by canonical character name tag if from a known anime/manga, hair color, hair style, eye color, distinctive accessories, and signature default outfit). No markdown, no explanations, no pose or background tags.',
+                        'You convert a character profile into concise NovelAI / Danbooru English visual appearance tags for a full-body chibi sprite. STRICTLY ignore any {{user}} appearance or "Tagging Guide for {{user}}" sections — output visual tags ONLY for the named Target Character. Output ONLY a single comma-separated line of tags (start with "solo, 1boy" or "solo, 1girl", followed by canonical character name tag if from a known anime/manga, hair color, hair style, eye color, distinctive accessories, and signature default outfit). No markdown, no explanations, no pose or background tags.',
                 },
                 {
                     role: 'user',

@@ -24,10 +24,15 @@ vi.mock('../stores.svelte', () => ({
 import {
     ASSET_MAID_DEFAULT_NAI_MODEL,
     extractAssetMaidActorsFromCharacter,
+    parseAssetMaidExtraGuide,
     readAssetMaidNovelAiConfig,
 } from './ipariAssetMaidBridge'
 import { pluginStorage } from '../process/coldstorage.svelte'
-import { buildChibiPositivePrompt, removeBackgroundFromRgbaBuffer } from './ipariChibiGenerator'
+import {
+    buildChibiPositivePrompt,
+    removeBackgroundFromRgbaBuffer,
+    stripUserTaggingGuideSections,
+} from './ipariChibiGenerator'
 import { stripChatNoiseForDigest } from './ipariDialogue'
 import { clampPointToRoomWalkable, getIpariRoom, getSubmergeZoneAt } from './ipariRooms'
 import {
@@ -233,6 +238,50 @@ describe('Prompt Builder, AssetMaid Bridge & Chat Digest Sanitizer', () => {
         expect(actors[0].name).toBe('하야카와 아키')
         expect(actors[0].appearanceTags).toContain('1boy')
         expect(actors[0].appearanceTags).toContain('aki hayakawa')
+    })
+
+    it('parses lb-xnai.lb.extra Tagging Guide sections and strictly excludes Tagging Guide for {{user}}', () => {
+        const extraGuideContent = [
+            '## Tagging Guide for {{char}}',
+            '```',
+            'always: 1boy, n (pokemon)',
+            'head: green hair, long hair, ponytail',
+            'body: slender, tall',
+            '```',
+            '- Casual (white collared shirt, black cap, black pants)',
+            '',
+            '## Tagging Guide for {{user}}',
+            '```',
+            'always: 1girl, brown hair, red ribbon',
+            '```',
+        ].join('\n')
+
+        const parsed = parseAssetMaidExtraGuide(extraGuideContent, 'N')
+        expect(parsed).toHaveLength(2)
+        expect(parsed.find((e) => e.persona)?.name).toBe('{{user}}')
+        expect(parsed.find((e) => !e.persona)?.name).toBe('N')
+
+        const charWithExtra: any = {
+            name: 'N',
+            chaId: 'bot-n-extra',
+            globalLore: [
+                {
+                    comment: 'lb-xnai.lb.extra',
+                    content: extraGuideContent,
+                },
+            ],
+        }
+        const actors = extractAssetMaidActorsFromCharacter(charWithExtra)
+        expect(actors).toHaveLength(1)
+        expect(actors[0].actorId).toBe('self')
+        expect(actors[0].appearanceTags).toContain('n (pokemon)')
+        expect(actors[0].appearanceTags).toContain('white collared shirt')
+        expect(actors[0].appearanceTags).not.toContain('brown hair')
+        expect(actors[0].appearanceTags).not.toContain('red ribbon')
+
+        const stripped = stripUserTaggingGuideSections(extraGuideContent)
+        expect(stripped).toContain('green hair')
+        expect(stripped).not.toContain('red ribbon')
     })
 
     it('strips AssetMaid HTML projection blocks and Thoughts from recent chat digest', () => {

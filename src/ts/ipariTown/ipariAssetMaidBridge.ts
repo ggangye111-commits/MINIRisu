@@ -211,12 +211,16 @@ function genderToTag(gender: unknown): '1boy' | '1girl' | '' {
     return ''
 }
 
+const META_LORE_NAME_RE =
+    /(?:^__ASSET_MAID|^(?:lb-xnai|asset-maid)|tagging\s*guide|for\s*\{\{\s*user\s*\}\}|for\s+user\b|\buser\s*profile\b|\btr\.rule|image\s*tag|상태창|지침|프롬프트|규칙|system\s*prompt)/iu
+
 function getLoreEntryDisplayName(char: character, loreIndex: number): string {
     const loreList = Array.isArray(char.globalLore) ? char.globalLore : []
     const item: any = loreList[loreIndex]
     if (!item || typeof item !== 'object') return ''
     const comment = typeof item.comment === 'string' ? item.comment.trim() : ''
-    if (comment && comment !== '__ASSET_MAID_DATA__' && !/^(?:lb-xnai|asset-maid)/i.test(comment)) {
+    if (comment) {
+        if (META_LORE_NAME_RE.test(comment)) return ''
         return comment.replace(/^(?:인물|캐릭터|Character)\s*[:：]\s*/i, '').trim()
     }
     const firstKey =
@@ -225,7 +229,230 @@ function getLoreEntryDisplayName(char: character, loreIndex: number): string {
                   .split(',')[0]
                   ?.trim()
             : ''
+    if (firstKey && META_LORE_NAME_RE.test(firstKey)) return ''
     return firstKey || ''
+}
+
+interface ParsedExtraGuideEntry {
+    name: string
+    persona: boolean
+    tags: string
+}
+
+function cleanExtraGuideText(raw: string): string {
+    return String(raw ?? '')
+        .replace(/`/gu, ' ')
+        .replace(/\s*\n\s*/gu, ' ')
+        .replace(/,\s*,/gu, ',')
+        .replace(/^[\s,.;]+|[\s,;]+$/gu, '')
+        .trim()
+}
+
+function looksLikeTagList(text: string): boolean {
+    const parts = text
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean)
+    return (
+        parts.length >= 3 &&
+        parts.reduce((sum, p) => sum + p.length, 0) / parts.length <= 40
+    )
+}
+
+function parseExtraGuideSection(lines: string[]): { base: string; defaultOutfit: string } {
+    const codeBlocks: string[] = []
+    const outsideLines: string[] = []
+    const looseLines: (string | null)[] = []
+    let inFence = false
+    let fenceBuf: string[] = []
+
+    for (const line of lines) {
+        if (/^\s*```/u.test(line)) {
+            if (inFence) {
+                codeBlocks.push(fenceBuf.join('\n'))
+                fenceBuf = []
+                inFence = false
+            } else {
+                inFence = true
+            }
+            continue
+        }
+        if (inFence) {
+            fenceBuf.push(line)
+            continue
+        }
+        outsideLines.push(line)
+    }
+    if (inFence && fenceBuf.length) {
+        codeBlocks.push(fenceBuf.join('\n'))
+    }
+
+    let base = ''
+    const groups: Record<string, string> = {}
+    const outfits: { label: string; tags: string }[] = []
+
+    const addGroup = (kind: string, val: string) => {
+        const clean = cleanExtraGuideText(val)
+        if (clean) groups[kind] = [groups[kind], clean].filter(Boolean).join(', ')
+    }
+
+    for (const line of outsideLines) {
+        const kv = /^\s*(?:[-*•]\s*)?([A-Za-z][A-Za-z0-9 _/'-]{0,40}?)\s*[:：]\s*(.*)$/u.exec(line)
+        if (kv) {
+            const labelNorm = kv[1].toLowerCase().replace(/[\s_-]+/gu, ' ').trim()
+            const val = cleanExtraGuideText(kv[2])
+            if (labelNorm === 'always' || labelNorm === 'head' || labelNorm === 'body') {
+                addGroup(labelNorm, val)
+            } else if (labelNorm === 'base') {
+                if (val.includes(',') && !base) base = val
+            } else if (
+                !/\b(note|notes|natural language|rules?|structure|description|memo)\b/u.test(labelNorm) &&
+                val.split(',').filter((x) => x.trim()).length >= 2 &&
+                !/\b(form|look)\b/u.test(labelNorm)
+            ) {
+                outfits.push({ label: kv[1].trim(), tags: val })
+            }
+            looseLines.push(null)
+            continue
+        }
+        const parenOutfit = /^\s*[-*•]\s*(.+?)\s*[(（]([^()（）]*,[^()（）]*)[)）]\s*[.,]?\s*$/u.exec(line)
+        if (parenOutfit) {
+            outfits.push({
+                label: parenOutfit[1].trim(),
+                tags: cleanExtraGuideText(parenOutfit[2]),
+            })
+            looseLines.push(null)
+            continue
+        }
+        looseLines.push(line)
+    }
+
+    // Parse always:/head:/body: blocks inside fenced code blocks (matches AssetMaid __jmGuideSection)
+    const partRe = /^\s*(?:[-*•]\s*)?(always|head|body)\s*[:：]\s*(.*)$/iu
+    for (const block of codeBlocks) {
+        const bLines = block.split('\n').filter((x) => x.trim())
+        if (!bLines.some((x) => partRe.test(x))) continue
+        for (const bl of bLines) {
+            const m = partRe.exec(bl)
+            if (m) addGroup(m[1].toLowerCase(), m[2])
+            else addGroup('always', bl)
+        }
+        break
+    }
+
+    if (Object.keys(groups).length > 0) {
+        if (base) groups.always = [base, groups.always].filter(Boolean).join(', ')
+        base = ['always', 'head', 'body']
+            .map((k) => groups[k])
+            .filter(Boolean)
+            .join(', ')
+    }
+
+    if (!base) {
+        for (const block of codeBlocks) {
+            const clean = cleanExtraGuideText(block)
+            if (looksLikeTagList(clean)) {
+                base = clean
+                break
+            }
+        }
+    }
+
+    if (!base) {
+        const chunk: string[] = []
+        for (const l of looseLines) {
+            if (l === null || !l.trim()) {
+                if (chunk.length) break
+                continue
+            }
+            chunk.push(l.trim())
+        }
+        const clean = cleanExtraGuideText(chunk.join(' '))
+        if (looksLikeTagList(clean)) base = clean
+    }
+
+    const chosenOutfit =
+        outfits.find((o) => /everyday|casual|daily|default|평상|사복/iu.test(o.label)) ?? outfits[0]
+    return { base, defaultOutfit: chosenOutfit?.tags ?? '' }
+}
+
+/**
+ * Mirrors AssetMaid's `__jmParseGuide` parser for `lb-xnai.lb.extra` / `asset-maid.extra` lorebooks.
+ * Strictly separates `## Tagging Guide for {{user}}` (`persona: true`) so user tags NEVER pollute character tags!
+ */
+export function parseAssetMaidExtraGuide(
+    text: string,
+    charName: string
+): ParsedExtraGuideEntry[] {
+    const lines = String(text ?? '')
+        .replace(/\r\n?/gu, '\n')
+        .replace(/([^\n#])(#{2,6}\s)/gu, '$1\n$2')
+        .split('\n')
+    const headingRe = /^\s{0,3}(#{2,6})\s+(.+?)\s*$/u
+    const guideRe = /^tagging\s+guide\s+for\s+\S/iu
+
+    let hasGuideHeadings = false
+    let inFenceScan = false
+    for (const line of lines) {
+        if (/^\s*```/u.test(line)) {
+            inFenceScan = !inFenceScan
+            continue
+        }
+        const m = inFenceScan ? null : headingRe.exec(line)
+        if (m && guideRe.test(m[2])) {
+            hasGuideHeadings = true
+            break
+        }
+    }
+
+    const entries: ParsedExtraGuideEntry[] = []
+    let currentHeading: string | null = null
+    let buf: string[] = []
+    let inFence = false
+
+    const flush = () => {
+        if (!currentHeading) return
+        const sec = parseExtraGuideSection(buf)
+        if (!sec.base) return
+        const rawTarget = currentHeading
+            .replace(/^#+\s*/u, '')
+            .replace(/^tagging\s+guide\s+for\s+/iu, '')
+            .replace(/[:：]\s*$/u, '')
+            .trim()
+        const isPersona = /^(?:\{\{\s*user\s*\}\}|user)$/iu.test(rawTarget)
+        const resolvedName = isPersona
+            ? '{{user}}'
+            : rawTarget.replace(/\{\{\s*char\s*\}\}/giu, charName || '{{char}}').trim()
+        const combined = [sec.base, sec.defaultOutfit].filter(Boolean).join(', ')
+        if (
+            combined &&
+            !entries.some((e) => e.name.toLowerCase() === resolvedName.toLowerCase())
+        ) {
+            entries.push({
+                name: resolvedName,
+                persona: isPersona,
+                tags: combined,
+            })
+        }
+    }
+
+    for (const line of lines) {
+        if (/^\s*```/u.test(line)) {
+            inFence = !inFence
+            if (currentHeading) buf.push(line)
+            continue
+        }
+        const m = inFence ? null : headingRe.exec(line)
+        if (m) {
+            flush()
+            currentHeading = hasGuideHeadings && !guideRe.test(m[2]) ? null : m[2]
+            buf = []
+            continue
+        }
+        if (currentHeading) buf.push(line)
+    }
+    flush()
+    return entries
 }
 
 function classifyTargetToken(
@@ -465,7 +692,45 @@ export function extractAssetMaidActorsFromCharacter(
         }
     }
 
-    // 5. Fallback to global pluginStorage `asset_maid:v1:config:prompts` scoped by chaId
+    // 5. Parse AssetMaid / LightBoard `lb-xnai.lb.extra` & `asset-maid.extra` guides
+    // (automatically filters out `Tagging Guide for {{user}}` so user tags never enter character actors!)
+    const extraGuideLores = loreList.filter(
+        (l: any) =>
+            l &&
+            typeof l.content === 'string' &&
+            /^(?:lb-xnai\.lb\.extra|asset-maid\.extra)$/iu.test(String(l.comment ?? '').trim())
+    )
+    const normalizedCharName = (char.name || '').trim().toLowerCase()
+    for (const gl of extraGuideLores) {
+        const parsed = parseAssetMaidExtraGuide(gl.content, char.name || '')
+        const nonPersonaEntries = parsed.filter((e) => !e.persona)
+        for (const guideEntry of nonPersonaEntries) {
+            const nameLower = guideEntry.name.toLowerCase()
+            const isMainChar =
+                nameLower === normalizedCharName ||
+                nameLower === '{{char}}' ||
+                (nonPersonaEntries.length === 1 &&
+                    (normalizedCharName.includes(nameLower) || nameLower.includes(normalizedCharName)))
+            const actorId = isMainChar ? 'self' : `guide:${guideEntry.name}`
+            const existing = byActorId.get(actorId)
+            if (!existing || !existing.appearanceTags) {
+                const hasGender = /\b(?:1boy|1girl|solo)\b/iu.test(guideEntry.tags)
+                const tags = hasGender ? guideEntry.tags : `solo, ${guideEntry.tags}`
+                byActorId.set(actorId, {
+                    actorId,
+                    name: isMainChar ? char.name || guideEntry.name : guideEntry.name,
+                    genderTag: /\b1girl\b/iu.test(tags)
+                        ? '1girl'
+                        : /\b1boy\b/iu.test(tags)
+                          ? '1boy'
+                          : '',
+                    appearanceTags: tags,
+                })
+            }
+        }
+    }
+
+    // 6. Fallback to global pluginStorage `asset_maid:v1:config:prompts` scoped by chaId
     if (globalPromptsCharPrompt && char.chaId) {
         for (const [id, actor] of extractFromRuntimeCharacterPromptObj(
             globalPromptsCharPrompt,

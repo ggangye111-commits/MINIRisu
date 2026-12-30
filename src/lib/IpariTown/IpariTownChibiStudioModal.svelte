@@ -1,6 +1,8 @@
 <script lang="ts">
     import { onMount } from 'svelte'
     import {
+        EyeIcon,
+        EyeOffIcon,
         PinIcon,
         PlusIcon,
         RefreshCwIcon,
@@ -510,11 +512,32 @@
                                         : 'bg-white/8 border-white/15 text-white/70'}"
                                     onclick={() => {
                                         selectedProfile.pinned = !selectedProfile.pinned
+                                        if (selectedProfile.pinned) selectedProfile.hidden = false
                                         saveAndRefreshActors()
                                     }}
                                 >
                                     <PinIcon size={12} />
                                     <span>{selectedProfile.pinned ? '마을 고정됨' : '마을에 고정하기'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border {selectedProfile.hidden
+                                        ? 'bg-rose-500/20 border-rose-400/45 text-rose-200'
+                                        : 'bg-white/8 border-white/15 text-white/65 hover:text-white'}"
+                                    onclick={() => {
+                                        selectedProfile.hidden = !selectedProfile.hidden
+                                        if (selectedProfile.hidden) selectedProfile.pinned = false
+                                        saveAndRefreshActors()
+                                    }}
+                                    title="시뮬봇 본체 등 마을에 나오지 않게 숨깁니다"
+                                >
+                                    {#if selectedProfile.hidden}
+                                        <EyeIcon size={12} />
+                                        <span>숨김 해제</span>
+                                    {:else}
+                                        <EyeOffIcon size={12} />
+                                        <span>마을에서 숨기기</span>
+                                    {/if}
                                 </button>
                             {/if}
                             {#if selectedProfile.kind === 'custom'}
