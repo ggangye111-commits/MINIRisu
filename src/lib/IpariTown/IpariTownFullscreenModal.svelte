@@ -1,18 +1,27 @@
 <script lang="ts">
-    import { onMount } from 'svelte'
+    import { onDestroy, onMount } from 'svelte'
     import {
+        CameraIcon,
         MessageCircleIcon,
         PaletteIcon,
         SendIcon,
         ShuffleIcon,
         SparklesIcon,
+        Volume2Icon,
+        VolumeXIcon,
         XIcon,
     } from '@lucide/svelte'
     import { IPARI_ROOMS, getIpariRoom } from 'src/ts/ipariTown/ipariRooms'
+    import { stopIpariAmbienceAudio } from 'src/ts/ipariTown/ipariTownAmbienceAudio'
+    import { saveIpariPolaroidSnapshot } from 'src/ts/ipariTown/ipariTownSnapshot'
     import {
+        cycleAutoHuddleMode,
+        dismissFloorNote,
+        dismissFortuneCookie,
         dropCustomPropOnStage,
         getActiveRoomResidents,
         getRoomResidents,
+        givePropDirectlyToActor,
         ipariTownStore,
         openChibiStudio,
         openEavesdropSession,
@@ -22,7 +31,10 @@
         shuffleAllRooms,
         switchIpariRoom,
         syncResidentsWithDatabaseAsync,
+        toggleAmbientAudio,
+        triggerFortuneCookie,
         triggerRoomAmbience,
+        triggerTopicHuddle,
     } from 'src/ts/ipariTown/ipariTownStore.svelte'
     import type { IpariChibiPose, IpariResidentProfile } from 'src/ts/ipariTown/ipariTownTypes'
     import IpariEavesdropOverlay from './IpariEavesdropOverlay.svelte'
@@ -30,9 +42,21 @@
 
     let userFreeInput = $state('')
     let customEmojiInput = $state('')
+    let topicInput = $state('')
+    let directGiftTargetId = $state('')
+    let snapshotStatus = $state('')
+    let showActivityLog = $state(false)
     let room = $derived(getIpariRoom(ipariTownStore.data.activeRoomId))
     let activeResidents = $derived(getActiveRoomResidents())
     let activeHuddle = $derived(ipariTownStore.huddlesByRoom[ipariTownStore.data.activeRoomId] ?? null)
+    let autoHuddleMode = $derived(ipariTownStore.data.autoHuddleMode ?? 'sometimes')
+    let activityLog = $derived(ipariTownStore.data.activityLog ?? [])
+
+    const AUTO_HUDDLE_LABEL = {
+        sometimes: '자동 엿보기: 가끔',
+        always: '자동 엿보기: 자주',
+        manual: '자동 엿보기: 수동',
+    }
 
     const QUICK_PROPS = [
         { emoji: '🍊', label: '귤' },
@@ -46,6 +70,11 @@
 
     onMount(() => {
         void syncResidentsWithDatabaseAsync()
+    })
+
+    onDestroy(() => {
+        stopIpariAmbienceAudio()
+        ipariTownStore.ambientAudioOn = false
     })
 
     function getBestPortraitUrl(profile: IpariResidentProfile | undefined, pose: IpariChibiPose = 'normal'): string {
@@ -72,10 +101,33 @@
         customEmojiInput = ''
         // If user typed "💩 똥" or just "🦖", split emoji & optional description cleanly
         const [firstToken, ...rest] = raw.split(/\s+/)
-        await dropCustomPropOnStage(firstToken, rest.join(' ') || raw)
+        const label = rest.join(' ') || raw
+        if (directGiftTargetId && activeResidents.some((r) => r.id === directGiftTargetId)) {
+            await givePropDirectlyToActor(directGiftTargetId, firstToken, label)
+        } else {
+            await dropCustomPropOnStage(firstToken, label)
+        }
+    }
+
+    async function handleSendTopic() {
+        const topic = topicInput.trim()
+        if (!topic) return
+        topicInput = ''
+        await triggerTopicHuddle(topic)
+    }
+
+    async function handleSnapshot() {
+        snapshotStatus = '저장 중…'
+        const res = await saveIpariPolaroidSnapshot()
+        snapshotStatus = res.ok ? '📸 스냅샷 저장됨' : res.error || '저장 실패'
+        setTimeout(() => {
+            snapshotStatus = ''
+        }, 2500)
     }
 
     function closeModal() {
+        stopIpariAmbienceAudio()
+        ipariTownStore.ambientAudioOn = false
         ipariTownStore.eavesdropSession = null
         ipariTownStore.vnSession = null
         ipariTownStore.fullscreenOpen = false
@@ -102,7 +154,48 @@
                 onclick={() => void triggerRoomAmbience(true)}
             >
                 <SparklesIcon size={14} />
-                <span>새 수다·혼잣말</span>
+                <span>새 수다</span>
+            </button>
+            <button
+                type="button"
+                class="px-2 py-1.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/12 text-[11px] font-medium active:scale-95"
+                onclick={() => cycleAutoHuddleMode()}
+                title="방 옮길 때 엿보기 자동 생성 빈도 전환"
+            >
+                {AUTO_HUDDLE_LABEL[autoHuddleMode]}
+            </button>
+            <button
+                type="button"
+                class="px-2 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-xs active:scale-95 disabled:opacity-50"
+                disabled={ipariTownStore.fortuneBusy}
+                onclick={() => void triggerFortuneCookie()}
+                title="오늘의 포춘쿠키 열기"
+            >
+                🥠
+            </button>
+            <button
+                type="button"
+                class="p-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs active:scale-95"
+                onclick={() => void handleSnapshot()}
+                title="폴라로이드 스냅샷 PNG 저장"
+                aria-label="폴라로이드 스냅샷 저장"
+            >
+                <CameraIcon size={14} />
+            </button>
+            <button
+                type="button"
+                class="p-1.5 rounded-xl {ipariTownStore.ambientAudioOn
+                    ? 'bg-emerald-600/35 border-emerald-400/50 text-emerald-100'
+                    : 'bg-white/10 border-white/15 text-white/75'} border text-xs active:scale-95"
+                onclick={() => toggleAmbientAudio()}
+                title="방 소리 앰비언스 켜기/끄기 (기본 꺼짐)"
+                aria-label="방 소리 켜기 끄기"
+            >
+                {#if ipariTownStore.ambientAudioOn}
+                    <Volume2Icon size={14} />
+                {:else}
+                    <VolumeXIcon size={14} />
+                {/if}
             </button>
             <button
                 type="button"
@@ -111,7 +204,7 @@
                 title="4개 장소에 주민들을 랜덤하게 새로 흩어 놓습니다"
             >
                 <ShuffleIcon size={13} />
-                <span>방 셔플</span>
+                <span>셔플</span>
             </button>
             <button
                 type="button"
@@ -119,7 +212,7 @@
                 onclick={() => openChibiStudio(null)}
             >
                 <PaletteIcon size={14} />
-                <span>치비 관리</span>
+                <span>치비</span>
             </button>
             <button
                 type="button"
@@ -131,6 +224,11 @@
             </button>
         </div>
     </header>
+    {#if snapshotStatus}
+        <div class="px-4 py-1 text-center text-[11px] text-emerald-200 bg-emerald-950/70 border-b border-emerald-400/20">
+            {snapshotStatus}
+        </div>
+    {/if}
 
     <!-- Main Scrollable Body -->
     <div class="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col items-center gap-3">
@@ -142,6 +240,7 @@
                 {@const hasHuddle = Boolean(
                     ipariTownStore.huddlesByRoom[r.id] && !ipariTownStore.huddlesByRoom[r.id]?.viewed
                 )}
+                {@const justArrived = Boolean(ipariTownStore.recentlyArrivedRooms[r.id])}
                 <button
                     type="button"
                     class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border flex items-center justify-between gap-1.5 transition-all active:scale-95 {active
@@ -151,6 +250,9 @@
                 >
                     <span class="truncate">{r.badge} · {r.name}</span>
                     <span class="flex items-center gap-1 shrink-0 text-[11px]">
+                        {#if justArrived}
+                            <span class="px-1 rounded bg-sky-500/30 text-sky-200 text-[9px]">옴</span>
+                        {/if}
                         {#if hasHuddle}
                             <span class="animate-pulse">💬</span>
                         {/if}
@@ -320,11 +422,36 @@
             {/if}
         </div>
 
-        <!-- Custom Emoji Prop Drop Tray (💩, 🦖, anything user types!) -->
-        <div class="w-full max-w-5xl rounded-2xl bg-white/5 border border-white/10 p-3 flex flex-col gap-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Topic Thrower + Custom Emoji Prop Drop / Direct Feed Tray -->
+        <div class="w-full max-w-5xl rounded-2xl bg-white/5 border border-white/10 p-3 flex flex-col gap-2.5">
+            <!-- Throw a topic for immediate 2-3 person eavesdrop discussion -->
+            <form
+                class="flex items-center gap-1.5"
+                onsubmit={(e) => {
+                    e.preventDefault()
+                    void handleSendTopic()
+                }}
+            >
+                <span class="text-xs font-bold text-amber-200 shrink-0">💬 주제 던지기</span>
+                <input
+                    type="text"
+                    bind:value={topicInput}
+                    disabled={ipariTownStore.banterGenerating || activeResidents.length === 0}
+                    placeholder="예: 오늘 누가 제일 귀여워? / 생일 선물 뭐 줄 거야?"
+                    class="flex-1 px-2.5 py-1 rounded-lg bg-[#0d0f18] border border-white/15 text-xs text-white placeholder:text-white/35"
+                />
+                <button
+                    type="submit"
+                    disabled={ipariTownStore.banterGenerating || !topicInput.trim() || activeResidents.length === 0}
+                    class="px-3 py-1 rounded-lg bg-amber-500/80 hover:bg-amber-400 text-[#181620] disabled:opacity-40 text-xs font-bold active:scale-95 shrink-0"
+                >
+                    던지기
+                </button>
+            </form>
+
+            <div class="border-t border-white/10 pt-2 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold text-white/85">
-                    🎁 바닥에 소품·이모티콘 놓아 주기 (애들이 몰려와서 반응해요!)
+                    🎁 소품 주기 · {directGiftTargetId ? '선택한 주민에게 직접 전달' : '바닥에 놓기 (가위바위보!)'}
                 </span>
                 <form
                     class="flex items-center gap-1.5"
@@ -338,24 +465,54 @@
                         bind:value={customEmojiInput}
                         disabled={ipariTownStore.propReacting}
                         placeholder="이모지 직접 입력 (예: 💩 🦖 💍)"
-                        class="w-44 sm:w-56 px-2.5 py-1 rounded-lg bg-[#0d0f18] border border-white/15 text-xs text-white placeholder:text-white/35"
+                        class="w-40 sm:w-52 px-2.5 py-1 rounded-lg bg-[#0d0f18] border border-white/15 text-xs text-white placeholder:text-white/35"
                     />
                     <button
                         type="submit"
                         disabled={ipariTownStore.propReacting || !customEmojiInput.trim()}
                         class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold active:scale-95"
                     >
-                        놓기
+                        {directGiftTargetId ? '주기' : '놓기'}
                     </button>
                 </form>
             </div>
+            {#if activeResidents.length > 0}
+                <div class="flex flex-wrap items-center gap-1">
+                    <button
+                        type="button"
+                        class="px-2 py-0.5 rounded-lg text-[10px] border {!directGiftTargetId
+                            ? 'bg-emerald-600/35 border-emerald-400/60 text-emerald-100'
+                            : 'bg-white/5 border-white/10 text-white/60'}"
+                        onclick={() => (directGiftTargetId = '')}
+                    >
+                        바닥
+                    </button>
+                    {#each activeResidents as r (r.id)}
+                        <button
+                            type="button"
+                            class="px-2 py-0.5 rounded-lg text-[10px] border {directGiftTargetId === r.id
+                                ? 'bg-pink-600/35 border-pink-400/60 text-pink-100'
+                                : 'bg-white/5 border-white/10 text-white/65'}"
+                            onclick={() => (directGiftTargetId = directGiftTargetId === r.id ? '' : r.id)}
+                        >
+                            {r.name}에게 직접
+                        </button>
+                    {/each}
+                </div>
+            {/if}
             <div class="flex flex-wrap gap-1.5">
                 {#each QUICK_PROPS as item (item.emoji)}
                     <button
                         type="button"
                         disabled={ipariTownStore.propReacting}
                         class="px-2.5 py-1 rounded-xl bg-white/8 hover:bg-amber-500/20 border border-white/12 text-xs flex items-center gap-1 active:scale-95 disabled:opacity-45"
-                        onclick={() => void dropCustomPropOnStage(item.emoji, item.label)}
+                        onclick={() => {
+                            if (directGiftTargetId && activeResidents.some((r) => r.id === directGiftTargetId)) {
+                                void givePropDirectlyToActor(directGiftTargetId, item.emoji, item.label)
+                            } else {
+                                void dropCustomPropOnStage(item.emoji, item.label)
+                            }
+                        }}
                     >
                         <span>{item.emoji}</span>
                         <span class="text-white/75">{item.label}</span>
@@ -365,13 +522,13 @@
         </div>
 
         <!-- Bottom Bar: Current Room Visitors & Eavesdrop Guide -->
-        <div class="w-full max-w-5xl rounded-2xl bg-white/5 border border-white/10 p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="w-full max-w-5xl rounded-2xl bg-white/5 border border-white/10 p-3 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold text-white/80">
-                    이 방에 있는 주민 ({activeResidents.length}명) · 탭하면 직접 말 걸기
+                    이 방에 있는 주민 ({activeResidents.length}명) · 탭하면 말 걸기
                 </span>
                 <span class="text-[11px] text-white/45">
-                    치비를 꾸꾹 집어 다른 치비 옆에 놓으면 즉석 수다가 시작돼요
+                    머리 위 문지르기=쓰담 · 머리 위 드롭=탑 쌓기 · 유저 3연속 탭=자리 쟁탈전
                 </span>
             </div>
             <div class="flex flex-wrap gap-1.5">
@@ -402,8 +559,92 @@
                     + 주민·치비 설정
                 </button>
             </div>
+
+            <!-- Collapsible Security-Camera Town Activity Timeline -->
+            <div class="border-t border-white/10 pt-2">
+                <button
+                    type="button"
+                    class="w-full flex items-center justify-between text-[11px] text-white/65 hover:text-white/90"
+                    onclick={() => (showActivityLog = !showActivityLog)}
+                >
+                    <span>📹 마을 타임라인 ({activityLog.length}건)</span>
+                    <span>{showActivityLog ? '접기 ▲' : '펼치기 ▼'}</span>
+                </button>
+                {#if showActivityLog}
+                    <div class="mt-2 max-h-36 overflow-y-auto flex flex-col gap-1 pr-1">
+                        {#if activityLog.length === 0}
+                            <div class="text-[11px] text-white/40 py-1">아직 조용하네요.</div>
+                        {:else}
+                            {#each activityLog as log (log.id)}
+                                <div class="text-[11px] text-white/80 flex items-start gap-1.5">
+                                    <span class="text-white/40 shrink-0">{log.timeLabel}</span>
+                                    <span class="shrink-0">{log.icon}</span>
+                                    <span class="break-keep">{log.text}</span>
+                                </div>
+                            {/each}
+                        {/if}
+                    </div>
+                {/if}
+            </div>
         </div>
     </div>
+
+    <!-- Secret Floor Note Modal (💌) -->
+    {#if ipariTownStore.openedNote}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+            class="fixed inset-0 z-[1280] flex items-center justify-center bg-black/75 p-4"
+            onclick={() => dismissFloorNote()}
+        >
+            <div
+                class="w-full max-w-sm rounded-2xl bg-[#fff8ec] text-[#2c2520] border-2 border-amber-300 shadow-2xl p-5 flex flex-col gap-3"
+                onclick={(e) => e.stopPropagation()}
+            >
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-bold text-amber-800">💌 {ipariTownStore.openedNote.authorName}의 쪽지</span>
+                    <button
+                        type="button"
+                        class="text-xs px-2 py-0.5 rounded bg-black/10 hover:bg-black/20"
+                        onclick={() => dismissFloorNote()}
+                    >
+                        닫기
+                    </button>
+                </div>
+                <p class="text-sm leading-relaxed break-keep">“{ipariTownStore.openedNote.text}”</p>
+            </div>
+        </div>
+    {/if}
+
+    <!-- Daily Fortune Cookie Modal (🥠) -->
+    {#if ipariTownStore.openedFortune}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+            class="fixed inset-0 z-[1280] flex items-center justify-center bg-black/75 p-4"
+            onclick={() => dismissFortuneCookie()}
+        >
+            <div
+                class="w-full max-w-sm rounded-2xl bg-[#1a1826] text-[#f8f5ef] border border-amber-300/50 shadow-2xl p-5 flex flex-col gap-3"
+                onclick={(e) => e.stopPropagation()}
+            >
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-bold text-amber-300">🥠 오늘의 포춘쿠키 · {ipariTownStore.openedFortune.authorName}</span>
+                    <button
+                        type="button"
+                        class="text-xs px-2 py-0.5 rounded bg-white/10 hover:bg-white/20"
+                        onclick={() => dismissFortuneCookie()}
+                    >
+                        닫기
+                    </button>
+                </div>
+                <p class="text-sm leading-relaxed break-keep">“{ipariTownStore.openedFortune.text}”</p>
+                <div class="text-xs text-emerald-300 bg-emerald-950/50 border border-emerald-400/25 rounded-xl px-3 py-1.5">
+                    행운의 아이템: <b>{ipariTownStore.openedFortune.luckyItem}</b>
+                </div>
+            </div>
+        </div>
+    {/if}
 
     <!-- Zoomed Animal-Crossing Eavesdrop Focus Mode Overlay! -->
     <IpariEavesdropOverlay />

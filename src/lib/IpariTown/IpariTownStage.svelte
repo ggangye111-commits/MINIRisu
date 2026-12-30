@@ -5,10 +5,15 @@
     import { DBState } from 'src/ts/stores.svelte'
     import { getIpariRoom, getSubmergeZoneAt } from 'src/ts/ipariTown/ipariRooms'
     import {
+        getTimeOfDayTintStyle,
+        getWeatherLabel,
+    } from 'src/ts/ipariTown/ipariTownGimmicks'
+    import {
         IPARI_AFTERMATH_META,
         IPARI_REACTION_META,
     } from 'src/ts/ipariTown/ipariTownReactions'
     import {
+        claimTreasureGift,
         dragIpariActor,
         grabIpariActor,
         ipariTownStore,
@@ -16,9 +21,11 @@
         movePersonaToStagePoint,
         openChibiStudio,
         openEavesdropSession,
+        openFloorNote,
         openIpariVnDialogue,
         releaseIpariActor,
         resolveIpariAssetUrl,
+        rubActorHead,
         stepIpariTownSimulation,
         tapIpariActor,
         type IpariRuntimeActor,
@@ -36,6 +43,17 @@
     let activeHuddle = $derived(ipariTownStore.huddlesByRoom[ipariTownStore.data.activeRoomId] ?? null)
     let roomProps = $derived(
         ipariTownStore.droppedProps.filter((p) => p.roomId === ipariTownStore.data.activeRoomId)
+    )
+    let floorNote = $derived(ipariTownStore.floorNotesByRoom[ipariTownStore.data.activeRoomId] ?? null)
+    let roomGifts = $derived(
+        ipariTownStore.treasureGifts.filter((g) => g.roomId === ipariTownStore.data.activeRoomId)
+    )
+    let activeWeather = $derived(ipariTownStore.weatherByRoom[ipariTownStore.data.activeRoomId] ?? 'clear')
+    let timeTintStyle = $derived(getTimeOfDayTintStyle(ipariTownStore.timeOfDay))
+    let rps = $derived(
+        ipariTownStore.rpsShowdown && ipariTownStore.rpsShowdown.roomId === ipariTownStore.data.activeRoomId
+            ? ipariTownStore.rpsShowdown
+            : null
     )
 
     interface BubbleLayout {
@@ -121,6 +139,10 @@
     let isDraggingActor = $state(false)
     let downClientX = 0
     let downClientY = 0
+    let lastMoveX = 0
+    let downInHeadZone = false
+    let rubAccum = 0
+    let rubTriggered = false
     let longPressTimer: ReturnType<typeof setTimeout> | null = null
 
     function clearLongPressTimer() {
@@ -148,21 +170,42 @@
         isDraggingActor = false
         downClientX = e.clientX
         downClientY = e.clientY
+        lastMoveX = e.clientX
+        rubAccum = 0
+        rubTriggered = false
+        const rect = (e.currentTarget as HTMLElement)?.getBoundingClientRect?.()
+        downInHeadZone = Boolean(rect && rect.height > 0 && e.clientY - rect.top <= rect.height * 0.42)
         ;(e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId)
 
         clearLongPressTimer()
         longPressTimer = setTimeout(() => {
-            if (pressedActorId === actor.id && !isDraggingActor) {
+            if (pressedActorId === actor.id && !isDraggingActor && !rubTriggered) {
                 isDraggingActor = true
                 grabIpariActor(actor.id)
             }
-        }, 210)
+        }, 230)
     }
 
     function handleActorPointerMove(e: PointerEvent, actor: IpariRuntimeActor) {
         if (e.pointerId !== activePointerId || pressedActorId !== actor.id) return
-        const dist = Math.hypot(e.clientX - downClientX, e.clientY - downClientY)
-        if (!isDraggingActor && dist > 8) {
+        const dxTotal = Math.abs(e.clientX - downClientX)
+        const dyTotal = Math.abs(e.clientY - downClientY)
+        const dist = Math.hypot(dxTotal, dyTotal)
+
+        // Gentle horizontal rub across top 42% of a chibi = head-rub pat gimmick!
+        if (!isDraggingActor && downInHeadZone && !actor.isPersona && dyTotal < 16) {
+            rubAccum += Math.abs(e.clientX - lastMoveX)
+            lastMoveX = e.clientX
+            if (rubAccum > 38 && !rubTriggered) {
+                clearLongPressTimer()
+                rubTriggered = true
+                rubActorHead(actor.id)
+            }
+            return
+        }
+        lastMoveX = e.clientX
+
+        if (!isDraggingActor && !rubTriggered && dist > 10) {
             clearLongPressTimer()
             isDraggingActor = true
             grabIpariActor(actor.id)
@@ -179,12 +222,16 @@
         if (e.pointerId !== activePointerId) return
         clearLongPressTimer()
         const wasDragging = isDraggingActor
+        const wasRubbing = rubTriggered
         activePointerId = null
         pressedActorId = null
         isDraggingActor = false
+        rubTriggered = false
 
         if (wasDragging) {
             releaseIpariActor(actor.id)
+        } else if (wasRubbing) {
+            return
         } else {
             const isHuddling = Boolean(
                 activeHuddle && !activeHuddle.viewed && activeHuddle.participantIds.includes(actor.id)
@@ -295,6 +342,14 @@
         style="z-index: 1;"
     />
 
+    <!-- 1.5 Real-Time Time-of-Day Subtle Color Tint -->
+    {#if timeTintStyle}
+        <div
+            class="absolute inset-0 pointer-events-none"
+            style="{timeTintStyle} z-index: 905;"
+        ></div>
+    {/if}
+
     <!-- Room Ambient Drifting Sakura Petals for Sakura Garden -->
     {#if room.id === 'sakura_garden'}
         <div class="absolute inset-0 pointer-events-none overflow-hidden" style="z-index: 910;">
@@ -304,6 +359,67 @@
             <span class="ipari-petal" style="left: 84%; animation-delay: 0.9s;"></span>
         </div>
     {/if}
+
+    <!-- Lightweight Weather Particles (rain / snow / meteor) -->
+    {#if activeWeather === 'rain'}
+        <div class="absolute inset-0 pointer-events-none overflow-hidden" style="z-index: 912;">
+            <span class="ipari-rain" style="left: 12%; animation-delay: 0s;"></span>
+            <span class="ipari-rain" style="left: 29%; animation-delay: 0.35s;"></span>
+            <span class="ipari-rain" style="left: 48%; animation-delay: 0.15s;"></span>
+            <span class="ipari-rain" style="left: 67%; animation-delay: 0.5s;"></span>
+            <span class="ipari-rain" style="left: 83%; animation-delay: 0.25s;"></span>
+        </div>
+    {:else if activeWeather === 'snow'}
+        <div class="absolute inset-0 pointer-events-none overflow-hidden" style="z-index: 912;">
+            <span class="ipari-snow" style="left: 18%; animation-delay: 0s;"></span>
+            <span class="ipari-snow" style="left: 41%; animation-delay: 1.6s;"></span>
+            <span class="ipari-snow" style="left: 62%; animation-delay: 0.8s;"></span>
+            <span class="ipari-snow" style="left: 82%; animation-delay: 2.4s;"></span>
+        </div>
+    {:else if activeWeather === 'meteor'}
+        <div class="absolute inset-0 pointer-events-none overflow-hidden" style="z-index: 912;">
+            <span class="ipari-meteor" style="left: 72%; top: 10%; animation-delay: 0s;"></span>
+            <span class="ipari-meteor" style="left: 45%; top: 6%; animation-delay: 3.2s;"></span>
+        </div>
+    {/if}
+
+    <!-- Empty-Room Secret Note (💌) -->
+    {#if floorNote}
+        <button
+            type="button"
+            class="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-auto animate-bounce active:scale-95"
+            style="left: {floorNote.x}%; top: {floorNote.y}%; z-index: 930;"
+            onclick={(e) => {
+                e.stopPropagation()
+                openFloorNote(floorNote)
+            }}
+            title="누군가 남긴 쪽지 열기"
+        >
+            <span class="text-xl drop-shadow-[0_2px_6px_rgba(255,210,160,0.75)]">💌</span>
+            <span class="px-1.5 py-0.5 rounded bg-black/70 text-[9px] text-amber-200 whitespace-nowrap">
+                쪽지
+            </span>
+        </button>
+    {/if}
+
+    <!-- Secret Treasure Gift Dropped Near User (🎁) -->
+    {#each roomGifts as gift (gift.id)}
+        <button
+            type="button"
+            class="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-auto animate-bounce active:scale-95"
+            style="left: {gift.x}%; top: {gift.y}%; z-index: 932;"
+            onclick={(e) => {
+                e.stopPropagation()
+                claimTreasureGift(gift)
+            }}
+            title="{gift.fromActorName}가 두고 간 선물 열기"
+        >
+            <span class="text-xl drop-shadow-[0_2px_6px_rgba(255,220,130,0.75)]">🎁</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-950/85 text-[9px] text-emerald-200 whitespace-nowrap">
+                {gift.emoji} 선물
+            </span>
+        </button>
+    {/each}
 
     <!-- User-Dropped Custom Emoji Props (e.g. 💩, 🦖, 🍊, 🍰) -->
     {#each roomProps as prop (prop.id)}
@@ -333,14 +449,16 @@
         {@const waterCutPct = subZone ? Math.round(subZone.visibleTopRatio * 100) : 100}
 
         <div
-            class="absolute pointer-events-auto cursor-grab active:cursor-grabbing {actor.stageReaction !== 'none'
+            class="absolute pointer-events-auto cursor-grab active:cursor-grabbing {actor.hiddenInSpot
+                ? 'opacity-45 scale-90'
+                : ''} {actor.stageReaction !== 'none'
                 ? IPARI_REACTION_META[actor.stageReaction].stageAnimClass
                 : ''}"
             style="
                 left: {actor.x}%;
                 top: {actor.y - actor.z - walkBobPct}%;
                 height: {room.baseChibiHeightPct}%;
-                z-index: {zIndex};
+                z-index: {actor.stackedOnId ? zIndex + 6 : zIndex};
                 transform: translate(-50%, -100%) rotate({actor.swingDeg}deg) scale({actor.squashX}, {actor.squashY});
                 transform-origin: 50% {actor.state === 'grabbed' ? '14%' : '100%'};
                 touch-action: none;
@@ -448,6 +566,16 @@
                     class="absolute -inset-1 rounded-xl border border-emerald-300/80 bg-emerald-400/10 pointer-events-none"
                 ></div>
             {/if}
+
+            <!-- Cute Emotional Mini Particles (steam, sleep bubble, blush glow) -->
+            {#if actor.stageReaction === 'fume' || actor.aftermathMood === 'grumpy'}
+                <span class="absolute -right-1 top-1 text-[10px] pointer-events-none animate-ping">♨</span>
+            {:else if actor.sleeping}
+                <span class="absolute right-1/3 top-1/3 text-[10px] text-sky-100 pointer-events-none animate-pulse">○</span>
+            {:else if actor.aftermathMood === 'blush' || actor.stageReaction === 'blush'}
+                <span class="absolute left-1/4 top-[38%] w-1.5 h-1 rounded-full bg-pink-400/80 pointer-events-none"></span>
+                <span class="absolute right-1/4 top-[38%] w-1.5 h-1 rounded-full bg-pink-400/80 pointer-events-none"></span>
+            {/if}
         </div>
     {/each}
 
@@ -476,8 +604,26 @@
             inActiveHuddle && activeHuddle?.participantIds[0] === actor.id
         )}
 
+        <!-- Rock-Paper-Scissors Showdown Hand Badge -->
+        {#if rps && rps.results[actor.id]}
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full px-2 py-0.5 rounded-full text-sm font-bold shadow-lg pointer-events-none {rps.winnerId === actor.id
+                    ? 'bg-amber-400 text-[#181620] animate-bounce'
+                    : 'bg-slate-800/90 text-white border border-white/25'}"
+                style="left: {actor.x}%; top: {Math.max(10, headTopPct - 4)}%; z-index: 958;"
+            >
+                {rps.results[actor.id]}{rps.winnerId === actor.id ? '🏆' : ''}
+            </div>
+        {:else if actor.hiddenInSpot}
+            <!-- Peek-a-boo indicator when hiding -->
+            <div
+                class="absolute -translate-x-1/2 -translate-y-full px-2 py-0.5 rounded-full bg-white/90 text-[#1e1d26] text-[10px] font-bold shadow pointer-events-none animate-pulse"
+                style="left: {actor.x}%; top: {Math.max(12, headTopPct + 2)}%; z-index: 955;"
+            >
+                … 👀
+            </div>
         <!-- Animal-Crossing Eavesdrop Bubble (`💬 ...` / `!`) — tap to zoom in and eavesdrop! -->
-        {#if isHuddleAnchor && activeHuddle}
+        {:else if isHuddleAnchor && activeHuddle}
             <button
                 type="button"
                 class="absolute -translate-x-1/2 -translate-y-full px-2.5 py-1 rounded-full bg-[#fffaf0] text-[#221f28] border-2 border-amber-400 shadow-lg text-xs font-extrabold flex items-center gap-1 animate-bounce active:scale-95"
@@ -576,6 +722,16 @@
                         <MessageCircleIcon size={11} />
                         <span>말 걸기</span>
                     </button>
+                    <button
+                        type="button"
+                        class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-pink-600/80 hover:bg-pink-500 text-white text-[11px] font-semibold whitespace-nowrap active:scale-95"
+                        onclick={() => {
+                            rubActorHead(actor.id)
+                        }}
+                        title="머리 쓰다듬어 기분 풀어 주기"
+                    >
+                        <span>쓰담</span>
+                    </button>
                 {/if}
                 <button
                     type="button"
@@ -609,6 +765,15 @@
             style="z-index: 950;"
         >
             지금은 조용한 빈 방이에요 · 다른 장소에 애들이 놀고 있을지도 몰라요
+        </div>
+    {/if}
+
+    {#if activeWeather !== 'clear'}
+        <div
+            class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/55 border border-white/10 text-[10px] text-white/85 pointer-events-none"
+            style="z-index: 950;"
+        >
+            {getWeatherLabel(activeWeather)}
         </div>
     {/if}
 
@@ -738,5 +903,47 @@
             transform: translate(-55px, 240px) rotate(220deg);
             opacity: 0;
         }
+    }
+    .ipari-rain {
+        position: absolute;
+        top: -16px;
+        width: 1.5px;
+        height: 16px;
+        background: linear-gradient(to bottom, transparent, rgba(190, 225, 255, 0.72));
+        transform: rotate(12deg);
+        animation: ipariRainFall 0.95s linear infinite;
+    }
+    @keyframes ipariRainFall {
+        0% { transform: translate(0, 0) rotate(12deg); opacity: 0.2; }
+        100% { transform: translate(-28px, 260px) rotate(12deg); opacity: 0.65; }
+    }
+    .ipari-snow {
+        position: absolute;
+        top: -8px;
+        width: 5px;
+        height: 5px;
+        border-radius: 9999px;
+        background: rgba(248, 252, 255, 0.88);
+        animation: ipariSnowFall 5.6s linear infinite;
+    }
+    @keyframes ipariSnowFall {
+        0% { transform: translate(0, 0); opacity: 0; }
+        15% { opacity: 0.9; }
+        85% { opacity: 0.85; }
+        100% { transform: translate(-24px, 250px); opacity: 0; }
+    }
+    .ipari-meteor {
+        position: absolute;
+        width: 48px;
+        height: 2px;
+        background: linear-gradient(90deg, rgba(255, 250, 210, 0.95), transparent);
+        transform: rotate(-28deg);
+        animation: ipariMeteorStreak 5.5s ease-in infinite;
+    }
+    @keyframes ipariMeteorStreak {
+        0% { transform: translate(0, 0) rotate(-28deg); opacity: 0; }
+        6% { opacity: 1; }
+        16% { transform: translate(-180px, 95px) rotate(-28deg); opacity: 0; }
+        100% { transform: translate(-180px, 95px) rotate(-28deg); opacity: 0; }
     }
 </style>

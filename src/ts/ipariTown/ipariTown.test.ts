@@ -36,6 +36,14 @@ import {
 import { safeParseLlmJson, stripChatNoiseForDigest } from './ipariDialogue'
 import { clampPointToRoomWalkable, getIpariRoom, getSubmergeZoneAt } from './ipariRooms'
 import {
+    createFloorNote,
+    createTreasureGift,
+    getCurrentTimeOfDay,
+    makePairKey,
+    pickFallbackFortune,
+    rollRpsShowdown,
+} from './ipariTownGimmicks'
+import {
     ALL_AFTERMATH_MOODS,
     ALL_REACTION_KINDS,
     IPARI_AFTERMATH_META,
@@ -376,5 +384,47 @@ describe('Prompt Builder, AssetMaid Bridge & Chat Digest Sanitizer', () => {
             )
         }
         expect(voicedSeen.has('전용 들기 대사 테스트')).toBe(true)
+    })
+
+    it('supports pair memory keys, empty-room notes, gifts, RPS showdown, fortune fallback, and time-of-day helper', () => {
+        expect(makePairKey('b', 'a')).toBe(makePairKey('a', 'b'))
+
+        const note = createFloorNote({
+            roomId: 'kotatsu_lounge',
+            author: {
+                id: 'bot:1',
+                kind: 'bot',
+                name: '테스터',
+                appearanceTags: '',
+                pinned: true,
+                sprites: {},
+                lastUpdated: 0,
+            },
+            userName: '이파리',
+        })
+        expect(note.authorName).toBe('테스터')
+        expect(note.text.length).toBeGreaterThan(5)
+        expect(note.text).not.toContain('ちゃんと')
+
+        const gift = createTreasureGift({
+            roomId: 'sakura_garden',
+            fromActorId: 'bot:1',
+            fromActorName: '테스터',
+            x: 50,
+            y: 78,
+        })
+        expect(gift.emoji).toBeTruthy()
+        expect(gift.label).toBeTruthy()
+
+        const rps = rollRpsShowdown('midnight_cafe', '🍰', ['a', 'b', 'c'])
+        expect(rps).not.toBeNull()
+        expect(rps?.loserIds).toHaveLength(2)
+        expect(Object.keys(rps?.results ?? {})).toHaveLength(3)
+
+        const fortune = pickFallbackFortune('테스터')
+        expect(fortune.luckyItem).toBeTruthy()
+        expect(fortune.text).toBeTruthy()
+
+        expect(['dawn', 'morning', 'afternoon', 'sunset', 'night']).toContain(getCurrentTimeOfDay())
     })
 })

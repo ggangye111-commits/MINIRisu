@@ -81,6 +81,72 @@ export interface IpariNaiOverrideSettings {
     autoRemoveBg: boolean
 }
 
+export type IpariAutoHuddleMode = 'sometimes' | 'always' | 'manual'
+
+export type IpariTimeOfDay = 'dawn' | 'morning' | 'afternoon' | 'sunset' | 'night'
+
+export type IpariWeatherKind = 'clear' | 'rain' | 'snow' | 'meteor'
+
+export interface IpariPairMemory {
+    /** Sorted `${idA}::${idB}` key */
+    key: string
+    participantIds: string[]
+    participantNames: string[]
+    summary: string
+    roomId: IpariRoomId
+    timestamp: number
+}
+
+export interface IpariActivityLogEntry {
+    id: string
+    timeLabel: string
+    timestamp: number
+    roomId: IpariRoomId
+    icon: string
+    text: string
+}
+
+export interface IpariFloorNote {
+    id: string
+    roomId: IpariRoomId
+    authorId: string
+    authorName: string
+    text: string
+    x: number
+    y: number
+    createdAt: number
+}
+
+export interface IpariGiftDrop {
+    id: string
+    roomId: IpariRoomId
+    fromActorId: string
+    fromActorName: string
+    emoji: string
+    label: string
+    line: string
+    x: number
+    y: number
+    createdAt: number
+}
+
+export interface IpariFortuneRecord {
+    dateKey: string
+    authorName: string
+    luckyItem: string
+    text: string
+}
+
+export interface IpariRpsShowdown {
+    id: string
+    roomId: IpariRoomId
+    itemEmoji: string
+    results: Record<string, '✊' | '✌️' | '🖐️'>
+    winnerId: string
+    loserIds: string[]
+    expiresAt: number
+}
+
 export interface IpariTownPersistedState {
     version: 1
     activeRoomId: IpariRoomId
@@ -90,6 +156,16 @@ export interface IpariTownPersistedState {
     pinnedOnlyMode: boolean
     showPersonaChibi: boolean
     autoBanterOnEnter: boolean
+    /** Controls automatic eavesdrop huddle spawning when entering a room (default 'sometimes' ~35%) */
+    autoHuddleMode?: IpariAutoHuddleMode
+    /** Persistent short one-line pair memories so residents recall past conversations */
+    pairMemories?: IpariPairMemory[]
+    /** Security-camera style mini timeline log of town happenings */
+    activityLog?: IpariActivityLogEntry[]
+    /** Once-per-day fortune cookie record */
+    lastFortune?: IpariFortuneRecord | null
+    /** Tracks last visited character card id so home screen reacts to where the user came from */
+    lastVisitedChaId?: string
     profiles: Record<string, IpariResidentProfile>
     nai: IpariNaiOverrideSettings
 }
@@ -162,6 +238,8 @@ export interface IpariRoomHuddle {
     badgeEmote: string
     lines: IpariHuddleLine[]
     aftermath: Record<string, { mood: IpariAftermathMood; mutter: string }>
+    /** Short one-line memory saved for future reunions between these residents */
+    memorySummary?: string
     viewed: boolean
 }
 

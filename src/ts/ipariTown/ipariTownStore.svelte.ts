@@ -9,6 +9,8 @@ import {
     readAssetMaidGlobalPromptShards,
 } from './ipariAssetMaidBridge'
 import {
+    generateDirectGiftReaction,
+    generateFortuneLine,
     generatePropReactionLines,
     generateRoomAmbienceBundle,
     getActivePersonaName,
@@ -23,6 +25,22 @@ import {
     type IpariRoomSpec,
 } from './ipariRooms'
 import {
+    startIpariAmbienceAudio,
+    stopIpariAmbienceAudio,
+} from './ipariTownAmbienceAudio'
+import {
+    createFloorNote,
+    createTreasureGift,
+    formatTimeHHMM,
+    getCurrentTimeOfDay,
+    getTodayDateKey,
+    makePairKey,
+    pickFallbackFortune,
+    pickSimpleLine,
+    rollRoomWeather,
+    rollRpsShowdown,
+} from './ipariTownGimmicks'
+import {
     IPARI_AFTERMATH_META,
     IPARI_REACTION_META,
     pickBasicReactionLine,
@@ -30,19 +48,27 @@ import {
 import {
     DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
     DEFAULT_CHIBI_NEGATIVE_PROMPT,
+    type IpariActivityLogEntry,
     type IpariAftermathMood,
+    type IpariAutoHuddleMode,
     type IpariBanterLine,
     type IpariChibiPose,
     type IpariDroppedProp,
     type IpariEavesdropSession,
+    type IpariFloorNote,
+    type IpariFortuneRecord,
+    type IpariGiftDrop,
     type IpariMumbleItem,
     type IpariReactionKind,
     type IpariResidentProfile,
     type IpariResidentReactionSet,
     type IpariRoomHuddle,
     type IpariRoomId,
+    type IpariRpsShowdown,
+    type IpariTimeOfDay,
     type IpariTownPersistedState,
     type IpariVnSession,
+    type IpariWeatherKind,
 } from './ipariTownTypes'
 
 const IPARI_TOWN_STORAGE_KEY = 'minirisu_ipari_town_v1'
@@ -57,6 +83,11 @@ function createDefaultPersistedState(): IpariTownPersistedState {
         pinnedOnlyMode: false,
         showPersonaChibi: true,
         autoBanterOnEnter: true,
+        autoHuddleMode: 'sometimes',
+        pairMemories: [],
+        activityLog: [],
+        lastFortune: null,
+        lastVisitedChaId: '',
         profiles: {},
         nai: {
             useAssetMaidCredentials: true,
@@ -108,6 +139,12 @@ export interface IpariRuntimeActor {
     aftermathTimerMs: number
     /** Tracks gentle taps while grumpy/sulking so players can cheer residents up */
     moodTapCount: number
+    /** Tracks gentle taps while sleeping (1st tap = sleep talk, 2nd = wake up!) */
+    sleepTapCount: number
+    /** Set when stacked piggyback-style on top of another chibi's head! */
+    stackedOnId: string | null
+    /** Set when playing hide-and-seek behind furniture/trees */
+    hiddenInSpot: boolean
     /** Short reaction animation inside stage (shock jump, fume shake, sulk slump, etc.) */
     stageReaction: IpariReactionKind
     stageReactionTimerMs: number
@@ -147,6 +184,22 @@ export const ipariTownStore = $state({
     eavesdropSession: null as IpariEavesdropSession | null,
     /** User-dropped custom emoji props on stage */
     droppedProps: [] as IpariDroppedProp[],
+    /** Empty-room secret notes left behind by residents */
+    floorNotesByRoom: {} as Partial<Record<IpariRoomId, IpariFloorNote | null>>,
+    openedNote: null as IpariFloorNote | null,
+    /** Secret treasure gifts dropped by residents near the user */
+    treasureGifts: [] as IpariGiftDrop[],
+    /** Active rock-paper-scissors showdown for a dropped snack */
+    rpsShowdown: null as IpariRpsShowdown | null,
+    /** Today's fortune cookie modal record */
+    openedFortune: null as IpariFortuneRecord | null,
+    fortuneBusy: false,
+    /** Subtle room-visit arrival badge & ambient weather/time */
+    recentlyArrivedRooms: {} as Partial<Record<IpariRoomId, number>>,
+    weatherByRoom: {} as Partial<Record<IpariRoomId, IpariWeatherKind>>,
+    timeOfDay: getCurrentTimeOfDay() as IpariTimeOfDay,
+    /** Ambient Web Audio soundscape toggle (always OFF by default) */
+    ambientAudioOn: false,
     /** Direct 1:1 / rival Visual Novel free chat overlay */
     vnSession: null as IpariVnSession | null,
     assetUrlCache: {} as Record<string, string>,
@@ -161,11 +214,205 @@ export function markIpariAssetBroken(assetPath: string | undefined): void {
 
 const pendingAssetLookups = new Set<string>()
 let pendingMutterTimers: ReturnType<typeof setTimeout>[] = []
+let lastUserInteractionAt = Date.now()
+let idleCheckSentThisPeriod = false
+let personaTapCount = 0
+let lastPersonaTapAt = 0
+let roamVisitCooldownMs = 48000
+let miniHappeningCooldownMs = 17000
+let treasureDropCooldownMs = 52000
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let loadPromise: Promise<void> | null = null
 let ambienceAbort: AbortController | null = null
 let cachedGlobalPromptsCharPrompt: Record<string, any> | null = null
 let cachedGlobalSettingsCharPrompt: Record<string, any> | null = null
+
+export function recordTownActivity(roomId: IpariRoomId, icon: string, text: string): void {
+    const entry: IpariActivityLogEntry = {
+        id: `log:${Date.now()}:${Math.random().toString(36).slice(2, 5)}`,
+        timeLabel: formatTimeHHMM(),
+        timestamp: Date.now(),
+        roomId,
+        icon,
+        text,
+    }
+    const prev = Array.isArray(ipariTownStore.data.activityLog)
+        ? ipariTownStore.data.activityLog
+        : []
+    ipariTownStore.data.activityLog = [entry, ...prev].slice(0, 30)
+}
+
+function noteUserInteraction(): void {
+    lastUserInteractionAt = Date.now()
+    idleCheckSentThisPeriod = false
+}
+
+export function cycleAutoHuddleMode(): IpariAutoHuddleMode {
+    const current = ipariTownStore.data.autoHuddleMode ?? 'sometimes'
+    const next: IpariAutoHuddleMode =
+        current === 'sometimes' ? 'always' : current === 'always' ? 'manual' : 'sometimes'
+    ipariTownStore.data.autoHuddleMode = next
+    scheduleIpariTownSave()
+    return next
+}
+
+export function toggleAmbientAudio(): boolean {
+    const next = !ipariTownStore.ambientAudioOn
+    if (next) {
+        const started = startIpariAmbienceAudio(ipariTownStore.data.activeRoomId)
+        ipariTownStore.ambientAudioOn = started
+    } else {
+        stopIpariAmbienceAudio()
+        ipariTownStore.ambientAudioOn = false
+    }
+    return ipariTownStore.ambientAudioOn
+}
+
+export function openFloorNote(note: IpariFloorNote): void {
+    noteUserInteraction()
+    ipariTownStore.openedNote = note
+    ipariTownStore.floorNotesByRoom[note.roomId] = null
+    recordTownActivity(note.roomId, '💌', `${note.authorName}가 남긴 쪽지를 읽음`)
+}
+
+export function dismissFloorNote(): void {
+    ipariTownStore.openedNote = null
+}
+
+export function claimTreasureGift(gift: IpariGiftDrop): void {
+    noteUserInteraction()
+    ipariTownStore.treasureGifts = ipariTownStore.treasureGifts.filter((g) => g.id !== gift.id)
+    const actor = ipariTownStore.actors.find((a) => a.id === gift.fromActorId)
+    if (actor) {
+        actor.pose = 'happy'
+        actor.emote = '💕'
+        actor.emoteTimerMs = 2800
+        actor.bubbleText = `${gift.emoji} ${gift.label}… ${gift.line}`
+        actor.bubbleTimerMs = 3800
+        actor.vz = 0.04
+        actor.z = Math.max(actor.z, 0.12)
+    }
+    recordTownActivity(gift.roomId, gift.emoji, `${gift.fromActorName}에게서 ${gift.label} 선물 받음`)
+}
+
+export async function triggerFortuneCookie(): Promise<void> {
+    noteUserInteraction()
+    const today = getTodayDateKey()
+    if (ipariTownStore.data.lastFortune?.dateKey === today) {
+        ipariTownStore.openedFortune = ipariTownStore.data.lastFortune
+        return
+    }
+    const residents = getActiveRoomResidents()
+    const allPool = residents.length > 0 ? residents : getTownResidentPool()
+    if (allPool.length === 0) return
+    const author = allPool[Math.floor(Math.random() * allPool.length)]
+
+    ipariTownStore.fortuneBusy = true
+    try {
+        const gen = await generateFortuneLine({ resident: author })
+        const rec: IpariFortuneRecord = {
+            dateKey: today,
+            authorName: author.name,
+            luckyItem: gen.luckyItem,
+            text: gen.text,
+        }
+        ipariTownStore.data.lastFortune = rec
+        ipariTownStore.openedFortune = rec
+        scheduleIpariTownSave()
+        recordTownActivity(ipariTownStore.data.activeRoomId, '🥠', `${author.name}의 오늘의 운세 개봉`)
+    } catch {
+        const fb = pickFallbackFortune(author.name)
+        const rec: IpariFortuneRecord = {
+            dateKey: today,
+            authorName: author.name,
+            luckyItem: fb.luckyItem,
+            text: fb.text,
+        }
+        ipariTownStore.data.lastFortune = rec
+        ipariTownStore.openedFortune = rec
+        scheduleIpariTownSave()
+    } finally {
+        ipariTownStore.fortuneBusy = false
+    }
+}
+
+export function dismissFortuneCookie(): void {
+    ipariTownStore.openedFortune = null
+}
+
+function getLatestInteractedChaId(): string {
+    const chars = DBState.db?.characters ?? []
+    let bestId = ''
+    let bestTs = 0
+    for (const c of chars) {
+        if (!c || c.type === 'group' || c.trashTime || !c.chaId) continue
+        const ts = Number(c.lastInteraction || 0)
+        if (ts > bestTs) {
+            bestTs = ts
+            bestId = c.chaId
+        }
+    }
+    return bestId
+}
+
+function clearStackForActor(actorId: string): void {
+    for (const a of ipariTownStore.actors) {
+        if (a.id === actorId) a.stackedOnId = null
+        if (a.stackedOnId === actorId) a.stackedOnId = null
+    }
+}
+
+function getStackChainDepth(actor: IpariRuntimeActor): number {
+    let depth = 1
+    let cur = actor
+    const seen = new Set<string>([actor.id])
+    while (cur.stackedOnId && !seen.has(cur.stackedOnId)) {
+        seen.add(cur.stackedOnId)
+        const below = ipariTownStore.actors.find((a) => a.id === cur.stackedOnId)
+        if (!below) break
+        depth += 1
+        cur = below
+    }
+    return depth
+}
+
+function collapseStackFrom(baseActorId: string, roomId: IpariRoomId): void {
+    const room = getIpariRoom(roomId)
+    const members = ipariTownStore.actors.filter((a) => {
+        let cur: IpariRuntimeActor | undefined = a
+        const seen = new Set<string>()
+        while (cur && !seen.has(cur.id)) {
+            if (cur.id === baseActorId) return true
+            seen.add(cur.id)
+            cur = cur.stackedOnId
+                ? ipariTownStore.actors.find((x) => x.id === cur!.stackedOnId)
+                : undefined
+        }
+        return false
+    })
+    if (members.length < 2) return
+    members.forEach((m, idx) => {
+        m.stackedOnId = null
+        const scatter = clampPointToRoomWalkable(room, {
+            x: m.x + (idx % 2 === 0 ? -11 : 11) + (Math.random() - 0.5) * 4,
+            y: m.y + (Math.random() - 0.5) * 4,
+        })
+        m.x = scatter.x
+        m.y = scatter.y
+        m.z = 2.6
+        m.vz = 0.02
+        m.state = 'falling'
+        m.emote = '💫'
+        m.emoteTimerMs = 2800
+        m.stageReaction = 'dizzy'
+        m.stageReactionTimerMs = 1100
+        if (idx === 0) {
+            m.bubbleText = pickSimpleLine('stackCollapse')
+            m.bubbleTimerMs = 3000
+        }
+    })
+    recordTownActivity(roomId, '💥', `${members.map((m) => m.name).join('·')} 치비 탑이 와르르 무너짐`)
+}
 
 function clearPendingMutterTimers(): void {
     for (const id of pendingMutterTimers) clearTimeout(id)
@@ -678,6 +925,9 @@ export function respawnRoomActors(roomId: IpariRoomId): void {
             aftermathMood: 'none',
             aftermathTimerMs: 0,
             moodTapCount: 0,
+            sleepTapCount: 0,
+            stackedOnId: null,
+            hiddenInSpot: false,
             stageReaction: 'none',
             stageReactionTimerMs: 0,
             bubbleText: '',
@@ -721,6 +971,9 @@ export function respawnRoomActors(roomId: IpariRoomId): void {
             aftermathMood: 'none',
             aftermathTimerMs: 0,
             moodTapCount: 0,
+            sleepTapCount: 0,
+            stackedOnId: null,
+            hiddenInSpot: false,
             stageReaction: 'none',
             stageReactionTimerMs: 0,
             bubbleText: '',
@@ -733,16 +986,74 @@ export function respawnRoomActors(roomId: IpariRoomId): void {
 
     ipariTownStore.actors = nextActors
     ipariTownStore.mumbleCooldownMs = 2400
+    ipariTownStore.timeOfDay = getCurrentTimeOfDay()
+    if (!ipariTownStore.weatherByRoom[roomId]) {
+        ipariTownStore.weatherByRoom[roomId] = rollRoomWeather(roomId)
+    }
+
+    // Empty-room charm: ~70% chance to leave a secret note on the floor!
+    if (residents.length === 0) {
+        if (!ipariTownStore.floorNotesByRoom[roomId] && Math.random() < 0.72) {
+            const pool = getTownResidentPool()
+            if (pool.length > 0) {
+                const author = pool[Math.floor(Math.random() * pool.length)]
+                ipariTownStore.floorNotesByRoom[roomId] = createFloorNote({
+                    roomId,
+                    author,
+                    userName: getActivePersonaName(),
+                })
+            }
+        }
+        return
+    }
+
+    // Welcome-back / jealous-return reaction based on latest visited character chat!
+    const latestChaId = getLatestInteractedChaId()
+    const prevChaId = ipariTownStore.data.lastVisitedChaId || ''
+    if (latestChaId && latestChaId !== prevChaId) {
+        ipariTownStore.data.lastVisitedChaId = latestChaId
+        scheduleIpariTownSave()
+        const matchingActor = nextActors.find(
+            (a) => !a.isPersona && ipariTownStore.data.profiles[a.id]?.chaId === latestChaId
+        )
+        if (matchingActor) {
+            matchingActor.aftermathMood = 'blush'
+            matchingActor.aftermathTimerMs = 24000
+            matchingActor.emote = '💕'
+            matchingActor.emoteTimerMs = 3600
+            matchingActor.bubbleText = pickSimpleLine('welcomeBack')
+            matchingActor.bubbleTimerMs = 3400
+            recordTownActivity(roomId, '💕', `${matchingActor.name}가 방금 채팅한 여운으로 반겨 줌`)
+        } else {
+            const jealousPinned = nextActors.find(
+                (a) => !a.isPersona && ipariTownStore.data.profiles[a.id]?.pinned
+            )
+            if (jealousPinned) {
+                jealousPinned.aftermathMood = Math.random() < 0.5 ? 'sulk' : 'grumpy'
+                jealousPinned.aftermathTimerMs = 22000
+                jealousPinned.pose = 'jealous'
+                jealousPinned.emote = jealousPinned.aftermathMood === 'sulk' ? '🌧️' : '💢'
+                jealousPinned.emoteTimerMs = 3600
+                jealousPinned.bubbleText = pickSimpleLine('jealousReturn')
+                jealousPinned.bubbleTimerMs = 3400
+                recordTownActivity(roomId, '💢', `${jealousPinned.name}가 다른 방 다녀온 걸 눈치챔`)
+            }
+        }
+    }
 
     // If an unviewed huddle is already ready for this room, cluster its participants nicely!
     const existingHuddle = ipariTownStore.huddlesByRoom[roomId]
     if (existingHuddle && !existingHuddle.viewed) {
         gatherActorsForHuddle(existingHuddle)
     } else if (ipariTownStore.data.autoBanterOnEnter && residents.length >= 1) {
+        const mode = ipariTownStore.data.autoHuddleMode ?? 'sometimes'
         const key = residents.map((r) => r.id).join(',')
-        if (ipariTownStore.ambienceFetchedRooms[roomId] !== key) {
+        if (mode !== 'manual' && ipariTownStore.ambienceFetchedRooms[roomId] !== key) {
             ipariTownStore.ambienceFetchedRooms[roomId] = key
-            void triggerRoomAmbience(false)
+            // Stop 100% huddle spam on every room switch: ~35% chance in default 'sometimes' mode!
+            const spawnHuddle =
+                residents.length >= 2 && (mode === 'always' || Math.random() < 0.35)
+            void triggerRoomAmbience(false, undefined, undefined, spawnHuddle)
         }
     }
 }
@@ -755,9 +1066,14 @@ export function shuffleAllRooms(): void {
 export function switchIpariRoom(roomId: IpariRoomId): void {
     if (ipariTownStore.data.activeRoomId === roomId && ipariTownStore.actors.length > 0) return
     clearPendingMutterTimers()
+    noteUserInteraction()
     ipariTownStore.data.activeRoomId = roomId
     ipariTownStore.selectedActorId = null
     ipariTownStore.eavesdropSession = null
+    delete ipariTownStore.recentlyArrivedRooms[roomId]
+    if (ipariTownStore.ambientAudioOn) {
+        startIpariAmbienceAudio(roomId)
+    }
     scheduleIpariTownSave()
     respawnRoomActors(roomId)
 }
@@ -807,7 +1123,9 @@ function gatherActorsForHuddle(huddle: IpariRoomHuddle): void {
  */
 export async function triggerRoomAmbience(
     forceManual = true,
-    forcedPairIds?: string[]
+    forcedPairIds?: string[],
+    forcedTopic?: string,
+    includeHuddle = true
 ): Promise<void> {
     if (ipariTownStore.banterGenerating) return
     const roomId = ipariTownStore.data.activeRoomId
@@ -830,6 +1148,9 @@ export async function triggerRoomAmbience(
             roomId,
             residents,
             forcedHuddleParticipants: forcedParticipants,
+            forcedTopic,
+            includeHuddle,
+            pairMemories: ipariTownStore.data.pairMemories ?? [],
             signal: controller.signal,
         })
         if (controller.signal.aborted) return
@@ -845,6 +1166,9 @@ export async function triggerRoomAmbience(
             ipariTownStore.huddlesByRoom[roomId] = bundle.huddle
             if (ipariTownStore.data.activeRoomId === roomId) {
                 gatherActorsForHuddle(bundle.huddle)
+            }
+            if (forcedTopic) {
+                recordTownActivity(roomId, '💬', `주제 '${forcedTopic.slice(0, 18)}'로 수다 시작`)
             }
         }
     } catch (err) {
@@ -906,6 +1230,30 @@ export function closeEavesdropSession(): void {
         emote: l.emote,
     }))
     ipariTownStore.banterHistory = [...ipariTownStore.banterHistory.slice(-12), ...newLogs]
+
+    // Persist short pair memory so these residents remember past conversations next time!
+    if (huddle.participantIds.length >= 2) {
+        const pIds = huddle.participantIds.slice(0, 2)
+        const pNames = pIds.map((id) => ipariTownStore.data.profiles[id]?.name || id)
+        const summary = huddle.memorySummary || huddle.topicHint || '잠깐 수다를 나눔'
+        const key = makePairKey(pIds[0], pIds[1])
+        const prev = Array.isArray(ipariTownStore.data.pairMemories)
+            ? ipariTownStore.data.pairMemories
+            : []
+        ipariTownStore.data.pairMemories = [
+            {
+                key,
+                participantIds: pIds,
+                participantNames: pNames,
+                summary,
+                roomId: huddle.roomId,
+                timestamp: Date.now(),
+            },
+            ...prev.filter((m) => m.key !== key),
+        ].slice(0, 30)
+        recordTownActivity(huddle.roomId, '👀', `${pNames.join('·')} — ${summary.slice(0, 22)}`)
+        scheduleIpariTownSave()
+    }
 
     const room = getIpariRoom(huddle.roomId)
     const mutterQueue: { actorId: string; text: string }[] = []
@@ -1007,11 +1355,14 @@ export async function dropCustomPropOnStage(rawEmoji: string, customLabel = ''):
         ...ipariTownStore.droppedProps.filter((p) => p.roomId !== roomId),
         prop,
     ]
+    noteUserInteraction()
 
     // Make non-grabbed residents in the room notice the dropped emoji and walk over!
     const roomActors = ipariTownStore.actors.filter((a) => !a.isPersona && a.state !== 'grabbed')
     roomActors.forEach((actor, idx) => {
         actor.sleeping = false
+        actor.hiddenInSpot = false
+        clearStackForActor(actor.id)
         actor.emote = '❗'
         actor.emoteTimerMs = 2000
         actor.vz = 0.036
@@ -1026,6 +1377,31 @@ export async function dropCustomPropOnStage(rawEmoji: string, customLabel = ''):
         actor.facing = spot.x >= actor.x ? 'right' : 'left'
         actor.state = 'walk'
     })
+
+    // Cute mini RPS showdown when 2+ residents scramble for the same dropped item!
+    if (roomActors.length >= 2) {
+        const showdown = rollRpsShowdown(
+            roomId,
+            emoji,
+            roomActors.slice(0, 3).map((a) => a.id)
+        )
+        if (showdown) {
+            ipariTownStore.rpsShowdown = showdown
+            const winner = roomActors.find((a) => a.id === showdown.winnerId)
+            if (winner) {
+                winner.aftermathMood = 'smug'
+                winner.aftermathTimerMs = 15000
+                recordTownActivity(roomId, emoji, `${winner.name}가 ${prop.label} 가위바위보 승리!`)
+            }
+            for (const loserId of showdown.loserIds) {
+                const loser = roomActors.find((a) => a.id === loserId)
+                if (loser) {
+                    loser.aftermathMood = 'sulk'
+                    loser.aftermathTimerMs = 14000
+                }
+            }
+        }
+    }
 
     const residents = getRoomResidents(roomId)
     if (residents.length === 0 || ipariTownStore.propReacting) return
@@ -1067,9 +1443,105 @@ export async function dropCustomPropOnStage(rawEmoji: string, customLabel = ''):
     }
 }
 
+export async function givePropDirectlyToActor(
+    targetId: string,
+    rawEmoji: string,
+    customLabel = ''
+): Promise<void> {
+    noteUserInteraction()
+    const emoji = rawEmoji.trim().slice(0, 8)
+    if (!emoji) return
+    const roomId = ipariTownStore.data.activeRoomId
+    const target = ipariTownStore.data.profiles[targetId]
+    if (!target || target.kind === 'persona') return
+    const bystanders = getRoomResidents(roomId).filter((r) => r.id !== targetId)
+    if (ipariTownStore.propReacting) return
+
+    const actor = ipariTownStore.actors.find((a) => a.id === targetId)
+    if (actor) {
+        actor.hiddenInSpot = false
+        actor.sleeping = false
+        actor.emote = emoji
+        actor.emoteTimerMs = 3000
+        actor.vz = 0.044
+        actor.z = Math.max(actor.z, 0.15)
+    }
+    recordTownActivity(roomId, emoji, `${target.name}에게 직접 ${customLabel || emoji} 건네줌`)
+
+    ipariTownStore.propReacting = true
+    try {
+        const reactions = await generateDirectGiftReaction({
+            roomId,
+            target,
+            bystanders,
+            emoji,
+            label: customLabel.trim() || emoji,
+        })
+        reactions.forEach((line, idx) => {
+            const timerId = setTimeout(() => {
+                if (ipariTownStore.data.activeRoomId !== roomId) return
+                const a = ipariTownStore.actors.find((x) => x.id === line.speakerId)
+                if (!a || a.state === 'grabbed') return
+                a.bubbleText = line.text
+                a.bubbleTimerMs = 3600
+                a.pose = line.pose
+                a.emote = line.emote
+                a.emoteTimerMs = 3600
+                a.stageReaction = line.reaction
+                a.stageReactionTimerMs = 1100
+                if (idx > 0) {
+                    a.aftermathMood = 'grumpy'
+                    a.aftermathTimerMs = 18000
+                }
+            }, idx * 3800)
+            pendingMutterTimers.push(timerId)
+        })
+    } catch {
+        if (actor) {
+            actor.bubbleText = `${emoji}! 고마워.`
+            actor.bubbleTimerMs = 2800
+        }
+    } finally {
+        ipariTownStore.propReacting = false
+    }
+}
+
+export async function triggerTopicHuddle(topic: string): Promise<void> {
+    noteUserInteraction()
+    const clean = topic.trim()
+    if (!clean) return
+    const residents = getActiveRoomResidents()
+    if (residents.length === 0) return
+    await triggerRoomAmbience(true, undefined, clean, residents.length >= 2)
+}
+
+export function rubActorHead(actorId: string): void {
+    noteUserInteraction()
+    const actor = ipariTownStore.actors.find((a) => a.id === actorId)
+    if (!actor || actor.isPersona) return
+    actor.sleeping = false
+    actor.hiddenInSpot = false
+    actor.moodTapCount = 0
+    actor.sleepTapCount = 0
+    actor.aftermathMood = Math.random() < 0.55 ? 'blush' : 'happy'
+    actor.aftermathTimerMs = 24000
+    actor.pose = actor.aftermathMood === 'happy' ? 'happy' : 'normal'
+    actor.stageReaction = 'blush'
+    actor.stageReactionTimerMs = 1100
+    actor.emote = actor.aftermathMood === 'blush' ? '💕' : '🌸'
+    actor.emoteTimerMs = 3000
+    actor.bubbleText = pickSimpleLine('headRub')
+    actor.bubbleTimerMs = 3100
+    actor.vz = 0.036
+    actor.z = Math.max(actor.z, 0.12)
+}
+
 export function grabIpariActor(actorId: string): void {
+    noteUserInteraction()
     const actor = ipariTownStore.actors.find((a) => a.id === actorId)
     if (!actor) return
+    clearStackForActor(actorId)
+    actor.hiddenInSpot = false
     actor.state = 'grabbed'
     actor.pose = 'dangling'
     actor.sleeping = false
@@ -1127,6 +1599,50 @@ export function releaseIpariActor(actorId: string): void {
     const roomId = ipariTownStore.data.activeRoomId
     const room = getIpariRoom(roomId)
     const snapped = clampPointToRoomWalkable(room, { x: actor.x, y: actor.y })
+    // 1) Cute Chibi Tower Stacking: drop chibi A right over chibi B's head!
+    let stacked = false
+    if (!actor.isPersona) {
+        const headHost = ipariTownStore.actors.find(
+            (other) =>
+                !other.isPersona &&
+                other.id !== actor.id &&
+                other.state !== 'grabbed' &&
+                !other.hiddenInSpot &&
+                Math.abs(other.x - actor.x) < 11 &&
+                actor.y <= other.y - 4 &&
+                actor.y >= other.y - room.baseChibiHeightPct - 8
+        )
+        if (headHost) {
+            stacked = true
+            actor.stackedOnId = headHost.id
+            actor.x = headHost.x
+            actor.y = headHost.y
+            actor.z = 0
+            actor.vz = 0
+            actor.state = 'idle'
+            actor.pose = 'happy'
+            actor.emote = '✨'
+            actor.emoteTimerMs = 2400
+            headHost.emote = '💦'
+            headHost.emoteTimerMs = 2600
+            headHost.stageReaction = 'sweat'
+            headHost.stageReactionTimerMs = 900
+
+            const depth = getStackChainDepth(actor)
+            if (depth >= 3) {
+                setTimeout(() => collapseStackFrom(headHost.id, roomId), 1200)
+                recordTownActivity(roomId, '🎪', `${actor.name}까지 3단 탑 완성! 곧 무너질 듯`)
+            } else {
+                actor.bubbleText = pickSimpleLine('stackTop')
+                actor.bubbleTimerMs = 2600
+                headHost.bubbleText = ''
+                recordTownActivity(roomId, '🧺', `${actor.name}가 ${headHost.name} 머리 위에 얹힘`)
+            }
+        }
+    }
+
+    if (stacked) return
+
     actor.x = snapped.x
     actor.y = snapped.y
     actor.targetX = snapped.x
@@ -1136,7 +1652,7 @@ export function releaseIpariActor(actorId: string): void {
     actor.swingDeg = 0
     actor.spotDwellMs = 0
 
-    // Forced Pair Matching Gimmick: dropping chibi A right next to chibi B sparks an instant 2-person huddle!
+    // 2) Forced Pair Matching Gimmick: dropping chibi A right next to chibi B sparks an instant 2-person huddle!
     let sparkedHuddle = false
     if (!actor.isPersona) {
         const nearbyPeer = ipariTownStore.actors.find(
@@ -1144,6 +1660,7 @@ export function releaseIpariActor(actorId: string): void {
                 !other.isPersona &&
                 other.id !== actor.id &&
                 other.state !== 'grabbed' &&
+                !other.hiddenInSpot &&
                 Math.hypot(other.x - snapped.x, other.y - snapped.y) < 16
         )
         if (nearbyPeer) {
@@ -1154,7 +1671,7 @@ export function releaseIpariActor(actorId: string): void {
             nearbyPeer.z = Math.max(nearbyPeer.z, 0.15)
             nearbyPeer.facing = actor.x >= nearbyPeer.x ? 'right' : 'left'
             actor.facing = nearbyPeer.x >= actor.x ? 'right' : 'left'
-            void triggerRoomAmbience(true, [actor.id, nearbyPeer.id])
+            void triggerRoomAmbience(true, [actor.id, nearbyPeer.id], undefined, true)
         } else {
             const landedInWater = Boolean(getSubmergeZoneAt(room, snapped))
             actor.bubbleText = pickBasicReactionLine({
@@ -1174,8 +1691,61 @@ export function releaseIpariActor(actorId: string): void {
 }
 
 export function tapIpariActor(actorId: string): void {
+    noteUserInteraction()
     const actor = ipariTownStore.actors.find((a) => a.id === actorId)
     if (!actor) return
+
+    // Persona triple-tap calls residents to race for seats next to the user!
+    if (actor.isPersona) {
+        const now = Date.now()
+        personaTapCount = now - lastPersonaTapAt < 1800 ? personaTapCount + 1 : 1
+        lastPersonaTapAt = now
+        if (personaTapCount >= 3) {
+            personaTapCount = 0
+            const roomId = ipariTownStore.data.activeRoomId
+            const room = getIpariRoom(roomId)
+            const rivals = ipariTownStore.actors.filter((a) => !a.isPersona && a.state !== 'grabbed')
+            rivals.forEach((r, idx) => {
+                clearStackForActor(r.id)
+                r.hiddenInSpot = false
+                r.sleeping = false
+                const offsetX = idx === 0 ? -9 : idx === 1 ? 9 : idx % 2 === 0 ? -15 : 15
+                const dest = clampPointToRoomWalkable(room, { x: actor.x + offsetX, y: actor.y })
+                r.targetX = dest.x
+                r.targetY = dest.y
+                r.state = 'walk'
+                r.aftermathMood = idx === 0 ? 'determined' : 'grumpy'
+                r.aftermathTimerMs = 15000
+                r.emote = idx === 0 ? '🔥' : '💢'
+                r.emoteTimerMs = 2600
+                if (idx === 0) {
+                    r.bubbleText = pickSimpleLine('seatWin')
+                    r.bubbleTimerMs = 2800
+                } else if (idx === 1) {
+                    r.bubbleText = ''
+                }
+            })
+            if (rivals.length >= 2) {
+                recordTownActivity(roomId, '🏃', `유저 양옆 자리 쟁탈전 발발!`)
+            }
+            return
+        }
+    }
+
+    // Found a hiding chibi!
+    if (actor.hiddenInSpot) {
+        actor.hiddenInSpot = false
+        actor.stageReaction = 'shock'
+        actor.stageReactionTimerMs = 950
+        actor.vz = 0.048
+        actor.z = 0.25
+        actor.emote = '❗'
+        actor.emoteTimerMs = 2600
+        actor.bubbleText = pickSimpleLine('hideFound')
+        actor.bubbleTimerMs = 3000
+        recordTownActivity(ipariTownStore.data.activeRoomId, '🫣', `숨바꼭질하던 ${actor.name} 발견!`)
+        return
+    }
 
     // If this actor is currently in an active unviewed huddle, tapping them opens Eavesdrop Focus Mode!
     const roomId = ipariTownStore.data.activeRoomId
@@ -1185,9 +1755,21 @@ export function tapIpariActor(actorId: string): void {
         return
     }
 
+    // Gentle 1st tap while sleeping = eavesdrop sleep talk without waking!
+    if (!actor.isPersona && actor.sleeping && actor.sleepTapCount === 0) {
+        actor.sleepTapCount = 1
+        ipariTownStore.selectedActorId = actorId
+        actor.emote = '💤'
+        actor.emoteTimerMs = 2600
+        actor.bubbleText = pickSimpleLine('sleepTalk')
+        actor.bubbleTimerMs = 3000
+        return
+    }
+
     ipariTownStore.selectedActorId = actorId
     const wasSleeping = actor.sleeping
     actor.sleeping = false
+    actor.sleepTapCount = 0
     actor.kotatsuOrange = false
     actor.vz = 0.044
     actor.z = Math.max(actor.z, 0.25)
@@ -1234,6 +1816,7 @@ export function tapIpariActor(actorId: string): void {
 }
 
 export function movePersonaToStagePoint(pt: IpariPoint): void {
+    noteUserInteraction()
     const roomId = ipariTownStore.data.activeRoomId
     const room = getIpariRoom(roomId)
     const clamped = clampPointToRoomWalkable(room, pt)
@@ -1301,15 +1884,157 @@ export function stepIpariTownSimulation(dtMs: number): void {
     const actors = ipariTownStore.actors
     const now = Date.now()
 
-    // Expire old dropped props
+    // Expire old dropped props & RPS showdown
     if (ipariTownStore.droppedProps.some((p) => p.expiresAt <= now)) {
         ipariTownStore.droppedProps = ipariTownStore.droppedProps.filter((p) => p.expiresAt > now)
+    }
+    if (ipariTownStore.rpsShowdown && ipariTownStore.rpsShowdown.expiresAt <= now) {
+        ipariTownStore.rpsShowdown = null
+    }
+
+    const anyoneSpeaking = actors.some((a) => Boolean(a.bubbleText))
+
+    // 0-A. Idle Check-in Gimmick (after 90s without tapping, someone walks over to check on you!)
+    if (
+        !idleCheckSentThisPeriod &&
+        !ipariTownStore.eavesdropSession &&
+        !anyoneSpeaking &&
+        now - lastUserInteractionAt > 90000
+    ) {
+        const persona = actors.find((a) => a.isPersona)
+        const helper = actors.find((a) => !a.isPersona && a.state !== 'grabbed' && !a.hiddenInSpot)
+        if (persona && helper) {
+            idleCheckSentThisPeriod = true
+            const dest = clampPointToRoomWalkable(room, {
+                x: persona.x + (helper.x < persona.x ? -9 : 9),
+                y: persona.y,
+            })
+            helper.targetX = dest.x
+            helper.targetY = dest.y
+            helper.state = 'walk'
+            helper.emote = '👀'
+            helper.emoteTimerMs = 3400
+            helper.bubbleText = pickSimpleLine('idleCheck')
+            helper.bubbleTimerMs = 3800
+        }
+    }
+
+    // 0-B. Periodic Room-Specific Mini Happenings (zero API calls!)
+    miniHappeningCooldownMs -= dt
+    if (miniHappeningCooldownMs <= 0 && !ipariTownStore.eavesdropSession && !anyoneSpeaking) {
+        miniHappeningCooldownMs = 24000 + Math.random() * 16000
+        const free = actors.filter((a) => !a.isPersona && a.state !== 'grabbed' && !a.stackedOnId && !a.hiddenInSpot)
+        if (roomId === 'starry_onsen') {
+            const bathers = free.filter((a) => Boolean(getSubmergeZoneAt(room, { x: a.x, y: a.y })))
+            if (bathers.length >= 2) {
+                const [atk, hit] = bathers
+                atk.splashTimerMs = 700
+                atk.emote = '💦'
+                atk.emoteTimerMs = 2600
+                atk.bubbleText = pickSimpleLine('waterAttack')
+                atk.bubbleTimerMs = 3000
+                hit.stageReaction = 'shock'
+                hit.stageReactionTimerMs = 950
+                hit.emote = '💢'
+                hit.emoteTimerMs = 2800
+                hit.aftermathMood = 'grumpy'
+                hit.aftermathTimerMs = 15000
+                recordTownActivity(roomId, '💦', `${atk.name}가 ${hit.name}에게 물장구 공격!`)
+            }
+        } else if (roomId === 'kotatsu_lounge') {
+            const sleeper = free.find((a) => a.sleeping)
+            const neighbor = free.find((a) => !a.sleeping && a.id !== sleeper?.id)
+            if (sleeper && neighbor) {
+                neighbor.sleeping = true
+                neighbor.aftermathMood = 'sleepy'
+                neighbor.aftermathTimerMs = 18000
+                neighbor.emote = '💤'
+                neighbor.emoteTimerMs = 3200
+                recordTownActivity(roomId, '💤', `${sleeper.name} 졸음이 ${neighbor.name}에게 전염됨`)
+            }
+        } else if (roomId === 'sakura_garden' && free.length >= 2) {
+            const [p1, p2] = free
+            p1.vz = 0.044
+            p1.z = 0.12
+            p1.state = 'hop'
+            p1.aftermathMood = 'smug'
+            p1.aftermathTimerMs = 14000
+            p1.emote = '🌸'
+            p1.emoteTimerMs = 2800
+            p2.vz = 0.04
+            p2.z = 0.12
+            p2.state = 'hop'
+            p2.aftermathMood = 'sulk'
+            p2.aftermathTimerMs = 14000
+            p2.emote = '🌧️'
+            p2.emoteTimerMs = 2800
+            recordTownActivity(roomId, '🌸', `${p1.name}가 꽃잎 잡기 시합에서 ${p2.name}를 이김`)
+        } else if (free.length >= 1 && Math.random() < 0.28) {
+            // Hide-and-seek gimmick!
+            const hider = free[Math.floor(Math.random() * free.length)]
+            hider.hiddenInSpot = true
+            hider.emote = '…'
+            hider.emoteTimerMs = 4000
+            recordTownActivity(roomId, '🫣', `${hider.name}가 어딘가에 쏙 숨음`)
+        }
+    }
+
+    // 0-C. Periodic Secret Treasure Gift left near the user!
+    treasureDropCooldownMs -= dt
+    if (treasureDropCooldownMs <= 0 && ipariTownStore.treasureGifts.filter((g) => g.roomId === roomId).length === 0) {
+        treasureDropCooldownMs = 68000 + Math.random() * 28000
+        const giver = actors.find((a) => !a.isPersona && a.state !== 'grabbed' && !a.hiddenInSpot)
+        const persona = actors.find((a) => a.isPersona)
+        if (giver && persona) {
+            const gx = Math.max(12, Math.min(88, persona.x + (Math.random() < 0.5 ? -8 : 8)))
+            const gy = Math.max(66, Math.min(92, persona.y + 1))
+            const gift = createTreasureGift({
+                roomId,
+                fromActorId: giver.id,
+                fromActorName: giver.name,
+                x: gx,
+                y: gy,
+            })
+            ipariTownStore.treasureGifts = [...ipariTownStore.treasureGifts, gift]
+            recordTownActivity(roomId, '🎁', `${giver.name}가 몰래 선물을 놓고 감`)
+        }
+    }
+
+    // 0-D. Periodic Neighbor Room Visit (quietly strolls over to another room!)
+    roamVisitCooldownMs -= dt
+    if (roamVisitCooldownMs <= 0 && !ipariTownStore.eavesdropSession) {
+        roamVisitCooldownMs = 56000 + Math.random() * 24000
+        const currentIds = ipariTownStore.roomAssignments[roomId]
+        const activeHuddleNow = ipariTownStore.huddlesByRoom[roomId]
+        const wanderId = currentIds.find(
+            (id) =>
+                !(activeHuddleNow && !activeHuddleNow.viewed && activeHuddleNow.participantIds.includes(id))
+        )
+        const destRooms = IPARI_ROOMS.map((r) => r.id).filter(
+            (rid) => rid !== roomId && (ipariTownStore.roomAssignments[rid]?.length ?? 0) < 3
+        )
+        if (wanderId && currentIds.length >= 2 && destRooms.length > 0) {
+            const destRoom = destRooms[Math.floor(Math.random() * destRooms.length)]
+            const prof = ipariTownStore.data.profiles[wanderId]
+            ipariTownStore.roomAssignments[roomId] = currentIds.filter((id) => id !== wanderId)
+            ipariTownStore.roomAssignments[destRoom] = [
+                ...(ipariTownStore.roomAssignments[destRoom] ?? []),
+                wanderId,
+            ]
+            ipariTownStore.actors = ipariTownStore.actors.filter((a) => a.id !== wanderId)
+            clearStackForActor(wanderId)
+            ipariTownStore.recentlyArrivedRooms[destRoom] = Date.now()
+            recordTownActivity(
+                destRoom,
+                '🚶',
+                `${prof?.name || '주민'}가 ${getIpariRoom(destRoom).name} 쪽으로 마실 감`
+            )
+        }
     }
 
     // 1. Calm ambient mumbles ("혼잣말 쫑알쫑알", zero extra API calls! Only 1 bubble at a time to prevent overlap)
     const activeHuddle = ipariTownStore.huddlesByRoom[roomId]
     const mumblePool = ipariTownStore.mumblesByRoom[roomId] ?? []
-    const anyoneSpeaking = actors.some((a) => Boolean(a.bubbleText))
     if (!ipariTownStore.eavesdropSession && mumblePool.length > 0 && !anyoneSpeaking) {
         ipariTownStore.mumbleCooldownMs -= dt
         if (ipariTownStore.mumbleCooldownMs <= 0) {
@@ -1375,6 +2100,25 @@ export function stepIpariTownSimulation(dtMs: number): void {
 
         if (actor.state === 'grabbed') {
             actor.swingDeg *= Math.pow(0.92, dt / 16)
+            continue
+        }
+
+        // Stacked piggyback riders follow their host's head position smoothly!
+        if (actor.stackedOnId) {
+            const host = actors.find((a) => a.id === actor.stackedOnId)
+            if (host && host.state !== 'grabbed') {
+                actor.x = host.x
+                actor.y = host.y
+                actor.z = host.z + room.baseChibiHeightPct * 0.62
+                actor.facing = host.facing
+                continue
+            }
+            actor.stackedOnId = null
+            actor.state = 'falling'
+            actor.vz = -0.02
+        }
+
+        if (actor.hiddenInSpot) {
             continue
         }
 

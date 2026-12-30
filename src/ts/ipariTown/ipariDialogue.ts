@@ -13,6 +13,7 @@ import type {
     IpariChibiPose,
     IpariHuddleLine,
     IpariMumbleItem,
+    IpariPairMemory,
     IpariReactionKind,
     IpariResidentProfile,
     IpariResidentReactionSet,
@@ -485,6 +486,9 @@ export async function generateRoomAmbienceBundle(args: {
     roomId: IpariRoomId
     residents: IpariResidentProfile[]
     forcedHuddleParticipants?: IpariResidentProfile[]
+    forcedTopic?: string
+    includeHuddle?: boolean
+    pairMemories?: IpariPairMemory[]
     signal?: AbortSignal
 }): Promise<IpariRoomAmbienceBundle> {
     const active = args.residents.filter((r) => r.kind !== 'persona')
@@ -495,12 +499,14 @@ export async function generateRoomAmbienceBundle(args: {
     const userPersonaSummary = getActivePersonaSummary()
     const digests = active.slice(0, 5).map(buildResidentContextDigest)
 
-    const huddleCast =
-        args.forcedHuddleParticipants && args.forcedHuddleParticipants.length >= 2
-            ? args.forcedHuddleParticipants.slice(0, 3)
-            : active.length >= 2
-              ? active.slice(0, Math.min(3, active.length))
-              : []
+    const wantsHuddle = args.includeHuddle !== false
+    const huddleCast = !wantsHuddle
+        ? []
+        : args.forcedHuddleParticipants && args.forcedHuddleParticipants.length >= 2
+          ? args.forcedHuddleParticipants.slice(0, 3)
+          : active.length >= 2
+            ? active.slice(0, Math.min(3, active.length))
+            : []
 
     const rosterPrompt = digests
         .map(
@@ -510,6 +516,11 @@ export async function generateRoomAmbienceBundle(args: {
         .join('\n\n')
 
     const huddleCastDesc = huddleCast.map((r) => `${r.name}(${r.id})`).join(', ')
+    const relevantMemories = (args.pairMemories ?? []).filter((m) =>
+        huddleCast.length >= 2 &&
+        m.participantIds.every((id) => huddleCast.some((r) => r.id === id))
+    )
+    const forcedTopic = args.forcedTopic?.trim() || ''
 
     const systemPrompt = [
         `당신은 도트 라운지 '🌿 이파리 타운'의 연출 작가입니다. 동물의 숲 주민들처럼 살아 숨 쉬는 짧은 혼잣말과, 유저가 몰래 엿보는 2~3인 수다·신경전 대본을 작성합니다.`,
@@ -517,6 +528,15 @@ export async function generateRoomAmbienceBundle(args: {
         `유저 이름: ${userName}`,
         ...(userPersonaSummary
             ? [`유저 프로필 (성별·호칭·특징 엄수): ${userPersonaSummary}`]
+            : []),
+        ...(relevantMemories.length > 0
+            ? [
+                  `이전에 이 주민들이 나눴던 기억(자연스럽게 이어서 들먹여 주세요!):`,
+                  ...relevantMemories.slice(0, 3).map((m) => `- ${m.participantNames.join('·')}: ${m.summary}`),
+              ]
+            : []),
+        ...(forcedTopic
+            ? [`[필수 지정 주제] 유저가 방에 던진 주제: "${forcedTopic}" — 이번 수다는 반드시 이 주제를 중심으로 티격태격·토론·자랑하세요!`]
             : []),
         ``,
         `규칙:`,
@@ -538,12 +558,13 @@ export async function generateRoomAmbienceBundle(args: {
                   `   - listenerReactionText에는 그 캐릭터 말투가 묻어나는 아주 짧은 배지 문구(2~7자, 예: "칫…", "오호?", "살살 좀", "어이없네", "푸핫", "헐…")를 매 줄 다르게 적어 주세요.`,
                   `   - aftermath에는 대화가 끝난 뒤 각 캐릭터의 기분(mood)을 다음 8종 중 상황에 맞게 골라 적고(happy·grumpy만 반복 금지!), 돌아다니며 중얼거릴 10~24자 혼잣말(mutter)을 적으세요:`,
                   `     "happy"(신남), "grumpy"(투덜), "blush"(설렘), "smug"(우쭐), "sulk"(시무룩/구석행), "determined"(경쟁심/의욕 폭발), "sleepy"(진 빠져 졸림), "curious"(유저 궁금/관심).`,
+                  `   - memorySummary: 다음에 이 둘이 또 만났을 때 이어 쓸 수 있는 1줄 요약(16~38자).`,
               ]
-            : [`5. 방에 1명뿐이므로 huddle은 null로 두세요.`]),
+            : [`5. 이번 호출은 엿보기 수다 없이 혼잣말과 기본 반응만 만드므로 huddle은 null로 두세요.`]),
         `6. 반드시 순수 JSON 객체 하나만 출력하세요(설명·코드블록 금지, 대사 안에 큰따옴표 대신 작은따옴표 사용):`,
         `{"mumbles":[{"speakerId":"캐릭터ID","text":"짧은 혼잣말","emote":"💭"}],"reactions":{"캐릭터ID":{"grab":["들기1","들기2"],"pat":["쓰다듬기1","쓰다듬기2"],"drop":["착지1"],"dizzy":["어지러움1"]}},"huddle":${
             huddleCast.length >= 2
-                ? `{"topicHint":"한줄 주제","badgeEmote":"...","lines":[{"speakerId":"화자ID","text":"대사 (18~52자)","pose":"normal","emote":"💢","listenerId":"듣는상대ID","listenerReaction":"sparkle","listenerReactionText":"오호?"}],"aftermath":{"화자ID":{"mood":"smug","mutter":"대화 뒤 혼잣말"}}}`
+                ? `{"topicHint":"한줄 주제","badgeEmote":"...","memorySummary":"한줄 기억 요약","lines":[{"speakerId":"화자ID","text":"대사 (18~52자)","pose":"normal","emote":"💢","listenerId":"듣는상대ID","listenerReaction":"sparkle","listenerReactionText":"오호?"}],"aftermath":{"화자ID":{"mood":"smug","mutter":"대화 뒤 혼잣말"}}}`
                 : 'null'
         }}`,
         `   (pose: normal/happy/jealous 중 택1)`,
@@ -558,7 +579,7 @@ export async function generateRoomAmbienceBundle(args: {
             bias: {},
             useStreaming: false,
             noMultiGen: true,
-            maxTokens: 3000,
+            maxTokens: huddleCast.length >= 2 ? 3000 : 1600,
             temperature: 0.88,
         },
         'submodel',
@@ -643,14 +664,16 @@ export async function generateRoomAmbienceBundle(args: {
                 }
             }
             const rawBadge = String(parsed.huddle.badgeEmote ?? '...').trim()
+            const rawMemory = String(parsed.huddle.memorySummary ?? '').trim()
             huddle = {
                 id: `huddle:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
                 roomId: args.roomId,
                 participantIds: huddleCast.map((r) => r.id),
-                topicHint: String(parsed.huddle.topicHint ?? '속닥속닥 대화 중').trim(),
+                topicHint: forcedTopic || String(parsed.huddle.topicHint ?? '속닥속닥 대화 중').trim(),
                 badgeEmote: rawBadge.slice(0, 4) || '...',
                 lines,
                 aftermath,
+                memorySummary: rawMemory ? rawMemory.slice(0, 60) : undefined,
                 viewed: false,
             }
         }
@@ -738,6 +761,124 @@ export async function generatePropReactionLines(args: {
         })
     }
     return out
+}
+
+/**
+ * Generates reactions when the user hands/feeds a prop directly to ONE resident
+ * while other residents in the same room watch (potentially getting jealous!).
+ */
+export async function generateDirectGiftReaction(args: {
+    roomId: IpariRoomId
+    target: IpariResidentProfile
+    bystanders: IpariResidentProfile[]
+    emoji: string
+    label: string
+    signal?: AbortSignal
+}): Promise<IpariPropReactionLine[]> {
+    const room = getIpariRoom(args.roomId)
+    const userName = getActivePersonaName()
+    const userPersonaSummary = getActivePersonaSummary()
+    const itemDesc = args.label && args.label !== args.emoji ? `${args.emoji} (${args.label})` : args.emoji
+    const cast = [args.target, ...args.bystanders.filter((b) => b.id !== args.target.id)].slice(0, 3)
+    const digests = cast.map(buildResidentContextDigest)
+
+    const rosterPrompt = digests
+        .map((d, idx) =>
+            idx === 0
+                ? `- [직접 받은 사람] speakerId="${d.id}" | 이름="${d.name}" | 말투·성격: ${d.personalitySummary}`
+                : `- [옆에서 지켜본 사람] speakerId="${d.id}" | 이름="${d.name}" | 말투·성격: ${d.personalitySummary}`
+        )
+        .join('\n')
+
+    const res = await requestChatData(
+        {
+            formated: [
+                {
+                    role: 'system',
+                    content: [
+                        `유저(${userName}${userPersonaSummary ? ` — ${userPersonaSummary.slice(0, 160)}` : ''})가 '${room.name}'에서 ${args.target.name}에게만 직접 [${itemDesc}]을(를) 쏙 건네주었습니다!`,
+                        `받은 사람(${args.target.name})은 진하게 반응(좋아함/설렘 또는 똥·이상한 거면 경악/분노)하고, 옆에서 지켜본 사람은 편애 목격 질투나 어이없음·부러움 반응을 한 줄(12~38자)씩 쓰세요.`,
+                        `괄호 지문·번역투 금지. 순수 JSON 배열만 출력:`,
+                        `[{"speakerId":"캐릭터ID","text":"반응 대사","pose":"happy","emote":"💕","reaction":"blush"}]`,
+                        `(pose: normal/happy/jealous, reaction: ${ALL_REACTION_KINDS.join('/')} / none 중 택1)`,
+                    ].join('\n'),
+                },
+                { role: 'user', content: rosterPrompt },
+            ],
+            bias: {},
+            useStreaming: false,
+            noMultiGen: true,
+            maxTokens: 1200,
+            temperature: 0.9,
+        },
+        'submodel',
+        args.signal ?? null
+    )
+
+    if (res.type !== 'success' || !res.result.trim()) {
+        throw new Error(res.type === 'fail' ? res.result : '선물 반응 생성 실패')
+    }
+    const parsed = safeParseLlmJson(res.result)
+    if (!Array.isArray(parsed)) return []
+
+    const out: IpariPropReactionLine[] = []
+    for (const item of parsed) {
+        if (!item || typeof item !== 'object') continue
+        const resident = resolveResidentFromList(cast, item.speakerId, item.speakerName)
+        const text = String(item.text ?? '').trim()
+        if (!text) continue
+        out.push({
+            speakerId: resident.id,
+            text,
+            pose: normalizePose(item.pose),
+            emote: typeof item.emote === 'string' ? item.emote.slice(0, 4) : '💕',
+            reaction: normalizeReaction(item.reaction),
+        })
+    }
+    return out
+}
+
+/**
+ * Generates a once-per-day fortune cookie message in the selected resident's voice.
+ */
+export async function generateFortuneLine(args: {
+    resident: IpariResidentProfile
+    signal?: AbortSignal
+}): Promise<{ luckyItem: string; text: string }> {
+    const userName = getActivePersonaName()
+    const userPersonaSummary = getActivePersonaSummary()
+    const d = buildResidentContextDigest(args.resident)
+    const res = await requestChatData(
+        {
+            formated: [
+                {
+                    role: 'system',
+                    content: [
+                        `당신은 '${d.name}'입니다. 성격·말투: ${d.personalitySummary}`,
+                        `유저(${userName}${userPersonaSummary ? ` — ${userPersonaSummary.slice(0, 140)}` : ''})가 오늘의 포춘쿠키를 열었습니다. 자기 말투 그대로 짧은 오늘의 운세(1~2문장, 24~70자)와 행운의 물건 1개를 전하세요.`,
+                        `순수 JSON 객체만 출력:`,
+                        `{"luckyItem":"행운의 소품","text":"운세 한마디"}`,
+                    ].join('\n'),
+                },
+                { role: 'user', content: '오늘의 포춘쿠키를 열어 줘.' },
+            ],
+            bias: {},
+            useStreaming: false,
+            noMultiGen: true,
+            maxTokens: 600,
+            temperature: 0.9,
+        },
+        'submodel',
+        args.signal ?? null
+    )
+    if (res.type !== 'success' || !res.result.trim()) {
+        throw new Error('포춘쿠키 생성 실패')
+    }
+    const parsed = safeParseLlmJson(res.result)
+    const luckyItem = String(parsed?.luckyItem ?? '작은 사탕').trim().slice(0, 20)
+    const text = String(parsed?.text ?? '').trim().slice(0, 120)
+    if (!text) throw new Error('운세 문장이 비어 있습니다.')
+    return { luckyItem, text }
 }
 
 export interface IpariVnReplyPayload {
