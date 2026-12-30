@@ -108,25 +108,6 @@
         )
     )
 
-    let linkedBotForSelected = $derived(
-        selectedProfile?.chaId
-            ? availableBots.find((b) => b.chaId === selectedProfile.chaId)
-            : undefined
-    )
-
-    let selectableLoresForSelected = $derived(
-        listSelectableLoreEntriesForChar(linkedBotForSelected)
-    )
-
-    let filteredSelectableLores = $derived.by(() => {
-        const q = loreSearchQuery.trim().toLowerCase()
-        if (!q) return selectableLoresForSelected
-        return selectableLoresForSelected.filter(
-            (l) =>
-                l.label.toLowerCase().includes(q) || l.keyHint.toLowerCase().includes(q)
-        )
-    })
-
     function toggleLoreSelection(refId: string) {
         if (!selectedProfile) return
         const current = new Set(selectedProfile.selectedLoreIds ?? [])
@@ -206,6 +187,25 @@
     let selectedProfile = $derived<IpariResidentProfile | undefined>(
         ipariTownStore.data.profiles[selectedId]
     )
+
+    let linkedBotForSelected = $derived(
+        selectedProfile?.chaId
+            ? availableBots.find((b) => b.chaId === selectedProfile.chaId)
+            : undefined
+    )
+
+    let selectableLoresForSelected = $derived(
+        listSelectableLoreEntriesForChar(linkedBotForSelected)
+    )
+
+    let filteredSelectableLores = $derived.by(() => {
+        const q = loreSearchQuery.trim().toLowerCase()
+        if (!q) return selectableLoresForSelected
+        return selectableLoresForSelected.filter(
+            (l) =>
+                l.label.toLowerCase().includes(q) || l.keyHint.toLowerCase().includes(q)
+        )
+    })
 
     let transferCandidates = $derived.by(() => {
         return Object.values(ipariTownStore.data.profiles)

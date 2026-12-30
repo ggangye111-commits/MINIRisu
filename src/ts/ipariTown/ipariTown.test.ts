@@ -36,6 +36,15 @@ import {
 import { safeParseLlmJson, stripChatNoiseForDigest } from './ipariDialogue'
 import { clampPointToRoomWalkable, getIpariRoom, getSubmergeZoneAt } from './ipariRooms'
 import {
+    ALL_AFTERMATH_MOODS,
+    ALL_REACTION_KINDS,
+    IPARI_AFTERMATH_META,
+    IPARI_REACTION_META,
+    pickBasicReactionLine,
+    pickReactionDisplay,
+    resetRecentReactionHistoryForTest,
+} from './ipariTownReactions'
+import {
     DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
     DEFAULT_CHIBI_NEGATIVE_PROMPT,
 } from './ipariTownTypes'
@@ -311,5 +320,61 @@ describe('Prompt Builder, AssetMaid Bridge & Chat Digest Sanitizer', () => {
         expect(parsed.mumbles).toHaveLength(1)
         expect(parsed.mumbles[0].text).toBe('귤 까먹는 중')
         expect(parsed.huddle.lines.length).toBeGreaterThanOrEqual(1)
+    })
+
+    it('provides 12 reaction kinds, 8 aftermath moods, custom badge overrides, and deduplicated character-voiced basic lines', () => {
+        expect(ALL_REACTION_KINDS).toHaveLength(12)
+        expect(ALL_AFTERMATH_MOODS).toHaveLength(8)
+
+        for (const kind of ALL_REACTION_KINDS) {
+            expect(IPARI_REACTION_META[kind].labels.length).toBeGreaterThanOrEqual(4)
+            const picked = pickReactionDisplay(kind, undefined, `seed:${kind}`)
+            expect(picked.emote).toBeTruthy()
+            expect(picked.label).toBeTruthy()
+        }
+
+        const customBadge = pickReactionDisplay('smug', '오호?', 'seed:1')
+        expect(customBadge.label).toBe('오호?')
+        expect(customBadge.emote).toBe('✨')
+
+        for (const mood of ALL_AFTERMATH_MOODS) {
+            expect(IPARI_AFTERMATH_META[mood].emote).toBeTruthy()
+            expect(IPARI_AFTERMATH_META[mood].speedMult).toBeGreaterThan(0)
+        }
+
+        resetRecentReactionHistoryForTest()
+        const seen = new Set<string>()
+        for (let i = 0; i < 6; i++) {
+            const line = pickBasicReactionLine({
+                actorId: 'test-actor',
+                situation: 'grab',
+                roomId: 'starry_onsen',
+                mood: 'sulk',
+            })
+            expect(line.length).toBeGreaterThan(3)
+            seen.add(line)
+        }
+        // Recent-6 dedupe must return 6 distinct lines without repeating
+        expect(seen.size).toBe(6)
+
+        // Character-voiced pool must be used when present
+        const voicedSeen = new Set<string>()
+        for (let i = 0; i < 20; i++) {
+            resetRecentReactionHistoryForTest()
+            voicedSeen.add(
+                pickBasicReactionLine({
+                    actorId: 'voiced-actor',
+                    situation: 'grab',
+                    roomId: 'kotatsu_lounge',
+                    customSet: {
+                        grab: ['전용 들기 대사 테스트'],
+                        pat: [],
+                        drop: [],
+                        dizzy: [],
+                    },
+                })
+            )
+        }
+        expect(voicedSeen.has('전용 들기 대사 테스트')).toBe(true)
     })
 })

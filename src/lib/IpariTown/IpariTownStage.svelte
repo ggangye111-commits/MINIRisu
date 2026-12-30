@@ -5,6 +5,10 @@
     import { DBState } from 'src/ts/stores.svelte'
     import { getIpariRoom, getSubmergeZoneAt } from 'src/ts/ipariTown/ipariRooms'
     import {
+        IPARI_AFTERMATH_META,
+        IPARI_REACTION_META,
+    } from 'src/ts/ipariTown/ipariTownReactions'
+    import {
         dragIpariActor,
         grabIpariActor,
         ipariTownStore,
@@ -33,6 +37,84 @@
     let roomProps = $derived(
         ipariTownStore.droppedProps.filter((p) => p.roomId === ipariTownStore.data.activeRoomId)
     )
+
+    interface BubbleLayout {
+        style: string
+        maxWidthCss: string
+    }
+
+    /**
+     * Pure read-only bubble layout solver:
+     * - Anchors left/center/right inside stage bounds so bubbles never clip off the edges
+     * - Clamps top when a chibi stands high up so tall bubbles never clip off the top
+     * - Splits simultaneous bubbles left/right (46% max width each) so they never overlap
+     */
+    let bubbleLayoutByActorId = $derived.by(() => {
+        const map: Record<string, BubbleLayout> = {}
+        const speaking = ipariTownStore.actors
+            .filter((a) => {
+                if (!a.bubbleText) return false
+                const inHuddle = Boolean(
+                    activeHuddle &&
+                        !activeHuddle.viewed &&
+                        activeHuddle.participantIds.includes(a.id)
+                )
+                return !inHuddle
+            })
+            .sort((a, b) => a.x - b.x)
+
+        const multi = speaking.length >= 2
+        const maxWidthCss = multi ? 'min(176px, 46%)' : 'min(230px, 78%)'
+
+        speaking.forEach((actor, idx) => {
+            const headTopPct = actor.y - actor.z - room.baseChibiHeightPct
+            const placeFromTop = headTopPct < 30
+            const verticalCss = placeFromTop
+                ? 'top: 6px;'
+                : `top: ${Math.max(6, headTopPct - 1.5)}%;`
+            const yTransform = placeFromTop ? '0%' : '-100%'
+
+            if (multi) {
+                if (idx === 0) {
+                    map[actor.id] = {
+                        style: `left: 2%; ${verticalCss} transform: translate(0%, ${yTransform});`,
+                        maxWidthCss,
+                    }
+                } else if (idx === 1) {
+                    map[actor.id] = {
+                        style: `right: 2%; ${verticalCss} transform: translate(0%, ${yTransform});`,
+                        maxWidthCss,
+                    }
+                } else {
+                    map[actor.id] = {
+                        style: `left: 50%; top: 6px; transform: translate(-50%, 0%);`,
+                        maxWidthCss: 'min(168px, 44%)',
+                    }
+                }
+                return
+            }
+
+            if (actor.x <= 34) {
+                const leftPct = Math.max(2, Math.min(20, actor.x - 10))
+                map[actor.id] = {
+                    style: `left: ${leftPct}%; ${verticalCss} transform: translate(0%, ${yTransform});`,
+                    maxWidthCss,
+                }
+            } else if (actor.x >= 66) {
+                const rightPct = Math.max(2, Math.min(20, 90 - actor.x))
+                map[actor.id] = {
+                    style: `right: ${rightPct}%; ${verticalCss} transform: translate(0%, ${yTransform});`,
+                    maxWidthCss,
+                }
+            } else {
+                map[actor.id] = {
+                    style: `left: ${actor.x}%; ${verticalCss} transform: translate(-50%, ${yTransform});`,
+                    maxWidthCss,
+                }
+            }
+        })
+        return map
+    })
 
     let activePointerId = $state<number | null>(null)
     let pressedActorId = $state<string | null>(null)
@@ -251,8 +333,8 @@
         {@const waterCutPct = subZone ? Math.round(subZone.visibleTopRatio * 100) : 100}
 
         <div
-            class="absolute pointer-events-auto cursor-grab active:cursor-grabbing {actor.stageReaction === 'fume'
-                ? 'ipari-stage-fume'
+            class="absolute pointer-events-auto cursor-grab active:cursor-grabbing {actor.stageReaction !== 'none'
+                ? IPARI_REACTION_META[actor.stageReaction].stageAnimClass
                 : ''}"
             style="
                 left: {actor.x}%;
@@ -420,15 +502,21 @@
                 …
             </div>
         {:else if actor.bubbleText}
-            <!-- Short Ambient Mumble / Prop Reaction / Aftermath Mutter -->
-            <div
-                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none max-w-[180px] sm:max-w-[220px] px-2.5 py-1 rounded-xl bg-[#181a24]/92 text-[#f7f4ee] border border-white/20 shadow-md text-[11px] leading-snug"
-                style="left: {clampedX}%; top: {Math.max(12, headTopPct - 1.5)}%; z-index: 952;"
-            >
-                <span class="break-keep">
-                    {#if actor.emote}<span class="mr-0.5">{actor.emote}</span>{/if}{actor.bubbleText}
-                </span>
-            </div>
+            {@const bLayout = bubbleLayoutByActorId[actor.id]}
+            <!-- Short Ambient Mumble / Prop Reaction / Aftermath Mutter (anti-clip & anti-overlap) -->
+            {#if bLayout}
+                <div
+                    class="absolute pointer-events-none px-2.5 py-1.5 rounded-xl bg-[#181a24]/95 text-[#f7f4ee] border border-white/20 shadow-lg text-[11px] leading-snug"
+                    style="{bLayout.style} max-width: {bLayout.maxWidthCss}; z-index: 952;"
+                >
+                    <div class="text-[9px] font-bold text-amber-300/95 leading-none mb-0.5 truncate">
+                        {actor.name}
+                    </div>
+                    <div class="break-keep">
+                        {#if actor.emote}<span class="mr-0.5">{actor.emote}</span>{/if}{actor.bubbleText}
+                    </div>
+                </div>
+            {/if}
         {:else if actor.sleeping}
             <div
                 class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-pulse"
@@ -436,26 +524,14 @@
             >
                 💤
             </div>
-        {:else if actor.aftermathMood === 'happy'}
+        {:else if actor.aftermathMood !== 'none'}
+            {@const moodMeta = IPARI_AFTERMATH_META[actor.aftermathMood]}
             <div
-                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-bounce"
+                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs {moodMeta.idleAnimClass}"
                 style="left: {actor.x}%; top: {headTopPct}%; z-index: 940;"
+                title={moodMeta.label}
             >
-                🌸🎵
-            </div>
-        {:else if actor.aftermathMood === 'grumpy'}
-            <div
-                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-pulse"
-                style="left: {actor.x}%; top: {headTopPct}%; z-index: 940;"
-            >
-                💢🌀
-            </div>
-        {:else if actor.aftermathMood === 'blush'}
-            <div
-                class="absolute -translate-x-1/2 -translate-y-full pointer-events-none text-xs animate-pulse"
-                style="left: {actor.x}%; top: {headTopPct}%; z-index: 940;"
-            >
-                💕
+                {moodMeta.emote}
             </div>
         {:else if actor.emote}
             <div
@@ -586,10 +662,49 @@
     .ipari-stage-fume {
         animation: ipariStageFume 0.25s linear 4;
     }
+    .ipari-stage-shock {
+        animation: ipariStageShock 0.36s ease-out;
+    }
+    .ipari-stage-happy {
+        animation: ipariStageHappy 0.42s ease-in-out 2;
+    }
+    .ipari-stage-blush {
+        animation: ipariStageBlush 0.5s ease-in-out;
+    }
+    .ipari-stage-sulk {
+        animation: ipariStageSulk 0.65s ease-in-out;
+        filter: saturate(0.75) brightness(0.92);
+    }
+    .ipari-stage-dizzy {
+        animation: ipariStageDizzy 0.55s ease-in-out 2;
+    }
     @keyframes ipariStageFume {
         0%, 100% { margin-left: 0; }
         25% { margin-left: -3px; }
         75% { margin-left: 3px; }
+    }
+    @keyframes ipariStageShock {
+        0%, 100% { margin-top: 0; }
+        35% { margin-top: -10px; }
+        70% { margin-top: 2px; }
+    }
+    @keyframes ipariStageHappy {
+        0%, 100% { margin-top: 0; }
+        50% { margin-top: -6px; }
+    }
+    @keyframes ipariStageBlush {
+        0%, 100% { margin-left: 0; }
+        35% { margin-left: -2px; }
+        70% { margin-left: 2px; }
+    }
+    @keyframes ipariStageSulk {
+        0%, 100% { margin-top: 0; }
+        50% { margin-top: 3px; }
+    }
+    @keyframes ipariStageDizzy {
+        0%, 100% { margin-left: 0; }
+        25% { margin-left: -4px; }
+        75% { margin-left: 4px; }
     }
     .ipari-prop-drop {
         animation: ipariPropBounce 0.42s cubic-bezier(0.2, 1.35, 0.4, 1);

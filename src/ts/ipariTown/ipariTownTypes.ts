@@ -103,9 +103,38 @@ export interface IpariBanterLine {
     emote?: string
 }
 
-export type IpariReactionKind = 'none' | 'shock' | 'fume' | 'blush' | 'happy' | 'sweat'
+export type IpariReactionKind =
+    | 'none'
+    | 'shock'
+    | 'fume'
+    | 'blush'
+    | 'happy'
+    | 'sweat'
+    | 'smug'
+    | 'sulk'
+    | 'sigh'
+    | 'sparkle'
+    | 'laugh'
+    | 'glare'
+    | 'dizzy'
 
-export type IpariAftermathMood = 'none' | 'happy' | 'grumpy' | 'blush'
+export type IpariAftermathMood =
+    | 'none'
+    | 'happy'
+    | 'grumpy'
+    | 'blush'
+    | 'smug'
+    | 'sulk'
+    | 'determined'
+    | 'sleepy'
+    | 'curious'
+
+export interface IpariResidentReactionSet {
+    grab: string[]
+    pat: string[]
+    drop: string[]
+    dizzy: string[]
+}
 
 export interface IpariMumbleItem {
     speakerId: string
@@ -121,6 +150,8 @@ export interface IpariHuddleLine {
     emote?: string
     listenerId?: string
     listenerReaction?: IpariReactionKind
+    /** Optional short character-voiced reaction badge text (e.g. "칫…", "오호?", "살살 좀") */
+    listenerReactionText?: string
 }
 
 export interface IpariRoomHuddle {

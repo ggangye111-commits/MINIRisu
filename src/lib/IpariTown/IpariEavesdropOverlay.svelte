@@ -8,6 +8,7 @@
         XIcon,
     } from '@lucide/svelte'
     import { getIpariRoom } from 'src/ts/ipariTown/ipariRooms'
+    import { pickReactionDisplay } from 'src/ts/ipariTown/ipariTownReactions'
     import {
         advanceEavesdropLine,
         closeEavesdropSession,
@@ -68,9 +69,9 @@
         let desiredPose: IpariChibiPose = 'normal'
         if (isSpeaking && currentLine) {
             desiredPose = currentLine.pose
-        } else if (reaction === 'fume') {
+        } else if (reaction === 'fume' || reaction === 'sulk' || reaction === 'glare') {
             desiredPose = 'jealous'
-        } else if (reaction === 'happy') {
+        } else if (reaction === 'happy' || reaction === 'smug' || reaction === 'laugh') {
             desiredPose = 'happy'
         }
         const asset =
@@ -80,40 +81,6 @@
             profile.sprites?.jealous ||
             profile.fallbackAvatar
         return asset ? resolveIpariAssetUrl(asset) : ''
-    }
-
-    function reactionEmote(r: IpariReactionKind): string {
-        switch (r) {
-            case 'shock':
-                return '❗'
-            case 'fume':
-                return '💢'
-            case 'blush':
-                return '💕'
-            case 'happy':
-                return '🌸'
-            case 'sweat':
-                return '💦'
-            default:
-                return ''
-        }
-    }
-
-    function reactionLabel(r: IpariReactionKind): string {
-        switch (r) {
-            case 'shock':
-                return '헉!'
-            case 'fume':
-                return 'ㅂㄷㅂㄷ'
-            case 'blush':
-                return '움찔'
-            case 'happy':
-                return '방긋'
-            case 'sweat':
-                return '식은땀'
-            default:
-                return ''
-        }
     }
 </script>
 
@@ -189,8 +156,15 @@
                 {@const isListener = currentLine.listenerId === prof.id}
                 {@const reaction = isListener ? currentLine.listenerReaction ?? 'none' : 'none'}
                 {@const sprUrl = getSpriteForParticipant(prof, isSpeaker, reaction)}
-                {@const rEmote = isSpeaker ? currentLine.emote || '' : reactionEmote(reaction)}
-                {@const rLabel = isListener ? reactionLabel(reaction) : ''}
+                {@const rDisplay = isListener
+                    ? pickReactionDisplay(
+                          reaction,
+                          currentLine.listenerReactionText,
+                          `${session.huddle.id}:${session.currentIndex}:${prof.id}`
+                      )
+                    : { emote: '', label: '', badgeClass: '', overlayAnimClass: '' }}
+                {@const rEmote = isSpeaker ? currentLine.emote || '' : rDisplay.emote}
+                {@const rLabel = isListener ? rDisplay.label : ''}
 
                 <div
                     class="relative flex flex-col items-center transition-all duration-300 {isSpeaker
@@ -201,11 +175,9 @@
                     {#key `${session.currentIndex}:${prof.id}`}
                         {#if rEmote || rLabel}
                             <div
-                                class="mb-2 px-2.5 py-0.5 rounded-full text-xs font-bold shadow-lg flex items-center gap-1 {reaction === 'fume'
-                                    ? 'bg-rose-600/90 text-white animate-bounce'
-                                    : reaction === 'shock'
-                                      ? 'bg-amber-400 text-[#181620] animate-bounce'
-                                      : 'bg-black/75 border border-white/20 text-amber-200'}"
+                                class="mb-2 px-2.5 py-0.5 rounded-full text-xs font-bold shadow-lg flex items-center gap-1 {isListener && rDisplay.badgeClass
+                                    ? rDisplay.badgeClass
+                                    : 'bg-black/75 border border-white/20 text-amber-200'}"
                             >
                                 {#if rEmote}<span>{rEmote}</span>{/if}
                                 {#if rLabel}<span>{rLabel}</span>{/if}
@@ -218,15 +190,7 @@
                         <div
                             class="relative w-32 h-32 sm:w-44 sm:h-44 flex items-end justify-center {isSpeaker
                                 ? 'ipari-react-talk'
-                                : reaction === 'shock'
-                                  ? 'ipari-react-shock'
-                                  : reaction === 'fume'
-                                    ? 'ipari-react-fume'
-                                    : reaction === 'blush'
-                                      ? 'ipari-react-blush'
-                                      : reaction === 'happy'
-                                        ? 'ipari-react-happy'
-                                        : ''}"
+                                : rDisplay.overlayAnimClass}"
                         >
                             {#if sprUrl}
                                 <img
@@ -336,6 +300,32 @@
     .ipari-react-happy {
         animation: ipariHappyBounce 0.55s ease-in-out 2;
     }
+    .ipari-react-sweat {
+        animation: ipariSweatDrop 0.55s ease-in-out;
+    }
+    .ipari-react-smug {
+        animation: ipariSmugLift 0.55s ease-out;
+    }
+    .ipari-react-sulk {
+        animation: ipariSulkSlump 0.75s ease-in-out forwards;
+        filter: saturate(0.7) brightness(0.88);
+    }
+    .ipari-react-sigh {
+        animation: ipariSighDrop 0.8s ease-in-out;
+    }
+    .ipari-react-sparkle {
+        animation: ipariSparkleLean 0.45s cubic-bezier(0.2, 1.35, 0.4, 1);
+    }
+    .ipari-react-laugh {
+        animation: ipariLaughShake 0.24s ease-in-out 4;
+    }
+    .ipari-react-glare {
+        animation: ipariGlarePulse 0.65s ease-in-out;
+        filter: contrast(1.08) brightness(0.95);
+    }
+    .ipari-react-dizzy {
+        animation: ipariDizzySway 0.75s ease-in-out 2;
+    }
 
     @keyframes ipariTalkPop {
         0% { transform: translateY(0) scale(1); }
@@ -363,5 +353,45 @@
     @keyframes ipariHappyBounce {
         0%, 100% { transform: translateY(0); }
         50% { transform: translateY(-12px); }
+    }
+    @keyframes ipariSweatDrop {
+        0% { transform: translateY(0) scale(1); }
+        40% { transform: translateY(8px) scale(1.03, 0.94); }
+        100% { transform: translateY(0) scale(1); }
+    }
+    @keyframes ipariSmugLift {
+        0% { transform: translateY(0) rotate(0deg); }
+        35% { transform: translateY(-8px) rotate(-4deg) scale(1.04); }
+        70% { transform: translateY(-5px) rotate(2deg) scale(1.02); }
+        100% { transform: translateY(0) rotate(0deg); }
+    }
+    @keyframes ipariSulkSlump {
+        0% { transform: translateY(0) scale(1); }
+        100% { transform: translateY(10px) scale(0.95, 0.91); }
+    }
+    @keyframes ipariSighDrop {
+        0%, 100% { transform: translateY(0) scale(1); }
+        45% { transform: translateY(9px) scale(1.02, 0.93); }
+    }
+    @keyframes ipariSparkleLean {
+        0% { transform: translateY(0) scale(1); }
+        40% { transform: translateY(-14px) scale(1.08); }
+        100% { transform: translateY(0) scale(1); }
+    }
+    @keyframes ipariLaughShake {
+        0%, 100% { transform: translateY(0) rotate(0deg); }
+        50% { transform: translateY(-6px) rotate(3deg); }
+    }
+    @keyframes ipariGlarePulse {
+        0% { transform: scale(1); }
+        40% { transform: scale(1.08) translateX(0); }
+        60% { transform: scale(1.08) translateX(-2px); }
+        80% { transform: scale(1.08) translateX(2px); }
+        100% { transform: scale(1); }
+    }
+    @keyframes ipariDizzySway {
+        0%, 100% { transform: rotate(0deg); }
+        25% { transform: rotate(-8deg) translateX(-4px); }
+        75% { transform: rotate(8deg) translateX(4px); }
     }
 </style>

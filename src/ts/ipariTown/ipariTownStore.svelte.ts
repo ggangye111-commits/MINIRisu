@@ -23,6 +23,11 @@ import {
     type IpariRoomSpec,
 } from './ipariRooms'
 import {
+    IPARI_AFTERMATH_META,
+    IPARI_REACTION_META,
+    pickBasicReactionLine,
+} from './ipariTownReactions'
+import {
     DEFAULT_CHIBI_BASE_POSITIVE_PROMPT,
     DEFAULT_CHIBI_NEGATIVE_PROMPT,
     type IpariAftermathMood,
@@ -33,6 +38,7 @@ import {
     type IpariMumbleItem,
     type IpariReactionKind,
     type IpariResidentProfile,
+    type IpariResidentReactionSet,
     type IpariRoomHuddle,
     type IpariRoomId,
     type IpariTownPersistedState,
@@ -100,7 +106,9 @@ export interface IpariRuntimeActor {
     /** Animal-Crossing style aftermath mood after an eavesdrop conversation */
     aftermathMood: IpariAftermathMood
     aftermathTimerMs: number
-    /** Short reaction animation inside stage (shock jump, fume shake, etc.) */
+    /** Tracks gentle taps while grumpy/sulking so players can cheer residents up */
+    moodTapCount: number
+    /** Short reaction animation inside stage (shock jump, fume shake, sulk slump, etc.) */
     stageReaction: IpariReactionKind
     stageReactionTimerMs: number
     bubbleText: string
@@ -128,6 +136,8 @@ export const ipariTownStore = $state({
     /** Ambient mumble pool & Animal-Crossing eavesdrop huddle cached per room */
     mumblesByRoom: {} as Partial<Record<IpariRoomId, IpariMumbleItem[]>>,
     huddlesByRoom: {} as Partial<Record<IpariRoomId, IpariRoomHuddle | null>>,
+    /** Character-voiced grab/pat/drop/dizzy lines cached across visits (0 extra API calls!) */
+    reactionsByResident: {} as Record<string, IpariResidentReactionSet>,
     mumbleCooldownMs: 3200,
     banterHistory: [] as IpariBanterLine[],
     banterGenerating: false,
@@ -150,11 +160,40 @@ export function markIpariAssetBroken(assetPath: string | undefined): void {
 }
 
 const pendingAssetLookups = new Set<string>()
+let pendingMutterTimers: ReturnType<typeof setTimeout>[] = []
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let loadPromise: Promise<void> | null = null
 let ambienceAbort: AbortController | null = null
 let cachedGlobalPromptsCharPrompt: Record<string, any> | null = null
 let cachedGlobalSettingsCharPrompt: Record<string, any> | null = null
+
+function clearPendingMutterTimers(): void {
+    for (const id of pendingMutterTimers) clearTimeout(id)
+    pendingMutterTimers = []
+}
+
+function mergeUniqueLines(prev: string[] | undefined, next: string[] | undefined, cap = 10): string[] {
+    const out: string[] = []
+    for (const line of [...(next ?? []), ...(prev ?? [])]) {
+        const s = typeof line === 'string' ? line.trim() : ''
+        if (!s || out.includes(s)) continue
+        out.push(s)
+        if (out.length >= cap) break
+    }
+    return out
+}
+
+function mergeResidentReactions(incoming: Record<string, IpariResidentReactionSet>): void {
+    for (const [id, set] of Object.entries(incoming)) {
+        const prev = ipariTownStore.reactionsByResident[id]
+        ipariTownStore.reactionsByResident[id] = {
+            grab: mergeUniqueLines(prev?.grab, set.grab),
+            pat: mergeUniqueLines(prev?.pat, set.pat),
+            drop: mergeUniqueLines(prev?.drop, set.drop),
+            dizzy: mergeUniqueLines(prev?.dizzy, set.dizzy),
+        }
+    }
+}
 
 export function resolveIpariAssetUrl(assetPath: string | undefined): string {
     if (!assetPath) return ''
@@ -588,6 +627,7 @@ function pickWellSpacedPoint(
 }
 
 export function respawnRoomActors(roomId: IpariRoomId): void {
+    clearPendingMutterTimers()
     syncResidentsWithDatabase()
     const room = getIpariRoom(roomId)
 
@@ -637,6 +677,7 @@ export function respawnRoomActors(roomId: IpariRoomId): void {
             sleeping: false,
             aftermathMood: 'none',
             aftermathTimerMs: 0,
+            moodTapCount: 0,
             stageReaction: 'none',
             stageReactionTimerMs: 0,
             bubbleText: '',
@@ -679,6 +720,7 @@ export function respawnRoomActors(roomId: IpariRoomId): void {
             sleeping: false,
             aftermathMood: 'none',
             aftermathTimerMs: 0,
+            moodTapCount: 0,
             stageReaction: 'none',
             stageReactionTimerMs: 0,
             bubbleText: '',
@@ -712,6 +754,7 @@ export function shuffleAllRooms(): void {
 
 export function switchIpariRoom(roomId: IpariRoomId): void {
     if (ipariTownStore.data.activeRoomId === roomId && ipariTownStore.actors.length > 0) return
+    clearPendingMutterTimers()
     ipariTownStore.data.activeRoomId = roomId
     ipariTownStore.selectedActorId = null
     ipariTownStore.eavesdropSession = null
@@ -795,6 +838,9 @@ export async function triggerRoomAmbience(
             ipariTownStore.mumblesByRoom[roomId] = bundle.mumbles
             ipariTownStore.mumbleCooldownMs = 1200
         }
+        if (bundle.reactionsByResident && Object.keys(bundle.reactionsByResident).length > 0) {
+            mergeResidentReactions(bundle.reactionsByResident)
+        }
         if (bundle.huddle) {
             ipariTownStore.huddlesByRoom[roomId] = bundle.huddle
             if (ipariTownStore.data.activeRoomId === roomId) {
@@ -822,6 +868,7 @@ export function openEavesdropSession(roomId?: IpariRoomId): void {
     const targetRoom = roomId ?? ipariTownStore.data.activeRoomId
     const huddle = ipariTownStore.huddlesByRoom[targetRoom]
     if (!huddle || huddle.lines.length === 0) return
+    clearPendingMutterTimers()
     ipariTownStore.selectedActorId = null
     ipariTownStore.eavesdropSession = {
         huddle,
@@ -847,6 +894,7 @@ export function closeEavesdropSession(): void {
     const huddle = session.huddle
     huddle.viewed = true
     ipariTownStore.eavesdropSession = null
+    clearPendingMutterTimers()
 
     // Log lines into banter history for optional reference
     const newLogs: IpariBanterLine[] = huddle.lines.map((l) => ({
@@ -859,38 +907,73 @@ export function closeEavesdropSession(): void {
     }))
     ipariTownStore.banterHistory = [...ipariTownStore.banterHistory.slice(-12), ...newLogs]
 
-    // Apply Animal-Crossing style aftermath moods & mutters right onto the stage!
+    const room = getIpariRoom(huddle.roomId)
+    const mutterQueue: { actorId: string; text: string }[] = []
+
+    // Apply 8-mood aftermath state immediately, while staggering mutter bubbles sequentially so they NEVER overlap!
     for (const id of huddle.participantIds) {
         const actor = ipariTownStore.actors.find((a) => a.id === id)
         if (!actor) continue
         actor.state = 'idle'
-        actor.idleTimerMs = 2600 + Math.random() * 2500
+        actor.idleTimerMs = 2000 + Math.random() * 2200
+        actor.moodTapCount = 0
         const after = huddle.aftermath[id]
-        if (after) {
-            actor.aftermathMood = after.mood
-            actor.aftermathTimerMs = 28000
-            if (after.mutter) {
-                actor.bubbleText = after.mutter
-                actor.bubbleTimerMs = 4600
-            }
-            if (after.mood === 'happy') {
-                actor.pose = 'happy'
-                actor.emote = '🌸'
-                actor.emoteTimerMs = 5000
-                actor.vz = 0.04
-                actor.z = 0.15
-            } else if (after.mood === 'grumpy') {
-                actor.pose = 'jealous'
-                actor.emote = '💢'
-                actor.emoteTimerMs = 5000
-                actor.stageReaction = 'fume'
-                actor.stageReactionTimerMs = 1200
-            } else if (after.mood === 'blush') {
-                actor.emote = '💕'
-                actor.emoteTimerMs = 5000
-            }
+        if (!after) continue
+
+        actor.aftermathMood = after.mood
+        actor.aftermathTimerMs = 34000
+        if (after.mutter) {
+            mutterQueue.push({ actorId: actor.id, text: after.mutter })
+        }
+
+        if (after.mood !== 'none') {
+            const meta = IPARI_AFTERMATH_META[after.mood]
+            actor.pose = meta.pose
+            actor.emote = meta.emote
+            actor.emoteTimerMs = 5200
+        }
+
+        if (after.mood === 'happy' || after.mood === 'smug' || after.mood === 'determined') {
+            actor.vz = 0.042
+            actor.z = Math.max(actor.z, 0.15)
+        } else if (after.mood === 'grumpy') {
+            actor.stageReaction = 'fume'
+            actor.stageReactionTimerMs = 1200
+        } else if (after.mood === 'sulk') {
+            actor.stageReaction = 'sulk'
+            actor.stageReactionTimerMs = 1400
+            // Slump quietly off toward the nearer corner!
+            const cornerX = actor.x < 50 ? 15 + Math.random() * 9 : 76 + Math.random() * 9
+            const corner = clampPointToRoomWalkable(room, { x: cornerX, y: 78 + Math.random() * 10 })
+            actor.targetX = corner.x
+            actor.targetY = corner.y
+            actor.state = 'walk'
+        } else if (after.mood === 'sleepy') {
+            actor.sleeping = true
+        } else if (after.mood === 'curious') {
+            const persona = ipariTownStore.actors.find((a) => a.isPersona)
+            if (persona) actor.facing = persona.x >= actor.x ? 'right' : 'left'
         }
     }
+
+    // Display aftermath mutters one at a time (0s, 4.1s, 8.2s) instead of colliding at once
+    mutterQueue.forEach((item, idx) => {
+        const show = () => {
+            if (ipariTownStore.data.activeRoomId !== huddle.roomId || ipariTownStore.eavesdropSession) {
+                return
+            }
+            const actor = ipariTownStore.actors.find((a) => a.id === item.actorId)
+            if (!actor || actor.state === 'grabbed') return
+            actor.bubbleText = item.text
+            actor.bubbleTimerMs = 3600
+        }
+        if (idx === 0) {
+            show()
+        } else {
+            pendingMutterTimers.push(setTimeout(show, idx * 4100))
+        }
+    })
+    ipariTownStore.mumbleCooldownMs = Math.max(ipariTownStore.mumbleCooldownMs, mutterQueue.length * 4200 + 2000)
     ipariTownStore.huddlesByRoom[huddle.roomId] = null
 }
 
@@ -955,22 +1038,23 @@ export async function dropCustomPropOnStage(rawEmoji: string, customLabel = ''):
             label: customLabel.trim() || emoji,
         })
         reactions.forEach((line, idx) => {
-            setTimeout(() => {
+            const timerId = setTimeout(() => {
                 if (ipariTownStore.data.activeRoomId !== roomId) return
                 const actor = ipariTownStore.actors.find((a) => a.id === line.speakerId)
                 if (!actor || actor.state === 'grabbed') return
                 actor.bubbleText = line.text
-                actor.bubbleTimerMs = 4600
+                actor.bubbleTimerMs = 3400
                 actor.pose = line.pose
-                actor.emote = line.emote
-                actor.emoteTimerMs = 4600
+                actor.emote = line.emote || (line.reaction !== 'none' ? IPARI_REACTION_META[line.reaction].emote : '')
+                actor.emoteTimerMs = 3800
                 actor.stageReaction = line.reaction
-                actor.stageReactionTimerMs = 1100
-                if (line.reaction === 'shock' || line.reaction === 'happy') {
+                actor.stageReactionTimerMs = 1150
+                if (line.reaction === 'shock' || line.reaction === 'happy' || line.reaction === 'sparkle') {
                     actor.vz = 0.044
                     actor.z = Math.max(actor.z, 0.15)
                 }
-            }, idx * 1400)
+            }, idx * 3600)
+            pendingMutterTimers.push(timerId)
         })
     } catch (err) {
         const first = roomActors[0]
@@ -982,21 +1066,6 @@ export async function dropCustomPropOnStage(rawEmoji: string, customLabel = ''):
         ipariTownStore.propReacting = false
     }
 }
-
-const GRAB_REACTIONS = [
-    '으앗, 갑자기 어디로 데려가는 거야?!',
-    '잠깐, 목덜미 잡지 마...!',
-    '대롱대롱 매달리는 거 은근 어지럽다고.',
-    '내려놔...! 아니, 조금만 더 들고 있어도 되고.',
-    '헛, 발이 땅에서 떨어졌잖아!',
-]
-
-const PAT_REACTIONS = [
-    '으응? 머리 쓰다듬은 거야?',
-    '…조금 더 해 줘도 되는데.',
-    '갑자기 톡톡 건드리지 마.',
-    '기분 좋아지네, 이상하게.',
-]
 
 export function grabIpariActor(actorId: string): void {
     const actor = ipariTownStore.actors.find((a) => a.id === actorId)
@@ -1014,8 +1083,14 @@ export function grabIpariActor(actorId: string): void {
     actor.emote = '❗'
     actor.emoteTimerMs = 2200
     if (!actor.isPersona) {
-        actor.bubbleText = GRAB_REACTIONS[Math.floor(Math.random() * GRAB_REACTIONS.length)]
-        actor.bubbleTimerMs = 2800
+        actor.bubbleText = pickBasicReactionLine({
+            actorId: actor.id,
+            situation: 'grab',
+            roomId: ipariTownStore.data.activeRoomId,
+            mood: actor.aftermathMood,
+            customSet: ipariTownStore.reactionsByResident[actor.id],
+        })
+        actor.bubbleTimerMs = 2900
     }
 }
 
@@ -1027,10 +1102,16 @@ export function dragIpariActor(actorId: string, nextFootX: number, nextFootY: nu
     actor.shakeAccum += Math.abs(dx)
     if (actor.shakeAccum > 58 && actor.emote !== '💫') {
         actor.emote = '💫'
-        actor.emoteTimerMs = 2600
+        actor.emoteTimerMs = 2800
         if (!actor.isPersona) {
-            actor.bubbleText = '으으… 너무 흔들어서 어지러워…'
-            actor.bubbleTimerMs = 2600
+            actor.bubbleText = pickBasicReactionLine({
+                actorId: actor.id,
+                situation: 'dizzy',
+                roomId: ipariTownStore.data.activeRoomId,
+                mood: actor.aftermathMood,
+                customSet: ipariTownStore.reactionsByResident[actor.id],
+            })
+            actor.bubbleTimerMs = 2700
         }
     }
     if (Math.abs(dx) > 0.3) {
@@ -1043,7 +1124,8 @@ export function dragIpariActor(actorId: string, nextFootX: number, nextFootY: nu
 export function releaseIpariActor(actorId: string): void {
     const actor = ipariTownStore.actors.find((a) => a.id === actorId)
     if (!actor || actor.state !== 'grabbed') return
-    const room = getIpariRoom(ipariTownStore.data.activeRoomId)
+    const roomId = ipariTownStore.data.activeRoomId
+    const room = getIpariRoom(roomId)
     const snapped = clampPointToRoomWalkable(room, { x: actor.x, y: actor.y })
     actor.x = snapped.x
     actor.y = snapped.y
@@ -1055,6 +1137,7 @@ export function releaseIpariActor(actorId: string): void {
     actor.spotDwellMs = 0
 
     // Forced Pair Matching Gimmick: dropping chibi A right next to chibi B sparks an instant 2-person huddle!
+    let sparkedHuddle = false
     if (!actor.isPersona) {
         const nearbyPeer = ipariTownStore.actors.find(
             (other) =>
@@ -1064,6 +1147,7 @@ export function releaseIpariActor(actorId: string): void {
                 Math.hypot(other.x - snapped.x, other.y - snapped.y) < 16
         )
         if (nearbyPeer) {
+            sparkedHuddle = true
             nearbyPeer.emote = '❗'
             nearbyPeer.emoteTimerMs = 1800
             nearbyPeer.vz = 0.036
@@ -1071,7 +1155,21 @@ export function releaseIpariActor(actorId: string): void {
             nearbyPeer.facing = actor.x >= nearbyPeer.x ? 'right' : 'left'
             actor.facing = nearbyPeer.x >= actor.x ? 'right' : 'left'
             void triggerRoomAmbience(true, [actor.id, nearbyPeer.id])
+        } else {
+            const landedInWater = Boolean(getSubmergeZoneAt(room, snapped))
+            actor.bubbleText = pickBasicReactionLine({
+                actorId: actor.id,
+                situation: landedInWater ? 'onsenSplash' : 'drop',
+                roomId,
+                mood: actor.aftermathMood,
+                customSet: ipariTownStore.reactionsByResident[actor.id],
+            })
+            actor.bubbleTimerMs = 2600
         }
+    }
+    if (sparkedHuddle) {
+        actor.bubbleText = ''
+        actor.bubbleTimerMs = 0
     }
 }
 
@@ -1094,16 +1192,44 @@ export function tapIpariActor(actorId: string): void {
     actor.vz = 0.044
     actor.z = Math.max(actor.z, 0.25)
     actor.state = 'hop'
-    actor.pose = 'happy'
     actor.squashX = 0.91
     actor.squashY = 1.11
+
+    // Interactive Mood Cheering Gimmick: tapping a sulking/grumpy resident cheers them up!
+    if (!actor.isPersona && (actor.aftermathMood === 'sulk' || actor.aftermathMood === 'grumpy')) {
+        actor.moodTapCount += 1
+        const threshold = actor.aftermathMood === 'sulk' ? 1 : 2
+        if (actor.moodTapCount >= threshold) {
+            const resolvedMood: IpariAftermathMood = Math.random() < 0.5 ? 'blush' : 'happy'
+            actor.aftermathMood = resolvedMood
+            actor.aftermathTimerMs = 22000
+            actor.moodTapCount = 0
+            actor.pose = resolvedMood === 'happy' ? 'happy' : 'normal'
+            actor.emote = resolvedMood === 'happy' ? '🌸' : '💕'
+            actor.emoteTimerMs = 2800
+            actor.bubbleText = pickBasicReactionLine({
+                actorId: actor.id,
+                situation: 'comfort',
+                roomId,
+                mood: resolvedMood,
+            })
+            actor.bubbleTimerMs = 3100
+            return
+        }
+    }
+
+    actor.pose = actor.aftermathMood === 'grumpy' ? 'jealous' : 'happy'
     actor.emote = wasSleeping ? '❗' : actor.isPersona ? '✨' : '❤️'
     actor.emoteTimerMs = 2200
-    if (!actor.isPersona && !actor.bubbleText) {
-        actor.bubbleText = wasSleeping
-            ? '으앗, 깜빡 졸았네…!'
-            : PAT_REACTIONS[Math.floor(Math.random() * PAT_REACTIONS.length)]
-        actor.bubbleTimerMs = 2600
+    if (!actor.isPersona) {
+        actor.bubbleText = pickBasicReactionLine({
+            actorId: actor.id,
+            situation: wasSleeping ? 'wake' : 'pat',
+            roomId,
+            mood: actor.aftermathMood,
+            customSet: ipariTownStore.reactionsByResident[actor.id],
+        })
+        actor.bubbleTimerMs = 2800
     }
 }
 
@@ -1118,6 +1244,24 @@ export function movePersonaToStagePoint(pt: IpariPoint): void {
     persona.facing = clamped.x >= persona.x ? 'right' : 'left'
     persona.state = 'walk'
 
+    // Curious / determined residents subtly notice and drift toward the user!
+    for (const actor of ipariTownStore.actors) {
+        if (actor.isPersona || actor.state === 'grabbed' || actor.state === 'huddle') continue
+        if (actor.aftermathMood === 'curious' || actor.aftermathMood === 'determined') {
+            const dist = Math.hypot(actor.x - clamped.x, actor.y - clamped.y)
+            if (dist > 14 && dist < 70 && Math.random() < 0.72) {
+                const offsetX = actor.x < clamped.x ? -10 : 10
+                const followPt = clampPointToRoomWalkable(room, {
+                    x: clamped.x + offsetX,
+                    y: clamped.y + (Math.random() - 0.5) * 4,
+                })
+                actor.targetX = followPt.x
+                actor.targetY = followPt.y
+                actor.state = 'walk'
+            }
+        }
+    }
+
     // "Caught talking about user!" reaction if persona walks right next to huddling chibis
     const huddle = ipariTownStore.huddlesByRoom[roomId]
     if (huddle && !huddle.viewed) {
@@ -1128,12 +1272,20 @@ export function movePersonaToStagePoint(pt: IpariPoint): void {
             (a) => Math.hypot(a.x - clamped.x, a.y - clamped.y) < 12
         )
         if (closeToHuddle) {
-            for (const a of huddleActors) {
+            huddleActors.forEach((a, idx) => {
                 a.vz = 0.036
                 a.z = Math.max(a.z, 0.12)
                 a.emote = '❗'
-                a.emoteTimerMs = 1500
-            }
+                a.emoteTimerMs = 1700
+                if (idx === 0) {
+                    a.bubbleText = pickBasicReactionLine({
+                        actorId: a.id,
+                        situation: 'caught',
+                        roomId,
+                    })
+                    a.bubbleTimerMs = 2600
+                }
+            })
         }
     }
 }
@@ -1154,10 +1306,11 @@ export function stepIpariTownSimulation(dtMs: number): void {
         ipariTownStore.droppedProps = ipariTownStore.droppedProps.filter((p) => p.expiresAt > now)
     }
 
-    // 1. Calm ambient mumbles ("혼잣말 쫑알쫑알", zero extra API calls!)
+    // 1. Calm ambient mumbles ("혼잣말 쫑알쫑알", zero extra API calls! Only 1 bubble at a time to prevent overlap)
     const activeHuddle = ipariTownStore.huddlesByRoom[roomId]
     const mumblePool = ipariTownStore.mumblesByRoom[roomId] ?? []
-    if (!ipariTownStore.eavesdropSession && mumblePool.length > 0) {
+    const anyoneSpeaking = actors.some((a) => Boolean(a.bubbleText))
+    if (!ipariTownStore.eavesdropSession && mumblePool.length > 0 && !anyoneSpeaking) {
         ipariTownStore.mumbleCooldownMs -= dt
         if (ipariTownStore.mumbleCooldownMs <= 0) {
             const eligible = actors.filter(
@@ -1173,8 +1326,8 @@ export function stepIpariTownSimulation(dtMs: number): void {
                 const pick =
                     matchingMumbles.length > 0
                         ? matchingMumbles[Math.floor(Math.random() * matchingMumbles.length)]
-                        : mumblePool[Math.floor(Math.random() * mumblePool.length)]
-                if (pick && pick.speakerId === chosenActor.id) {
+                        : undefined
+                if (pick) {
                     chosenActor.bubbleText = pick.text
                     chosenActor.bubbleTimerMs = 3600
                     if (pick.emote && !chosenActor.emote) {
@@ -1183,7 +1336,7 @@ export function stepIpariTownSimulation(dtMs: number): void {
                     }
                 }
             }
-            ipariTownStore.mumbleCooldownMs = 6200 + Math.random() * 4800
+            ipariTownStore.mumbleCooldownMs = 6400 + Math.random() * 4800
         }
     }
 
@@ -1243,7 +1396,10 @@ export function stepIpariTownSimulation(dtMs: number): void {
                 }
                 if (actor.state === 'falling' || actor.state === 'hop') {
                     actor.state = 'idle'
-                    actor.pose = actor.aftermathMood === 'grumpy' ? 'jealous' : actor.aftermathMood === 'happy' ? 'happy' : 'normal'
+                    actor.pose =
+                        actor.aftermathMood !== 'none'
+                            ? IPARI_AFTERMATH_META[actor.aftermathMood].pose
+                            : 'normal'
                     actor.idleTimerMs = 4500 + Math.random() * 4500
                 }
             }
@@ -1254,7 +1410,11 @@ export function stepIpariTownSimulation(dtMs: number): void {
             const dx = actor.targetX - actor.x
             const dy = actor.targetY - actor.y
             const dist = Math.hypot(dx, dy)
-            const speedPctPerMs = actor.isPersona ? 0.018 : 0.0074
+            const moodSpeed =
+                actor.aftermathMood !== 'none'
+                    ? IPARI_AFTERMATH_META[actor.aftermathMood].speedMult
+                    : 1
+            const speedPctPerMs = (actor.isPersona ? 0.018 : 0.0074) * moodSpeed
             if (dist <= speedPctPerMs * dt + 0.35) {
                 const wasSubmerged = Boolean(getSubmergeZoneAt(room, { x: actor.x, y: actor.y }))
                 actor.x = actor.targetX
@@ -1306,6 +1466,14 @@ export function stepIpariTownSimulation(dtMs: number): void {
                     actor.onsenTowel = false
                     actor.emote = '💫'
                     actor.emoteTimerMs = 3000
+                    if (!actors.some((a) => Boolean(a.bubbleText))) {
+                        actor.bubbleText = pickBasicReactionLine({
+                            actorId: actor.id,
+                            situation: 'onsenExit',
+                            roomId,
+                        })
+                        actor.bubbleTimerMs = 3200
+                    }
                     const deckPt = clampPointToRoomWalkable(room, { x: 20, y: 76 })
                     actor.targetX = deckPt.x
                     actor.targetY = deckPt.y
@@ -1330,30 +1498,67 @@ export function stepIpariTownSimulation(dtMs: number): void {
                 }
             }
 
-            // 3) Calm autonomous wandering (longer rests so map feels peaceful!)
+            // 3) Mood-driven autonomous wandering & cute idle gimmicks!
             actor.idleTimerMs -= dt
             if (actor.idleTimerMs <= 0) {
+                const mood = actor.aftermathMood
+                if (mood === 'sleepy') {
+                    actor.sleeping = true
+                    actor.idleTimerMs = 7000 + Math.random() * 4000
+                    continue
+                }
+                if (mood === 'sulk') {
+                    // Prefer staying quietly near the corner
+                    actor.pose = 'jealous'
+                    actor.stageReaction = 'sulk'
+                    actor.stageReactionTimerMs = 1100
+                    actor.idleTimerMs = 6000 + Math.random() * 4000
+                    continue
+                }
+                if (mood === 'grumpy' && Math.random() < 0.42) {
+                    actor.stageReaction = 'fume'
+                    actor.stageReactionTimerMs = 950
+                    actor.idleTimerMs = 4200 + Math.random() * 3200
+                    continue
+                }
+                const hopChance =
+                    mood === 'happy' || mood === 'smug' || mood === 'determined' ? 0.34 : 0.22
                 const roll = Math.random()
-                if (roll < 0.22 && actor.z === 0 && !actor.sleeping) {
-                    // Occasional cute little hop (e.g. catching sakura petals!)
+                if (roll < hopChance && actor.z === 0 && !actor.sleeping) {
                     actor.vz = 0.038
                     actor.z = 0.12
                     actor.state = 'hop'
-                    actor.pose = actor.aftermathMood === 'grumpy' ? 'jealous' : 'happy'
+                    actor.pose =
+                        mood === 'grumpy'
+                            ? 'jealous'
+                            : mood === 'happy' || mood === 'smug'
+                              ? 'happy'
+                              : 'normal'
                     actor.squashX = 0.92
                     actor.squashY = 1.09
-                    actor.idleTimerMs = 5200 + Math.random() * 5500
-                } else if (roll < 0.68) {
+                    actor.idleTimerMs = 4800 + Math.random() * 4600
+                } else if (roll < 0.72) {
                     actor.sleeping = false
                     actor.kotatsuOrange = false
-                    const others = actors.filter((a) => a.id !== actor.id).map((a) => ({ x: a.x, y: a.y }))
-                    const nextPt = pickWellSpacedPoint(room, others, 14)
+                    const persona = actors.find((a) => a.isPersona)
+                    let nextPt: IpariPoint
+                    if (persona && (mood === 'determined' || mood === 'curious') && Math.random() < 0.7) {
+                        const offsetX = actor.x < persona.x ? -10 : 10
+                        nextPt = clampPointToRoomWalkable(room, {
+                            x: persona.x + offsetX + (Math.random() - 0.5) * 4,
+                            y: persona.y + (Math.random() - 0.5) * 5,
+                        })
+                    } else {
+                        const others = actors
+                            .filter((a) => a.id !== actor.id)
+                            .map((a) => ({ x: a.x, y: a.y }))
+                        nextPt = pickWellSpacedPoint(room, others, 14)
+                    }
                     actor.targetX = nextPt.x
                     actor.targetY = nextPt.y
                     actor.facing = nextPt.x >= actor.x ? 'right' : 'left'
                     actor.state = 'walk'
                 } else {
-                    // Stay chilling a bit longer
                     actor.idleTimerMs = 4500 + Math.random() * 4500
                 }
             }
