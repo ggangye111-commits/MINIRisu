@@ -253,6 +253,10 @@ Changes pushed to `main` but not yet in a released APK. Whoever bumps the versio
     checkout>`) when an AFTERTONE cut-in changes or a theme is added, and commit the output. Last run 2026-12-11 from
     aftertone `cb4740e`: 36 skins (longest 3.5 s).
   - 38 lazy-loaded compiled skins with 3-way color split (`bg` / `ncolor` / `dcolor`), 18 granular global+per-bot part toggles, raw-slice-verified tap-to-edit (`msg.data`), and 38 theme-specific world packs (topBar, inputBar, inlayFrame, tipBox, botSettings, dailyCutin recorded after mount, touchEffects).
+- Built-in Visual Novel Engine v2 (`src/ts/vn/*`, `VisualNovelReaderModal.svelte`, `VnControlDrawer.svelte`, `docs/VN_BOT_GUIDE.md`, 2.5.0):
+  - Full-bleed 4-layer stage: crossfading scenery background + 1–3 transparent standing actors (`left`/`center`/`right`, speaker highlight & listener dimming, tucked behind lower dialogue dock) + fullscreen Event CG mode (clears standings when AssetMaid/bot illustrations appear) + Spark-themed dialogue dock with inline `[Choices]` buttons and chat send/continue/reroll bridge (`registerVnChatSender`).
+  - Reuses AssetMaid's NovelAI config & `__ASSET_MAID_DATA__` actor appearance tags (`ipariAssetMaidBridge.ts`) for live scenery background generation and chroma-key + despill transparent standing generation; all generated/imported VN assets use the `vn_stage_` prefix protected in `bootstrap.ts` `cleanChunks()`.
+  - Dual-deck crossfading BGM engine (`vnAudioEngine.ts`) prioritizing bot `vn_bgm_*` assets with fallback to user-imported shared mood BGM library, plus automatic volume ducking during S2D.TTS playback.
 - Chat CSS errors stay visible on purpose: with `returnCSSError` on, one unreadable selector (`// comment` in a bot's
   <style>, `/` in a class) shows "CSS ERROR: …" in place of that <style>. Jeongmin wants it that way (she makes bots and
   finds mistakes by it); a browser-like "drop only that rule" change was tried and reverted on 2026-12-11.
