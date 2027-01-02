@@ -12,6 +12,7 @@
     import { getBotIdentity, resolveSparkConfigForBot, sparkStore } from "src/ts/spark/sparkSettings.svelte";
     import { applyVerifiedRawPatch, extractSpeakerFromRawBlock, findTapFocusRange, resolveRawTapEditBlock, type RawTapEditBlock } from "src/ts/spark/sparkEngine";
     import {
+        advanceActiveVnSession,
         buildReadingMsgKey,
         getRevealedBlockSet,
         getSavedVnStep,
@@ -167,34 +168,54 @@
         return getSavedVnStep(activeRoomMeta.roomKey, activeRoomMeta.msgKey)
     })
 
-    function launchVnForThisMessage() {
-        if (!activeRoomMeta.roomKey || !shownHtml.trim()) return
-        openVnSession({
+    function buildVnSessionPayload(isReplay = false) {
+        if (!activeRoomMeta.roomKey || !shownHtml.trim()) return null
+        return {
             roomKey: activeRoomMeta.roomKey,
             msgIndex: idx,
             msgKey: activeRoomMeta.msgKey,
             renderedHtml: shownHtml,
+            rawData: typeof activeRoomMeta.rawMsg?.data === 'string' ? activeRoomMeta.rawMsg.data : undefined,
             charName: activeRoomMeta.charName,
             userName: activeRoomMeta.userName,
             skinId: activeSparkCfg.skinId,
             chaId: activeRoomMeta.curChar?.chaId,
-        })
+            isReplay,
+        }
     }
 
-    // Auto-open fullscreen Visual Novel stage for the earliest unread bot reply once its HTML & images are ready
+    function launchVnForThisMessage() {
+        const payload = buildVnSessionPayload(false)
+        if (!payload) return
+        openVnSession(payload)
+    }
+
+    // Auto-open or smoothly advance fullscreen Visual Novel stage for the earliest unread bot reply once ready
     $effect(() => {
         readingModeState.revision
         const html = shownHtml
+        const active = readingModeState.activeVn
         if (
             readingModeState.settings.mode === 'vn' &&
             isUnreadReadingTarget &&
             isFirstUnreadInRoom &&
             html.trim().length > 0 &&
             !translating &&
-            readingModeState.activeVn === null &&
             !readingModeState.vnDismissedAutoOpen[activeRoomMeta.msgKey]
         ) {
-            untrack(() => launchVnForThisMessage())
+            if (active === null) {
+                untrack(() => launchVnForThisMessage())
+            } else if (
+                !active.isReplay &&
+                active.roomKey === activeRoomMeta.roomKey &&
+                active.msgKey !== activeRoomMeta.msgKey &&
+                idx >= active.msgIndex
+            ) {
+                const payload = buildVnSessionPayload(false)
+                if (payload) {
+                    untrack(() => advanceActiveVnSession(payload))
+                }
+            }
         }
     })
 

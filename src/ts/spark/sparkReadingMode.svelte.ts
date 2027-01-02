@@ -78,10 +78,14 @@ export interface ActiveVnSession {
     msgIndex: number
     msgKey: string
     renderedHtml: string
+    /** Raw message data (`msg.data`) so hidden `<!--VN:...-->` directives, `[Scene|...]`, and `[Choices]` survive HTML sanitization */
+    rawData?: string
     charName: string
     userName: string
     skinId: string
     chaId?: string
+    /** True when the modal was manually opened to replay an older message */
+    isReplay?: boolean
 }
 
 export const readingModeState = $state({
@@ -288,6 +292,15 @@ export function saveVnStep(
 }
 
 export function openVnSession(session: ActiveVnSession): void {
+    readingModeState.activeVn = session
+}
+
+/** Smoothly advances an already-open VN stage to the newly arrived bot message without closing the modal. */
+export function advanceActiveVnSession(session: ActiveVnSession): void {
+    if (!readingModeState.activeVn) {
+        readingModeState.activeVn = session
+        return
+    }
     readingModeState.activeVn = session
 }
 

@@ -58,6 +58,7 @@
     import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte';
     import { getAdditionalChatLoadPages, getInitialChatLoadPages } from 'src/ts/chatLoadPages';
     import { getActiveOnboarding, isOnboardingPending } from 'src/ts/onboarding';
+    import { registerVnChatSender } from 'src/ts/vn/vnStore.svelte';
 
     const loadPlaygroundMenu = () => import('../Playground/PlaygroundMenu.svelte').then(m => m.default);
     
@@ -485,6 +486,22 @@
             void runSendForTarget(item.target, item.continued)
         })
         return () => setChatQueueRunner(null)
+    })
+
+    $effect(() => {
+        registerVnChatSender({
+            sendText: async (text: string) => {
+                messageInput = text
+                await sendMain(false)
+            },
+            continueReply: async () => {
+                await sendContinue()
+            },
+            rerollReply: async () => {
+                await reroll()
+            },
+        })
+        return () => registerVnChatSender(null)
     })
 
     async function runSendForTarget(target: ChatTarget, continued: boolean = false) {

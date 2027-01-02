@@ -29,6 +29,7 @@
         setSparkReadingMode,
         setVnTypewriterSpeed,
     } from "src/ts/spark/sparkReadingMode.svelte";
+    import { updateVnSettings, vnEngineState } from "src/ts/vn/vnStore.svelte";
     import { getSparkWorldPack } from "src/ts/spark/sparkWorldPacks";
     import { hasAftertoneCutin, previewSparkCutin } from "src/ts/spark/sparkCutins.svelte";
     import PersonaBindBar from "./PersonaBindBar.svelte";
@@ -1823,6 +1824,38 @@
                                 >즉시</button>
                             </div>
                         </div>
+                        <label class="sp-check-line">
+                            <span>풀 플레이 모드 (미연시 안에서 선택지·채팅 입력 바로 이어가기)</span>
+                            <input
+                                type="checkbox"
+                                checked={vnEngineState.settings.fullPlayMode}
+                                onchange={(e) => updateVnSettings({ fullPlayMode: e.currentTarget.checked })}
+                            />
+                        </label>
+                        <label class="sp-check-line">
+                            <span>실시간 NAI 배경 자동 생성 (장소·시간대 바뀔 때 생성·캐시)</span>
+                            <input
+                                type="checkbox"
+                                checked={vnEngineState.settings.autoGenerateBg}
+                                onchange={(e) => updateVnSettings({ autoGenerateBg: e.currentTarget.checked })}
+                            />
+                        </label>
+                        <label class="sp-check-line">
+                            <span>즉석 투명 스탠딩 자동 생성 (전용 스탠딩 없는 봇 화자별 1장 캐시)</span>
+                            <input
+                                type="checkbox"
+                                checked={vnEngineState.settings.autoGenerateStanding}
+                                onchange={(e) => updateVnSettings({ autoGenerateStanding: e.currentTarget.checked })}
+                            />
+                        </label>
+                        <label class="sp-check-line">
+                            <span>BGM 크로스페이드 재생 & S2D.TTS 보이스 덕킹</span>
+                            <input
+                                type="checkbox"
+                                checked={vnEngineState.settings.bgmEnabled}
+                                onchange={(e) => updateVnSettings({ bgmEnabled: e.currentTarget.checked })}
+                            />
+                        </label>
                     {/if}
                 </div>
 

@@ -552,7 +552,7 @@ async function cleanChunks(options:{
         for (const asset of assets) {
             try {
                 const n = getBasename(asset.name)
-                if (n.startsWith('ipari_chibi_')) {
+                if (n.startsWith('ipari_chibi_') || n.startsWith('vn_stage_')) {
                     continue
                 }
                 if (!uncleanable.has(n)) {
